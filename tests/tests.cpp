@@ -292,9 +292,9 @@ TEST_CASE("movement: air strafing with the mouse builds speed, with diminishing 
     Body b;
     b.position = {0, 1000, 0};  // high enough not to land
     b.velocity = {0, 0, -8};
-    const float afterOneJump = airStrafe(b, 0.75f, radians(84));
+    const float afterOneJump = airStrafe(b, 0.75f, radians(87));
     CHECK(afterOneJump > 9.5f);  // a jump's worth of air time gains real speed
-    const float later = airStrafe(b, 6, radians(86));
+    const float later = airStrafe(b, 6, radians(88));
     CHECK(later > MoveTuning{}.airSoftCap);
     CHECK(later <= MoveTuning{}.absoluteMaxSpeed);
 

@@ -12,10 +12,11 @@ how you work.
 1. Build and run (see the README). Sprint, hold CTRL to slide, and jump out of the slide.
    Slide down a ramp, jump at a crate while holding W to mantle, and press P to see the
    spray pattern. `docs/MOVEMENT_AND_GUNPLAY.md` explains how each of these works.
-2. In `src/sim/movement.hpp`, change `slideBoost`, `gravity` and `airSpeedCap` one at a time.
+2. In `src/sim/movement.hpp`, change `slideBoost`, `gravity` and `airWishSpeed` one at a time.
    Rebuild and feel the difference. Then run `tests` and see which ones notice.
 3. Read the code in this order: `world.hpp`, `World::step` in `world.cpp`, `movement.cpp`,
-   then the loop in `src/game/main.cpp`.
+   then the loop in `src/game/main.cpp`. For the arena: `map.cpp`, `match.cpp`, then
+   `nav.cpp` and `arena_bot.cpp`. `docs/ARENA_DESIGN.md` explains why each rule exists.
 4. Change one stroke of the Carbine's pattern in `weapon.cpp`, press P in game, and run the
    tests. Which test notices, and why does it still pass the "same every time" test?
 
@@ -64,9 +65,15 @@ all have the same aim.
 
 ## Step 5: Pathfinding
 
-Bots walk straight at you and get stuck. Lay a grid over the arena, mark the blocked cells,
-and write A*. Draw the path on screen while you debug it. Hard part: bots must not clip the
-corners of boxes, because they are 0.8 m wide.
+The arena bots already find their way with `NavGraph` (`src/sim/nav.cpp`): points on every
+walkable surface, linked by walking, drops, mantles and ropes, searched with A*. The duel and
+practice bots (`bot.cpp`) still walk straight at you and get stuck. Two good exercises:
+
+- Give the practice bots a `NavGraph` of the practice arena. You'll need to build it from a
+  list of boxes instead of an `ArenaMap`. What breaks, and why?
+- Teach `NavGraph` a new kind of link, a wall bounce: from the ground next to a tall wall up
+  onto a ledge that only a bounce reaches (the containers in the south-west and north-east
+  of Bananaworks). Then teach `ArenaBot` to do it. Draw the routes on screen while you debug.
 
 ## Step 6: An ability you design
 

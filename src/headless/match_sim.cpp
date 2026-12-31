@@ -3,6 +3,7 @@
 // they end, where do the fights happen, and does anyone get stuck?
 //
 //   match_sim [matches] [first seed]
+//   match_sim --map         print the map as CSV, for tools/map_plan.py
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
@@ -36,7 +37,35 @@ const char* techName(Tech t) {
 
 }  // namespace
 
+// One line per piece: kind, a number, then two corners (or two points).
+void printMap(const ArenaMap& m) {
+    for (std::size_t i = 0; i < m.solids.size(); ++i) {
+        const Box& b = m.solids[i];
+        std::cout << "box," << static_cast<int>(m.surfaces[i]) << ',' << b.min.x << ',' << b.min.y << ',' << b.min.z << ','
+                  << b.max.x << ',' << b.max.y << ',' << b.max.z << '\n';
+    }
+    for (const Ramp& r : m.ramps)
+        std::cout << "ramp," << r.axis * 2 + (r.upTowardsMax ? 1 : 0) << ',' << r.min.x << ',' << r.min.y << ',' << r.min.z
+                  << ',' << r.max.x << ',' << r.max.y << ',' << r.max.z << '\n';
+    for (const Door& d : m.doors) {
+        const Box b = d.shutBox();
+        std::cout << "door,0," << b.min.x << ',' << b.min.y << ',' << b.min.z << ',' << b.max.x << ',' << b.max.y << ','
+                  << b.max.z << '\n';
+    }
+    for (const Rope& r : m.ropes)
+        std::cout << "rope,0," << r.a.x << ',' << r.a.y << ',' << r.a.z << ',' << r.b.x << ',' << r.b.y << ',' << r.b.z << '\n';
+    for (int t = 0; t < 2; ++t)
+        for (const Vec3 p : m.spawns[static_cast<std::size_t>(t)])
+            std::cout << "spawn," << t << ',' << p.x << ',' << p.y << ',' << p.z << ",0,0,0\n";
+    std::cout << "zone,0," << m.zoneCentre.x << ',' << m.zoneCentre.y << ',' << m.zoneCentre.z << ',' << m.zoneRadius
+              << ",0,0\n";
+}
+
 int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "--map") {
+        printMap(makeBananaworks());
+        return 0;
+    }
     const int matches = argc > 1 ? std::atoi(argv[1]) : 20;
     const std::uint64_t firstSeed = argc > 2 ? std::strtoull(argv[2], nullptr, 10) : 1;
     if (matches <= 0) {

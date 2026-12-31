@@ -36,7 +36,7 @@ struct MoveTuning {
     // In the air: Source-engine air acceleration. You can only add speed along the direction
     // you press up to airWishSpeed, which is small. Pressing to the side while turning the
     // mouse the same way keeps that direction fresh, so speed builds: air strafing.
-    float airWishSpeed = 1.2f;   // the "30 units" of Quake and Source, in metres
+    float airWishSpeed = 0.9f;   // like the "30 units" of Source, in metres per second
     float airAccelerate = 12;    // like sv_airaccelerate: how fast that small budget fills
     float airSoftCap = 11;       // above this, air strafing gains only airSoftCapScale as much
     float airSoftCapScale = 0.25f;
