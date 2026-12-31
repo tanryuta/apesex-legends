@@ -1,5 +1,7 @@
 #include "gfx.hpp"
 
+#include <rlgl.h>
+
 #include <cstdlib>
 #include <cstring>
 
@@ -70,6 +72,45 @@ void main() {
 }
 )";
 
+// Drawn on the inside of a big box round the camera, coloured by direction alone.
+const char* kSkyVertex = R"(#version 330
+in vec3 vertexPosition;
+uniform mat4 mvp;
+out vec3 direction;
+void main() {
+    direction = vertexPosition;
+    gl_Position = mvp * vec4(vertexPosition, 1.0);
+}
+)";
+
+const char* kSkyFragment = R"(#version 330
+in vec3 direction;
+out vec4 finalColor;
+
+const vec3 sun = normalize(vec3(-0.45, 0.8, 0.35));  // the same as in the world's shader
+const vec3 horizon = vec3(184.0, 208.0, 226.0) / 255.0;  // the same as kHorizon in scene.cpp
+const vec3 zenith = vec3(0.30, 0.52, 0.80);
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+void main() {
+    vec3 d = normalize(direction);
+    float up = max(d.y, 0.0);
+    vec3 c = mix(horizon, zenith, pow(up, 0.55));
+    float s = max(dot(d, sun), 0.0);
+    c += vec3(1.0, 0.92, 0.74) * (0.18 * pow(s, 12.0) + smoothstep(0.9988, 0.9994, s));
+    vec2 p = d.xz / (up + 0.12) * 1.6;  // a flat layer of cloud, stretching out at the horizon
+    float cloud = 0.55 * noise(p) + 0.3 * noise(p * 2.3 + 7.0) + 0.15 * noise(p * 5.1 + 3.0);
+    c = mix(c, vec3(1.0), 0.5 * smoothstep(0.52, 0.85, cloud) * smoothstep(0.03, 0.3, up));
+    finalColor = vec4(c, 1.0);
+}
+)";
+
 Matrix toMatrix(const Frame& f) {
     Matrix m{};
     m.m15 = 1;
@@ -118,6 +159,9 @@ void Kit::load() {
     torus_ = GenMeshTorus(0.16f, 2.0f, 12, 40);
     material_ = LoadMaterialDefault();
     material_.shader = shader;
+    skyShader_ = LoadShaderFromMemory(kSkyVertex, kSkyFragment);
+    skyMaterial_ = LoadMaterialDefault();
+    skyMaterial_.shader = skyShader_;
 }
 
 void Kit::unload() {
@@ -127,6 +171,14 @@ void Kit::unload() {
     UnloadMesh(cylinder_);
     UnloadMesh(torus_);
     UnloadShader(shader);
+    UnloadShader(skyShader_);
+}
+
+void Kit::sky(sim::Vec3 eye) {
+    constexpr float kSize = 500;  // well inside raylib's far plane, well outside the map
+    rlDisableDepthMask();
+    DrawMesh(cube_, skyMaterial_, toMatrix({{kSize, 0, 0}, {0, kSize, 0}, {0, 0, kSize}, eye}));
+    rlEnableDepthMask();
 }
 
 void Kit::begin(sim::Vec3 eye, Color fog, float fogDensity) {

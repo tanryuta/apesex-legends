@@ -1,0 +1,309 @@
+#include "play.hpp"
+
+#include <algorithm>
+#include <chrono>
+
+#include "debug.hpp"
+#include "game_audio.hpp"
+#include "hud.hpp"
+#include "input.hpp"
+#include "menu.hpp"
+#include "pictures.hpp"
+#include "ui.hpp"
+
+namespace {
+
+// What the use key would do where the player stands, or nothing.
+std::string promptFor(const Session& session, const Settings& settings) {
+    const sim::World& w = session.world();
+    const sim::Body& b = session.fighter(kPlayer).body;
+    const std::string use = std::string("[") + keyName(settings.key(Action::Use)) + "] ";
+    if (b.rope >= 0)
+        return std::string(keyName(settings.key(Action::Jump))) + " jump off    " + keyName(settings.key(Action::Slide)) + " let go";
+    if (const int door = w.doorInReach(kPlayer); door >= 0)
+        return use + (w.doors[static_cast<std::size_t>(door)].open ? "Close door" : "Open door");
+    const sim::Vec3 chest = b.position + sim::Vec3{0, w.tuning.ropeHang, 0};
+    for (const sim::Rope& r : w.ropes)
+        if (sim::length(r.at(r.nearest(chest)) - chest) < w.tuning.ropeReach) return use + "Grab rope";
+    return "";
+}
+
+// Whose eyes to look through: your own, or a living teammate's while you are out. Clicking
+// moves on to the next one.
+class Spectator {
+public:
+    int viewer(const Session& session) {
+        const int me = session.me();
+        if (session.fighter(me).health.alive() || !session.match()) return watched_ = me;
+        if (!session.fighter(watched_).health.alive() || IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+            for (int k = 1; k <= session.fighters(); ++k) {
+                const int next = (watched_ + k) % session.fighters();
+                const sim::Fighter& f = session.fighter(next);
+                if (f.team != session.fighter(me).team || !f.health.alive()) continue;
+                watched_ = next;
+                break;
+            }
+        return session.fighter(watched_).health.alive() ? watched_ : me;
+    }
+
+private:
+    int watched_ = 0;
+};
+
+// The pause screen: resume, settings, or leave.
+class PauseMenu {
+public:
+    enum class Choice { Stay, Resume, Leave };
+    void open() {
+        list_.reset();
+        settings_.reset();
+        inSettings_ = false;
+        fresh_ = true;
+    }
+    Choice run(Settings& s) {
+        DrawRectangleRec({0, 0, ui::width(), ui::height()}, Color{8, 12, 18, 170});
+        menuTitle(inSettings_ ? settings_.title() : "PAUSED");
+        if (fresh_) {  // the Esc that opened this must not also close it
+            fresh_ = false;
+            return Choice::Stay;
+        }
+        if (inSettings_) {
+            if (settings_.run(s)) inSettings_ = false;
+            return Choice::Stay;
+        }
+        const MenuResult r = list_.run({{"Resume"}, {"Settings"}, {"Main menu"}}, 240);
+        if (r.pressed == 1) inSettings_ = true;
+        return r.back || r.pressed == 0 ? Choice::Resume : r.pressed == 2 ? Choice::Leave : Choice::Stay;
+    }
+
+private:
+    MenuList list_;
+    SettingsPages settings_;
+    bool inSettings_ = false, fresh_ = false;
+};
+
+}  // namespace
+
+bool play(Stage& stage, const Options& options) {
+    Settings& settings = stage.settings;
+    Session session(options);
+    Feedback feedback;
+    GameAudio audio(stage.sounds);
+    CameraRig rig(settings.fov);
+    PlayerInput input(settings, session.spawnYaw());
+    Spectator spectator;
+    PauseMenu pause;
+    Timing timing;
+    stage.scene.loadLevel(session);
+    feedback.looks.resize(static_cast<std::size_t>(session.fighters()));
+    input.holdAim = options.ads;
+
+    const bool watching = session.watching(), picture = options.shotFrame > 0;
+    const bool canShop = session.match() && !watching;
+    bool paused = false, shopping = false, leave = false, hadFocus = false, debug = false, pattern = options.pattern;
+    float accumulator = 0, seconds = 0, noticeAge = 99;
+    int frame = 0, lastViewer = -1;
+
+    // The mouse belongs to the camera, unless a menu is open.
+    const auto updateCursor = [&] {
+        input.release();
+        input.menuOpen = shopping;
+        if (paused || shopping || watching) EnableCursor();
+        else DisableCursor();
+    };
+    const auto openShop = [&](bool open) {
+        shopping = open;
+        updateCursor();
+    };
+    const auto shopByItself = [&] { return canShop && options.buyMenu && !session.freeRoam(); };
+    openShop(shopByItself());
+
+    while (!WindowShouldClose() && !leave) {
+        const float frameTime = GetFrameTime();
+
+        // ---- Keys that aren't part of playing ----
+        const bool lostFocus = hadFocus && !IsWindowFocused();
+        hadFocus = IsWindowFocused();
+        const bool escape = IsKeyPressed(KEY_ESCAPE);
+        if (watching) {
+            leave = escape;
+        } else if (!paused) {
+            if (escape && shopping) {
+                openShop(false);
+            } else if (escape || lostFocus) {  // nobody should shoot you while you are in another window
+                paused = true;
+                pause.open();
+                updateCursor();
+            }
+        }
+        if (canShop && !paused) {
+            const bool canBuy = session.match()->canBuy();
+            if (canBuy && settings.key(Action::BuyMenu) > 0 && IsKeyPressed(settings.key(Action::BuyMenu))) openShop(!shopping);
+            if (shopping && !canBuy) openShop(false);
+        }
+        if (!paused) {
+            if (IsKeyPressed(KEY_P)) pattern = !pattern;
+            if (IsKeyPressed(KEY_H)) settings.help = !settings.help;
+            if (IsKeyPressed(KEY_F3)) debug = !debug;
+            if (IsKeyPressed(KEY_RIGHT_BRACKET) || IsKeyPressed(KEY_LEFT_BRACKET)) {
+                settings.sensitivity *= IsKeyPressed(KEY_RIGHT_BRACKET) ? 1.1f : 1 / 1.1f;
+                settings = clamped(settings);
+                noticeAge = 0;
+            }
+        }
+        noticeAge += frameTime;
+        stage.sounds.effectsVolume = settings.effectsVolume;
+        stage.sounds.interfaceVolume = settings.interfaceVolume;
+        if (session.match() && session.match()->phase == sim::Phase::MatchOver && !paused && IsKeyPressed(KEY_ENTER)) {
+            session.restart();
+            input.face(session.spawnYaw());
+            feedback = {};
+            audio.reset();
+            openShop(shopByItself());
+        }
+
+        // ---- The simulation ----
+        // Fixed timestep: save up real time and spend it in equal steps, so the physics is the
+        // same at 30 and 240 FPS. The cap stops a long hitch from piling up steps.
+        const float elapsed = paused ? 0.0f : picture ? sim::kStep : std::min(frameTime, 0.1f);
+        seconds += elapsed;
+        accumulator += elapsed;
+        if (!watching && !paused) input.poll(input.aiming(session.fighter(kPlayer)) ? viewmodel::sightOf(session.fighter(kPlayer).activeGun).zoom : 1);
+        while (accumulator >= sim::kStep) {
+            accumulator -= sim::kStep;
+            const auto start = std::chrono::steady_clock::now();
+            session.step(watching ? sim::Command{} : input.take(session.fighter(kPlayer)));
+            const std::chrono::duration<double, std::micro> took = std::chrono::steady_clock::now() - start;
+            timing.stepMicroseconds += (took.count() - timing.stepMicroseconds) * 0.05;
+            timing.worstMicroseconds = std::max(took.count(), timing.worstMicroseconds * 0.99);
+            feedback.update(session);
+            audio.update(session, feedback);
+            if (session.roundStarted() && !watching) {
+                input.face(session.spawnYaw());
+                if (shopByItself()) openShop(true);
+            }
+        }
+        const float blend = accumulator / sim::kStep;
+
+        // ---- The camera ----
+        const int viewer = spectator.viewer(session);
+        const sim::Fighter& seen = session.fighter(viewer);
+        const bool own = viewer == kPlayer && !watching && seen.health.alive();
+        if (viewer != lastViewer) rig.reset();
+        lastViewer = viewer;
+        sim::View view = sim::blend(seen.before, seen.view(), blend);
+        if (own) {
+            // Your own look direction uses the newest mouse reading: any delay there is felt
+            // immediately. Everything else is blended between the last two steps.
+            view.yaw = input.yaw();
+            view.pitch = input.pitch();
+        }
+        rig.update({&seen, view, own ? input.aiming(seen) : session.isAiming(viewer) && !seen.weapon().melee, settings.fov, elapsed});
+
+        // ---- Drawing ----
+        const Camera3D camera = options.chase ? rig.chase(session.world()) : rig.firstPerson();
+        BeginDrawing();
+        ClearBackground(kHorizon);
+        stage.scene.drawWorld(session, feedback, camera, blend, seconds, options.chase ? -1 : viewer);
+        if (!options.chase && seen.health.alive() && !rig.scoped()) stage.scene.drawHands(session, feedback, rig, camera, viewer);
+
+        ui::begin();
+        HudFrame hud;
+        hud.viewer = viewer;
+        hud.rig = &rig;
+        hud.camera = camera;
+        hud.prompt = own && !shopping ? promptFor(session, settings) : "";
+        hud.showPattern = pattern;
+        hud.scoreboard = IsKeyDown(KEY_TAB) && !paused;
+        hud.shopping = shopping && !paused;
+        drawHud(session, feedback, stage.scene, settings, hud);
+        if (hud.shopping)
+            if (const int gun = drawBuyMenu(session, stage.scene, settings); gun >= 0) input.buy(gun);
+        if (noticeAge < 1.5f)
+            ui::text(TextFormat("Mouse speed %.2f", static_cast<double>(settings.sensitivity)), ui::width() / 2, 440, 26, ui::kInk, ui::Align::Centre);
+        if (debug) drawDebug(session, viewer, timing);
+        if (paused) {
+            const PauseMenu::Choice choice = pause.run(settings);
+            if (choice == PauseMenu::Choice::Resume) {
+                paused = false;
+                updateCursor();
+            }
+            leave = choice == PauseMenu::Choice::Leave;
+        }
+        ui::end();
+        EndDrawing();
+
+        if (picture && ++frame >= options.shotFrame) {
+            savePicture(options.shotFile);
+            break;
+        }
+    }
+    stage.scene.unloadLevel();
+    EnableCursor();
+    return leave;
+}
+
+bool mainMenu(Stage& stage, Options& options) {
+    Options backdrop;
+    setMode(backdrop, Options::Mode::Watch);
+    backdrop.seed = options.seed;
+    Session session(backdrop);
+    Feedback feedback;
+    MenuList list;
+    SettingsPages settings;
+    stage.scene.loadLevel(session);
+    feedback.looks.resize(static_cast<std::size_t>(session.fighters()));
+    const bool picture = options.shotFrame > 0;
+    bool inSettings = false, start = false, quit = false;
+    float accumulator = 0, seconds = 0;
+    int frame = 0;
+    EnableCursor();
+
+    while (!WindowShouldClose() && !start && !quit) {
+        const float elapsed = picture ? sim::kStep : std::min(GetFrameTime(), 0.1f);
+        seconds += elapsed;
+        accumulator += elapsed;
+        while (accumulator >= sim::kStep) {
+            accumulator -= sim::kStep;
+            session.step({});
+            feedback.update(session);
+            if (session.match()->phase == sim::Phase::MatchOver) session.restart();
+        }
+
+        Camera3D camera{};
+        const float turn = seconds * 0.06f + 0.6f;
+        camera.position = {std::sin(turn) * 30, 15, std::cos(turn) * 24};
+        camera.target = {0, 3, 0};
+        camera.up = {0, 1, 0};
+        camera.fovy = 50;
+        BeginDrawing();
+        ClearBackground(kHorizon);
+        stage.scene.drawWorld(session, feedback, camera, accumulator / sim::kStep, seconds, -1, 0.002f);
+
+        ui::begin();
+        DrawRectangleRec({0, 0, ui::width(), ui::height()}, Color{8, 12, 18, 110});
+        menuTitle(inSettings ? settings.title() : "APESEX LEGENDS");
+        if (inSettings) {
+            if (settings.run(stage.settings)) inSettings = false;
+        } else {
+            enum { Play, FreeRoam, Practice, Watch, SettingsRow, Quit };
+            const MenuResult r = list.run({{"Play 3v3"}, {"Free roam"}, {"Practice yard"}, {"Watch the bots"}, {"Settings"}, {"Quit"}}, 220);
+            static const Options::Mode modes[] = {Options::Mode::Match, Options::Mode::FreeRoam, Options::Mode::Practice, Options::Mode::Watch};
+            if (r.pressed >= Play && r.pressed <= Watch) {
+                setMode(options, modes[r.pressed]);
+                start = true;
+            }
+            if (r.pressed == SettingsRow) inSettings = true;
+            quit = r.pressed == Quit;
+        }
+        ui::text("Arrow keys or mouse to choose, Enter to select, Esc to go back", ui::width() / 2, 676, 20, ui::kDim, ui::Align::Centre);
+        ui::end();
+        EndDrawing();
+        if (picture && ++frame >= options.shotFrame) {
+            savePicture(options.shotFile);
+            quit = true;
+        }
+    }
+    stage.scene.unloadLevel();
+    return start;
+}

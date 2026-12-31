@@ -12,12 +12,20 @@ constexpr float kSwapSeconds = 0.4f;
 constexpr float kProjectileLifetime = 3.0f;
 }  // namespace
 
+View blend(const View& a, const View& b, float t) {
+    const auto mix = [t](float x, float y) { return x + (y - x) * t; };
+    return {lerp(a.position, b.position, t),        lerp(a.eye, b.eye, t),
+            mix(a.height, b.height),                a.yaw + wrapAngle(b.yaw - a.yaw) * t,
+            mix(a.pitch, b.pitch),                  mix(a.recoilYaw, b.recoilYaw),
+            mix(a.recoilPitch, b.recoilPitch)};
+}
+
 Box Fighter::headBox() const {
-    return boxAt(body.position + Vec3{0, body.height() - kHeadHeight, 0}, kHeadWidth, kHeadHeight,
+    return boxAt(body.position + Vec3{0, body.visibleHeight() - kHeadHeight, 0}, kHeadWidth, kHeadHeight,
                  kHeadWidth);
 }
 Box Fighter::torsoBox() const {
-    return boxAt(body.position, 0.7f, body.height() - kHeadHeight, 0.7f);
+    return boxAt(body.position, 0.7f, body.visibleHeight() - kHeadHeight, 0.7f);
 }
 
 Box Door::shutBox() const {
@@ -113,24 +121,49 @@ void World::resetDoors() {
     blockersDirty_ = true;
 }
 
+void World::give(int id, int gun) {
+    Fighter& f = fighters[static_cast<std::size_t>(id)];
+    const Slot slot = weaponAt(gun).slot;
+    if (slot == Slot::Primary) f.primary = gun;
+    if (slot == Slot::Secondary) f.secondary = gun;
+    if (slot == Slot::Power) f.carryingLongshot = true;
+    WeaponState& state = f.guns[static_cast<std::size_t>(gun)];
+    state = WeaponState{};
+    state.ammo = weaponAt(gun).magazine;
+    if (gun != f.activeGun) draw(f, gun);
+}
+
+void World::draw(Fighter& f, int gun) {
+    f.gun().reloadTimer = 0;  // putting a gun away cancels its reload
+    f.equippedFrom = f.lastGun = f.activeGun;
+    f.activeGun = gun;
+    f.swapTimer = kSwapSeconds;
+    f.sinceEquip = 0;
+    f.sinceSwing = 1000;
+    f.swingLanded = true;
+    ++f.equips;
+}
+
 int World::addFighter(int team, Vec3 position, float yaw, int gun) {
     Fighter f;
     f.team = team;
-    if (gun < kLongshot) f.loadout = {gun, gun == 1 ? 0 : 1};
     fighters.push_back(f);
     const int id = static_cast<int>(fighters.size()) - 1;
+    const Slot slot = weaponAt(gun).slot;
+    if (slot == Slot::Primary) fighters.back().primary = gun;
+    if (slot == Slot::Secondary) fighters.back().secondary = gun;
     respawn(id, position, yaw);
-    if (gun == kLongshot) {  // for tests: start already holding it
-        fighters.back().carryingLongshot = true;
-        fighters.back().activeGun = kLongshot;
-    }
+    // Asked for something that isn't what a round starts with: hold it from the first step.
+    if (slot == Slot::Power) give(id, gun);
+    fighters.back().activeGun = gun;
+    fighters.back().swapTimer = 0;
     return id;
 }
 
 void World::respawn(int id, Vec3 position, float yaw) {
     Fighter& f = fighters[static_cast<std::size_t>(id)];
     f.body = Body{};
-    f.body.position = f.previousPosition = position;
+    f.body.position = position;
     f.health = Health{};
     f.yaw = yaw;
     f.pitch = f.recoilYaw = f.recoilPitch = f.swapTimer = 0;
@@ -138,15 +171,16 @@ void World::respawn(int id, Vec3 position, float yaw) {
         f.guns[i] = WeaponState{};
         f.guns[i].ammo = weaponAt(static_cast<int>(i)).magazine;
     }
-    // Everyone starts with their main weapon out. Nobody comes back holding the power weapon.
+    // Nobody comes back holding the power weapon, and you come back holding your best gun.
     f.carryingLongshot = false;
-    f.activeGun = f.loadout.main;
-    f.lastGun = f.loadout.secondary;
+    f.activeGun = f.bestGun();
+    f.lastGun = f.activeGun == f.secondary ? kBanana : f.secondary;
     f.equippedFrom = -1;
     f.sinceEquip = 0;
     f.sinceSwing = 1000;
     f.swingLanded = true;
     ++f.equips;
+    f.before = f.view();
 }
 
 void World::step(const std::vector<Command>& commands) {
@@ -164,17 +198,6 @@ void World::step(const std::vector<Command>& commands) {
         updateFighter(static_cast<int>(i), commands[i]);
     updateMelee();
     updateProjectiles();
-}
-
-void World::equip(Fighter& f, int weapon) {
-    f.gun().reloadTimer = 0;  // putting a gun away cancels its reload
-    f.equippedFrom = f.lastGun = f.activeGun;
-    f.activeGun = weapon;
-    f.swapTimer = kSwapSeconds;
-    f.sinceEquip = 0;
-    f.sinceSwing = 1000;
-    f.swingLanded = true;
-    ++f.equips;
 }
 
 // Swings land after everyone has moved, and all at once, so two fighters can trade blows
@@ -228,7 +251,7 @@ void World::updateMelee() {
 
 void World::updateFighter(int id, const Command& cmd) {
     Fighter& f = fighters[static_cast<std::size_t>(id)];
-    f.previousPosition = f.body.position;
+    f.before = f.view();
     if (!f.health.alive()) return;
 
     f.yaw = wrapAngle(cmd.yaw);
@@ -244,11 +267,11 @@ void World::updateFighter(int id, const Command& cmd) {
     }
     f.useHeldBefore = cmd.use;
     updateMovement(f.body, move, blockers(), ramps, ropes, tuning, kStep);
-    updateShieldRecharge(f.health, kStep);
+    updateHealthRegen(f.health, kStep);
 
     f.sinceEquip += kStep;
     f.sinceSwing += kStep;
-    if (cmd.selectWeapon >= 0 && cmd.selectWeapon != f.activeGun && f.owns(cmd.selectWeapon)) equip(f, cmd.selectWeapon);
+    if (cmd.selectWeapon >= 0 && cmd.selectWeapon != f.activeGun && f.owns(cmd.selectWeapon)) draw(f, cmd.selectWeapon);
     f.swapTimer = std::max(0.0f, f.swapTimer - kStep);
 
     // Recoil only drifts back once you stop shooting. While the trigger is held nothing
@@ -260,7 +283,7 @@ void World::updateFighter(int id, const Command& cmd) {
         f.recoilPitch *= keep;
     }
 
-    if (f.activeGun == kBanana) {
+    if (f.weapon().melee) {
         if (cmd.fire && f.swapTimer <= 0 && !f.body.mantling && f.sinceSwing >= kMelee.interval) {
             f.sinceSwing = 0;
             f.swingLanded = false;
@@ -276,17 +299,10 @@ void World::updateFighter(int id, const Command& cmd) {
     // A power weapon is thrown away when it runs dry.
     if (f.weapon().pickup && f.gun().ammo == 0) {
         f.carryingLongshot = false;
-        equip(f, f.owns(f.lastGun) ? f.lastGun : f.loadout.main);
-        f.lastGun = f.activeGun == f.loadout.main ? f.loadout.secondary : f.loadout.main;
+        draw(f, f.owns(f.lastGun) ? f.lastGun : f.bestGun());
+        f.lastGun = f.activeGun == f.secondary ? f.bestGun() : f.secondary;
+        if (f.lastGun == f.activeGun) f.lastGun = kBanana;
     }
-}
-
-void World::giveLongshot(int id) {
-    Fighter& f = fighters[static_cast<std::size_t>(id)];
-    f.carryingLongshot = true;
-    f.guns[static_cast<std::size_t>(kLongshot)] = WeaponState{};
-    f.guns[static_cast<std::size_t>(kLongshot)].ammo = weapons()[static_cast<std::size_t>(kLongshot)].magazine;
-    if (f.activeGun != kLongshot) equip(f, kLongshot);
 }
 
 void World::fireShot(int id, bool ads) {
@@ -298,6 +314,7 @@ void World::fireShot(int id, bool ads) {
     float spread = ads ? def.adsSpread : def.hipSpread;
     if (!ads && f.gun().burstIndex == 0) spread *= def.firstShotHipScale;
     if (!f.body.grounded) spread *= def.airborneSpreadScale;
+    if (f.body.grounded) spread += def.moveSpread * length(horizontal(f.body.velocity));
     const float radius = radians(spread) * std::sqrt(rng_.unit());
     const float angle = rng_.range(0, 2 * kPi);
 

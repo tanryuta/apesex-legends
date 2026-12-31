@@ -1,6 +1,6 @@
 #pragma once
-// Menus: a list of rows you pick with the mouse or the arrow keys. The main menu and the
-// pause screen share it, and both open the same settings page.
+// Menus: a list of rows you pick with the mouse or the arrow keys, and the pages made of
+// them. The main menu and the pause screen share the same settings and controls pages.
 #include <string>
 #include <vector>
 
@@ -8,7 +8,7 @@
 
 struct MenuRow {
     std::string label;
-    std::string value;  // empty for a button; otherwise shown between arrows and adjustable
+    std::string value = "";  // empty for a button; otherwise shown between arrows and adjustable
 };
 
 struct MenuResult {
@@ -20,20 +20,32 @@ struct MenuResult {
 
 class MenuList {
 public:
-    // Reads input for the rows and draws them. Call between BeginDrawing and EndDrawing.
-    MenuResult run(const std::vector<MenuRow>& rows, int centreX, int top);
+    // Reads input for the rows and draws them, centred, from `top` down. In ui units.
+    MenuResult run(const std::vector<MenuRow>& rows, float top);
     void reset() { selected_ = 0; }
 
 private:
     int selected_ = 0;
 };
 
-// The settings page. Changes `s` straight away, so sensitivity and volume can be felt and
-// heard at once. Returns true when the player goes back.
-bool settingsPage(MenuList& list, Settings& s, int centreX, int top);
+// The settings page, and the controls page behind it.
+class SettingsPages {
+public:
+    // Changes `s` straight away, so mouse speed and volume can be felt and heard at once.
+    // Returns true when the player goes back out.
+    bool run(Settings& s);
+    void reset();
+    const char* title() const { return controls_ ? "CONTROLS" : "SETTINGS"; }
 
-// Picks the main and secondary weapon. Returns true when the player goes back.
-bool loadoutPage(MenuList& list, Settings& s, int centreX, int top);
+private:
+    bool runSettings(Settings& s);
+    void runControls(Settings& s);
+    MenuList list_;
+    bool controls_ = false;
+    int selected_ = 0, waiting_ = -1;  // on the controls page: the row, and the one awaiting a key
+};
 
+const char* keyName(int key);
 // Applies the settings that belong to the window and the sound device.
 void applyToDevice(const Settings& s);
+void menuTitle(const std::string& title);

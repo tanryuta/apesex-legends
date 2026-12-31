@@ -21,8 +21,8 @@ Aiming and shooting run on every step whatever the plan is, so a retreating bot 
 | Pickup | 0.55 | This bot's job is to take the Longshot |
 | Regroup | 0.60 | Alone, no enemy in view, and fewer teammates alive than enemies |
 | Zone | 0.50, 0.58, 0.90 | Opening within 8 s or open; held by us; held by them |
-| Fight | 0.60 | Enemy in view. +/-0.10 per player ahead or behind, +0.25 if their shield is broken, +0.20 under 5 m |
-| Retreat | 0.75 | Outnumbered, shield broken, cover within 4 m. More if hurt, less if their shield is broken too |
+| Fight | 0.60 | Enemy in view. +/-0.10 per player ahead or behind, +0.25 if they are under 60% health, +0.20 under 5 m |
+| Retreat | 0.75 | Outnumbered, under 60% health, cover within 4 m. More if hurt, less if they are hurt too |
 
 ## Decisions, and why
 
@@ -37,7 +37,7 @@ bot would dither in a doorway. A rival must be 0.08 better, or 0.25 in the first
 distance and stops at the first point no enemy can see. "Near" therefore means near on foot,
 not through a wall. It never goes towards the enemy.
 
-**Short, rare retreats.** The first version ran up to 16 m from every broken shield, and lost
+**Short, rare retreats.** The first version ran up to 16 m whenever it was hurt, and lost
 to the old bots. A fight takes about a second, so a long run is a death with your back
 turned, and leaving an even fight makes a teammate's one on one a one on two.
 
@@ -72,8 +72,9 @@ stairwells near (4, -6) and (-6, 4).
 
 ## What it doesn't do yet
 
-- Retreats are about 0.1% of play. Shields don't recharge until Exercise 1 is written, so
-  there is little to retreat for.
+- Retreats are about 0.2% of play. Health only comes back after 5 seconds without a hit, and
+  most fights are over before that.
+- Bots buy at the start of the buy phase and then stand still; they never save on purpose.
 - No crossfires, no holding an angle on purpose, no listening for footsteps.
 - No difference in personality between the six bots.
 

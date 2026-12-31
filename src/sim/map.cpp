@@ -256,11 +256,13 @@ ArenaMap makeBananaworks() {
     m.ramps.push_back(up);
     m.ramps.push_back(turned(up));
 
-    // ---- Teams and the zone -----------------------------------------------------------
+    // ---- Teams ------------------------------------------------------------------------
     m.spawns[0] = {{-34, 0.01f, -3}, {-34, 0.01f, 0}, {-34, 0.01f, 3}};
     for (const Vec3 p : m.spawns[0]) m.spawns[1].push_back(turned(p));
     m.spawnYaw = {kPi / 2, -kPi / 2};  // facing the Packhouse
-    m.zoneCentre = {0, kFloor, 0};
+    // The strip behind the low wall and its two pillars, out to the boundary.
+    m.spawnRooms[0] = box(-37.6f, -31.0f, -1, 8, -6.0f, 6.0f);
+    m.spawnRooms[1] = turned(m.spawnRooms[0]);
     m.longshotSpot = {0, kRoof, 0};  // the middle of the roof, the same climb for both teams
     return m;
 }

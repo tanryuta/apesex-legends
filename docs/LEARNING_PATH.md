@@ -1,6 +1,6 @@
 # Learning path
 
-The code you have is a working but unfinished game. Three functions are stubs for you to
+The code you have is a working but unfinished game. Two functions are stubs for you to
 write, each with tests waiting. After that come larger features with no tests, which are
 the ones worth talking about in an interview.
 
@@ -29,12 +29,13 @@ You are ready to move on when you can answer these without looking:
 - Why is a jump a press with a buffer, rather than "jump while space is held"?
 - Why does recoil only recover after you stop firing?
 
-## Step 1: Shield recharge (`src/sim/health.cpp`)
+## Step 1: Health regeneration (`src/sim/health.cpp`)
 
-The smallest possible gameplay feature. You will learn how `dt` turns a per-second rate into
-a per-step change.
-
-    build/bin/tests --no-skip -tc="Exercise 1*"
+This one is now written: there are no shields any more, and health comes back slowly after
+five seconds without a hit. Read `updateHealthRegen` and its test ("health: comes back
+slowly"). It is the smallest gameplay feature in the game, and shows how `dt` turns a
+per-second rate into a per-step change. Then change `kRegenRate` and `kRegenDelay`, run
+`match_sim`, and see whether rounds or retreats change. Which number matters more, and why?
 
 ## Step 2: Damage falloff (`src/sim/weapon.cpp`)
 
@@ -45,11 +46,11 @@ A piecewise linear function with one edge case. Run `balance_sim` and `tools/ana
 ## Step 3: Bots find cover (`src/sim/bot.cpp`)
 
 A small search problem: generate candidate spots, reject bad ones, keep the nearest. When it
-works, the bots change behaviour without any other edit: they run when their shield breaks,
-wait for it to recharge, and come back.
+works, the bots change behaviour without any other edit: they run when badly hurt, wait
+there to heal, and come back.
 
 Then improve on it using what you know from ranked play. When is running away the wrong
-choice? Should a bot retreat if its enemy's shield is broken too?
+choice? Should a bot retreat if its enemy is just as hurt?
 
 ## Step 4: Balance the weapons
 

@@ -203,18 +203,6 @@ void LevelView::draw(gfx::Kit& k, const sim::World& world, float time) const {
 
 }
 
-void LevelView::drawZone(gfx::Kit& k, Vec3 centre, float radius, int holder, float time) const {
-    Color c = holder == 0 || holder == 1 ? models::teamColour(holder) : holder == 2 ? Color{230, 60, 60, 255}
-                                                                                   : Color{240, 240, 230, 255};
-    const float pulse = 0.5f + 0.5f * std::sin(time * 4);
-    k.ring(centre + Vec3{0, 0.03f, 0}, {0, 1, 0}, radius, 0.05f, c, {0, 0, 0.8f + 0.2f * pulse, 0});
-    for (int i = 0; i < 24; ++i) {  // posts around the edge
-        const float a = static_cast<float>(i) * 2 * sim::kPi / 24 + time * 0.2f;
-        const Vec3 p = centre + Vec3{std::cos(a) * radius, 0, std::sin(a) * radius};
-        k.rod(p, p + Vec3{0, 0.35f + 0.1f * pulse, 0}, 0.025f, c, {0, 0, 1, 0});
-    }
-}
-
 void LevelView::drawShadow(gfx::Kit& k, const sim::World& world, Vec3 feet) const {
     float ground = -100;
     for (const sim::Box& b : world.solids)

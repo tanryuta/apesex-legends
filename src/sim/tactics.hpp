@@ -13,7 +13,7 @@
 
 namespace sim {
 
-enum class Plan { Hunt, Fight, Retreat, Regroup, Zone, Pickup, Count };
+enum class Plan { Hunt, Fight, Retreat, Regroup, Pickup, Count };
 inline constexpr std::size_t kPlans = static_cast<std::size_t>(Plan::Count);
 const char* planName(Plan p);
 
@@ -21,25 +21,24 @@ const char* planName(Plan p);
 // view, what teammates have called out, and the HUD.
 struct Situation {
     float health = 1;              // 0 to 1
-    float shield = 1;              // 0 to 1
     float ammo = 1;                // 0 to 1, of the gun in hand
     bool enemyVisible = false;
     float enemyDistance = 100;
-    bool enemyShieldBroken = false;
+    bool enemyHurt = false;        // their health is under kHurt
     int enemiesSeen = 0;           // in view right now
     int alliesClose = 0;           // living teammates within kSupportRange
     int aliveUs = 3, aliveThem = 3;
     float sinceHurt = 100;         // seconds
     bool coverKnown = false;       // there is a hiding spot to run to
     bool retreatReady = true;      // hasn't retreated too recently
-    float zoneOpensIn = 100;       // seconds; 0 or less once it is open
-    bool zoneOurs = false, zoneTheirs = false;  // held alone by that team
     bool pickupMine = false;       // it is this bot's job to take the power weapon
 };
 
+// Below this share of health a fighter counts as hurt: worth finishing off, or worth
+// pulling back to heal (health comes back after kRegenDelay without a hit).
+inline constexpr float kHurt = 0.6f;
 inline constexpr float kSupportRange = 9.0f;   // metres; close enough to help in a fight
 inline constexpr float kCoverRun = 4.0f;       // metres; the furthest a bot will run for cover
-inline constexpr float kZoneRotate = 8.0f;     // start walking this long before it opens
 
 using PlanScores = std::array<float, kPlans>;
 PlanScores scorePlans(const Situation& s);

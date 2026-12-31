@@ -390,7 +390,7 @@ void leaveRope(Body& b, const MoveTuning& t) {
 }
 
 void rideRope(Body& b, const Command& cmd, bool jumpPressed, const std::vector<Rope>& ropes,
-              const std::vector<Box>& solids, const MoveTuning& t, float dt) {
+              const MoveTuning& t, float dt) {
     const Rope& r = ropes[static_cast<std::size_t>(b.rope)];
     const float speed = r.climbing() ? t.ropeClimbSpeed : t.ziplineSpeed;
     const Vec3 along = normalize(r.b - r.a) * b.ropeDirection;
@@ -433,17 +433,14 @@ void rideRope(Body& b, const Command& cmd, bool jumpPressed, const std::vector<R
         b.mantleForwardLeft = length(off);
         b.mantleEntrySpeed = 0;
         b.velocity = {};
-        (void)solids;
     } else {
         b.velocity = ride * 0.8f;
     }
 }
 
-}  // namespace
-
-void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
-                    const std::vector<Ramp>& ramps, const std::vector<Rope>& ropes,
-                    const MoveTuning& t, float dt) {
+// One step of movement, before the eye is smoothed.
+void move(Body& b, const Command& cmd, const std::vector<Box>& solids,
+          const std::vector<Ramp>& ramps, const std::vector<Rope>& ropes, const MoveTuning& t, float dt) {
     // Jump is a press, not a hold, so holding space doesn't bunny-hop for you. A press is
     // remembered for a moment (the buffer), so pressing slightly before landing still counts.
     const bool jumpPressed = cmd.jump && !b.jumpHeldBefore;
@@ -468,7 +465,7 @@ void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
 
     if (b.rope < 0 && tryGrabRope(b, cmd, usePressed, ropes, solids, t)) return;
     if (b.rope >= 0) {
-        rideRope(b, cmd, jumpPressed, ropes, solids, t, dt);
+        rideRope(b, cmd, jumpPressed, ropes, t, dt);
         b.groundedBefore = b.grounded = false;
         return;
     }
@@ -528,6 +525,23 @@ void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
     if (b.grounded) b.jumpedSinceGround = false;
 
     tryStartMantle(b, cmd, solids, t);
+}
+
+}  // namespace
+
+void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
+                    const std::vector<Ramp>& ramps, const std::vector<Rope>& ropes,
+                    const MoveTuning& t, float dt) {
+    const Body before = b;
+    move(b, cmd, solids, ramps, ropes, t, dt);
+
+    // Whatever moved the eye at once is handed to eyeLag, so the eye itself stays put and
+    // then catches up.
+    b.eyeLag.y += before.height() - b.height();
+    if (b.rope >= 0 && before.rope < 0) b.eyeLag += before.position - b.position;
+    const float rise = b.position.y - before.position.y;
+    if (b.grounded && before.grounded && b.rampUnder < 0 && before.rampUnder < 0 && rise > 0.05f) b.eyeLag.y -= rise;
+    b.eyeLag = b.eyeLag * std::exp(-t.eyeLagRate * dt);
 }
 
 }  // namespace sim

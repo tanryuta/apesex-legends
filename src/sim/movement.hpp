@@ -14,6 +14,7 @@ struct Command {
     bool fire = false, ads = false, reload = false;
     bool use = false;               // held: open doors, grab ropes
     int selectWeapon = -1;          // -1 keeps the current one
+    int buy = -1;                   // in the buy phase: a weapon to buy (or sell back), or -1
 };
 
 // Every number that changes how movement feels, in one place. docs/MOVEMENT_AND_GUNPLAY.md
@@ -91,6 +92,7 @@ struct MoveTuning {
     float ropeJumpOut = 5.5f;       // along where you look, when you jump off
     float ropeRegrab = 0.5f;        // seconds before you can grab a rope again
 
+    float eyeLagRate = 18;      // per second; how fast eyeLag shrinks
     float absoluteMaxSpeed = 16;
 };
 
@@ -143,8 +145,17 @@ struct Body {
     static constexpr float kStandHeight = 1.8f;
     static constexpr float kCrouchHeight = 1.15f;
 
+    // Some moves change the body's position or height in a single step: crouching, stepping up
+    // a lip, grabbing a rope. `eyeLag` is how far the eye still is from where it belongs
+    // afterwards. It shrinks to nothing in about a tenth of a second, so the view glides.
+    Vec3 eyeLag;
+
     float height() const { return crouched ? kCrouchHeight : kStandHeight; }
-    Vec3 eye() const { return position + Vec3{0, height() - 0.15f, 0}; }
+    // Shots leave from here and the camera sits here, so they always agree.
+    Vec3 eye() const { return position + Vec3{0, height() - 0.15f, 0} + eyeLag; }
+    // The height others see and shoot at. It follows the eye, so nobody's hit box drops
+    // before their model does.
+    float visibleHeight() const { return height() + eyeLag.y; }
     Box bounds() const { return boundsWithHeight(height()); }
     Box boundsWithHeight(float h) const {
         return boxAt(position, 2 * kHalfWidth, h, 2 * kHalfWidth);
