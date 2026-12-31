@@ -49,10 +49,14 @@ struct Fighter {
     Health health;
     float yaw = 0, pitch = 0;
     float recoilYaw = 0, recoilPitch = 0;  // added on top of aim, fades away
-    std::array<WeaponState, 4> guns;  // Carbine, SMG, Scattergun, Longshot
-    bool carryingLongshot = false;     // slot 3 only works while you hold the pickup
-    int lastGun = 1;                   // what Q swaps back to
-    int activeGun = 0;
+    std::array<WeaponState, kWeaponCount> guns;  // one per entry in weapons()
+    // The inventory: one primary (or none), one secondary, and the club, always. The
+    // Longshot sits on top while you carry it.
+    int primary = kCarbine;            // -1 for no primary
+    int secondary = kPeashooter;
+    bool carryingLongshot = false;     // the Longshot only works while you hold the pickup
+    int lastGun = kPeashooter;         // what Q swaps back to
+    int activeGun = kCarbine;
     float swapTimer = 0;
     bool useHeldBefore = false;
     FighterStats stats;
@@ -60,6 +64,14 @@ struct Fighter {
     const WeaponDef& weapon() const { return weapons()[static_cast<std::size_t>(activeGun)]; }
     WeaponState& gun() { return guns[static_cast<std::size_t>(activeGun)]; }
     const WeaponState& gun() const { return guns[static_cast<std::size_t>(activeGun)]; }
+    bool owns(int gun) const {
+        return gun == kClub || (gun >= 0 && (gun == primary || gun == secondary)) ||
+               (gun == kLongshot && carryingLongshot);
+    }
+    // The best thing to hold when the current choice is gone: primary, else secondary.
+    int bestGun() const { return primary >= 0 ? primary : secondary >= 0 ? secondary : kClub; }
+    // Puts `gun` in its inventory slot, replacing what was there, and takes it out.
+    void equip(int gun);
     Vec3 viewDirection() const { return forwardFrom(yaw + recoilYaw, pitch + recoilPitch); }
 
     Box headBox() const;

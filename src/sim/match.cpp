@@ -26,9 +26,10 @@ Match::Match(const ArenaMap& m, std::shared_ptr<const NavGraph> n, MatchConfig c
     bots.resize(static_cast<std::size_t>(total), true);
     for (int i = 0; i < total; ++i) {
         const int team = i < config.teamSize ? 0 : 1;
-        // The middle of each three starts with the SMG, the others with the Carbine.
+        // Everyone starts with the Peashooter and the club and buys the rest.
         world.addFighter(team, map.spawns[static_cast<std::size_t>(team)][0], map.spawnYaw[static_cast<std::size_t>(team)],
-                         (i % config.teamSize) == 1 ? 1 : 0);
+                         kPeashooter);
+        world.fighters.back().primary = -1;
         BotConfig bc;
         const auto slot = static_cast<float>(i % config.teamSize);
         bc.reactionSeconds = config.botReaction + 0.04f * slot;
@@ -41,6 +42,10 @@ Match::Match(const ArenaMap& m, std::shared_ptr<const NavGraph> n, MatchConfig c
                                                           : nullptr);
     }
     commands.resize(static_cast<std::size_t>(total));
+    credits.assign(static_cast<std::size_t>(total), config.startCredits);
+    roundKills.assign(static_cast<std::size_t>(total), 0);
+    heldBefore_.assign(static_cast<std::size_t>(total), {-1, kPeashooter});
+    paid_.assign(static_cast<std::size_t>(total), {0, 0});
     startRound();
 }
 
@@ -63,7 +68,16 @@ void Match::startRound() {
     world.resetDoors();
     int slot[2] = {0, 0};
     for (std::size_t i = 0; i < world.fighters.size(); ++i) {
-        const int team = world.fighters[i].team;
+        Fighter& f = world.fighters[i];
+        // The dead lose what they bought. Survivors keep it.
+        if (!f.health.alive()) {
+            f.primary = -1;
+            f.secondary = kPeashooter;
+        }
+        heldBefore_[i] = {f.primary, f.secondary};
+        paid_[i] = {0, 0};
+        roundKills[i] = 0;
+        const int team = f.team;
         const auto& spawns = map.spawns[static_cast<std::size_t>(team)];
         const Vec3 p = spawns[static_cast<std::size_t>(slot[team]++) % spawns.size()];
         world.respawn(static_cast<int>(i), p, map.spawnYaw[static_cast<std::size_t>(team)]);
@@ -76,12 +90,91 @@ void Match::startRound() {
     roundClock = 0;
     phase = Phase::Countdown;
     phaseTime = 0;
+    botsBuy();
+}
+
+int Match::priceOf(int gun) const { return config.freeBuy ? 0 : weapons()[static_cast<std::size_t>(gun)].price; }
+
+bool Match::buy(int id, int gun) {
+    if (!canBuy() || gun < 0 || gun >= kWeaponCount) return false;
+    Fighter& f = world.fighters[static_cast<std::size_t>(id)];
+    if (!f.health.alive()) return false;
+    const Slot kind = weapons()[static_cast<std::size_t>(gun)].slot;
+    if (kind != Slot::Primary && kind != Slot::Secondary) return false;
+    const int s = kind == Slot::Primary ? 0 : 1;
+    int& slot = kind == Slot::Primary ? f.primary : f.secondary;
+    int& money = credits[static_cast<std::size_t>(id)];
+    int& paid = paid_[static_cast<std::size_t>(id)][static_cast<std::size_t>(s)];
+    const int before = heldBefore_[static_cast<std::size_t>(id)][static_cast<std::size_t>(s)];
+    if (slot == gun) {
+        // Already yours. If you bought it this phase, it goes back for a refund.
+        if (paid == 0) return false;
+        money += paid;
+        paid = 0;
+        slot = before;
+        if (f.activeGun == gun || !f.owns(f.activeGun)) f.activeGun = f.bestGun();
+        if (!f.owns(f.lastGun) || f.lastGun == f.activeGun) f.lastGun = f.activeGun == f.secondary ? kClub : f.secondary;
+        return true;
+    }
+    // Swapping for something else bought this phase refunds the first one.
+    const int cost = gun == before ? 0 : priceOf(gun);
+    if (cost > money + paid) return false;
+    money += paid - cost;
+    paid = cost;
+    f.equip(gun);
+    return true;
+}
+
+void Match::botsBuy() {
+    // Each slot has a favourite primary, as the starting guns used to be: Carbine, SMG,
+    // Scattergun. A bot that can't afford its favourite takes the SMG if it can, and saves
+    // otherwise. Leftover money goes on a secondary.
+    static const int favourite[] = {kCarbine, kSmg, kScattergun};
+    static const int sidearm[] = {kHandCannon, kSawnOff, kHandCannon};
+    for (std::size_t i = 0; i < world.fighters.size(); ++i) {
+        if (!bots_[i]) continue;
+        const Fighter& f = world.fighters[i];
+        const int slot = static_cast<int>(i) % config.teamSize;
+        const int want = favourite[slot % 3];
+        int& money = credits[i];
+        if (f.primary < 0) {
+            if (money >= priceOf(want)) buy(static_cast<int>(i), want);
+            else if (round > 1 && money >= priceOf(kSmg) + 400) buy(static_cast<int>(i), kSmg);
+        }
+        if (f.secondary == kPeashooter && (f.primary >= 0 || round == 1) && money >= priceOf(sidearm[slot % 3]))
+            buy(static_cast<int>(i), sidearm[slot % 3]);
+        world.fighters[i].activeGun = world.fighters[i].bestGun();
+    }
+}
+
+void Match::holdInSpawn() {
+    for (Fighter& f : world.fighters) {
+        const Box& r = map.spawnRooms[static_cast<std::size_t>(f.team)];
+        Body& b = f.body;
+        const auto keep = [](float& p, float& v, float lo, float hi) {
+            if (p < lo || p > hi) v = 0;
+            p = std::clamp(p, lo, hi);
+        };
+        keep(b.position.x, b.velocity.x, r.min.x + 0.35f, r.max.x - 0.35f);
+        keep(b.position.z, b.velocity.z, r.min.z + 0.35f, r.max.z - 0.35f);
+    }
 }
 
 void Match::endRound(int winner, RoundEnd why) {
     lastWinner = winner;
     lastEnd = why;
     if (winner >= 0) ++score[static_cast<std::size_t>(winner)];
+    // Pay everyone for the round: more for a win, and a loss pays more for each loss in a row.
+    for (int team = 0; team < 2; ++team) {
+        auto& streak = lossStreak[static_cast<std::size_t>(team)];
+        const bool won = team == winner;
+        const int pay = won ? config.winCredits
+                            : std::min(config.maxLossCredits, config.lossCredits + config.lossStreakBonus * streak);
+        if (won) streak = 0;
+        else if (winner >= 0) ++streak;
+        for (std::size_t i = 0; i < world.fighters.size(); ++i)
+            if (world.fighters[i].team == team) credits[i] = std::min(config.maxCredits, credits[i] + pay);
+    }
     phase = Phase::RoundOver;
     phaseTime = 0;
 }
@@ -144,7 +237,8 @@ void Match::step(const std::vector<Command>& human) {
             commands[i] = i < human.size() ? human[i] : Command{};
             continue;
         }
-        // Nobody can move during the countdown, so a bot that tried would think it was stuck.
+        // Bots stand still in the buy phase (they buy when it starts), so a bot that tried to
+        // walk out would think it was stuck.
         if (phase == Phase::Countdown) {
             commands[i] = Command{};
             commands[i].yaw = world.fighters[i].yaw;
@@ -170,26 +264,27 @@ void Match::step(const std::vector<Command>& human) {
         if (slot == 2 && longshot != Longshot::Taken && roundClock > config.longshotAt - 6) orders.pickup = map.longshotSpot;
         commands[i] = bots_[i]->think(world, static_cast<int>(i), *nav, orders);
     }
-    if (phase == Phase::Countdown) {
-        // Frozen at spawn: look around and pick a gun, nothing else.
-        for (Command& c : commands) {
-            Command frozen;
-            frozen.yaw = c.yaw;
-            frozen.pitch = c.pitch;
-            frozen.selectWeapon = c.selectWeapon;
-            c = frozen;
-        }
-    } else if (phase != Phase::Live) {
+    for (std::size_t i = 0; i < commands.size(); ++i)
+        if (commands[i].buy >= 0) buy(static_cast<int>(i), commands[i].buy);
+    // In the buy phase you can walk about your spawn room and swap guns, but not shoot or
+    // open doors; out of play, nobody shoots.
+    if (phase != Phase::Live)
         for (Command& c : commands) c.fire = false;
-    }
+    if (phase == Phase::Countdown)
+        for (Command& c : commands) c.use = false;
 
     world.step(commands);
+    if (phase == Phase::Countdown) holdInSpawn();
     matchTime += kStep;
     phaseTime += kStep;
     for (const HitEvent& hit : world.hits)
-        if (hit.killed)
+        if (hit.killed) {
             feed.push_back({hit.attacker, hit.victim, hit.headshot, matchTime,
                             world.fighters[static_cast<std::size_t>(hit.attacker)].activeGun});
+            const auto a = static_cast<std::size_t>(hit.attacker);
+            credits[a] = std::min(config.maxCredits, credits[a] + config.killCredits);
+            ++roundKills[a];
+        }
 
     switch (phase) {
     case Phase::Countdown:

@@ -2,23 +2,27 @@
 
 namespace sim {
 
+// One pool of hit points, no shield. Everyone starts every round on full.
+inline constexpr float kMaxHealth = 150.0f;
+
 struct Health {
-    float health = 100, maxHealth = 100;
-    float shield = 75, maxShield = 75;
+    float health = kMaxHealth, maxHealth = kMaxHealth;
     float sinceDamage = 1000;  // seconds since last hit
 
     bool alive() const { return health > 0; }
-    float total() const { return health + shield; }
+    float total() const { return health; }
+    float fraction() const { return health / maxHealth; }
 };
 
-inline constexpr float kShieldRechargeDelay = 4.0f;   // seconds without damage before it starts
-inline constexpr float kShieldRechargeRate = 25.0f;   // shield points per second
+// Out of the fight for a while, you heal slowly back to full.
+inline constexpr float kRegenDelay = 5.0f;   // seconds without taking damage before it starts
+inline constexpr float kRegenRate = 10.0f;   // health per second after that: 0 to full in 15 s
 
-// Shield absorbs first; whatever is left over goes to health.
 // Returns the damage actually dealt, which is less than `amount` on an overkill.
 float applyDamage(Health& h, float amount);
 
-// EXERCISE 1. See docs/LEARNING_PATH.md.
-void updateShieldRecharge(Health& h, float dt);
+// Runs once per step for everyone. Counts the time since the last hit, and once it passes
+// kRegenDelay adds kRegenRate per second, up to maxHealth. The dead stay dead.
+void updateHealthRegen(Health& h, float dt);
 
 }  // namespace sim

@@ -19,10 +19,16 @@ struct RecoilStroke {
 };
 std::vector<RecoilKick> buildPattern(const std::vector<RecoilStroke>& strokes);
 
+// Which inventory slot a weapon goes in. You carry one primary and one secondary, and the
+// melee weapon always. The power weapon is a pickup that sits on top of them.
+enum class Slot { Primary, Secondary, Melee, Power };
+
 // Everything that makes one gun different from another. It is plain data, so a new
 // weapon is a new entry in weapons() and needs no new code.
 struct WeaponDef {
     std::string name;
+    Slot slot = Slot::Primary;
+    int price = 0;                  // credits in the buy phase; 0 for the free sidearm
     float damage = 0;
     float headMultiplier = 1.5f;
     float roundsPerMinute = 600;
@@ -52,6 +58,16 @@ struct WeaponDef {
     bool pickup = false;
     float pelletSpread = 0;  // degrees from the centre to the ring
 
+    // A semi-automatic gun fires once per pull of the trigger: hold it and nothing more
+    // happens. A pull made a moment before the gun is ready still counts.
+    bool semiAuto = false;
+    // Melee has no ammo and a short reach. Its "shot" is a swing that stops at `range`.
+    bool melee = false;
+    float range = 0;         // metres a shot can travel; 0 means until it hits something
+    // Extra spread in degrees for every m/s you are moving on the ground, aimed or not.
+    // It makes a gun accurate only while you stand still.
+    float moveSpread = 0;
+
     // Used by Exercise 2.
     float falloffStart = 1000, falloffEnd = 1000;  // metres
     float falloffMinimum = 1;                      // damage multiplier at falloffEnd
@@ -60,7 +76,12 @@ struct WeaponDef {
 };
 
 const std::vector<WeaponDef>& weapons();
-inline constexpr int kLongshot = 3;  // the index of the power weapon in weapons()
+// Indexes into weapons().
+inline constexpr int kCarbine = 0, kSmg = 1, kScattergun = 2;  // primaries
+inline constexpr int kLongshot = 3;                             // the power weapon
+inline constexpr int kPeashooter = 4, kSawnOff = 5, kHandCannon = 6;  // secondaries
+inline constexpr int kClub = 7;                                 // melee
+inline constexpr int kWeaponCount = 8;
 
 struct WeaponState {
     int ammo = 0;
@@ -68,6 +89,8 @@ struct WeaponState {
     float reloadTimer = 0;   // above 0 while reloading
     int burstIndex = 0;      // position in the recoil pattern
     float sinceShot = 1000;
+    bool triggerHeld = false;   // the trigger was down last step (for semi-automatics)
+    float pullPending = 0;      // seconds a fresh pull waits for the gun to be ready
 };
 
 struct TriggerInput {

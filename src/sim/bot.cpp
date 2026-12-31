@@ -103,16 +103,16 @@ Vec3 Bot::chooseMove(const World& world, const Fighter& me, const Fighter& targe
     retreatTimer_ = std::max(0.0f, retreatTimer_ - kStep);
     retreatCooldown_ = std::max(0.0f, retreatCooldown_ - kStep);
 
-    // Shield broken: run for cover, wait there for it to recharge, then come back.
-    // Does nothing until Exercise 3, and is only worth doing after Exercise 1.
-    if (!config_.holdPosition && me.health.shield <= 0 && retreatCooldown_ <= 0) {
+    // Badly hurt: run for cover, wait there to heal, then come back. Does nothing until
+    // Exercise 3. Health comes back by itself after kRegenDelay seconds without a hit.
+    if (!config_.holdPosition && me.health.fraction() < 0.5f && retreatCooldown_ <= 0) {
         if (const auto spot = findCover(world.solids, me.body.position, target.body.eye(), 20)) {
             cover_ = *spot;
             retreatTimer_ = 9;
             retreatCooldown_ = 14;
         }
     }
-    if (me.health.shield >= me.health.maxShield) retreatTimer_ = 0;
+    if (me.health.health >= me.health.maxHealth) retreatTimer_ = 0;
     if (retreating()) {
         const Vec3 toCover = horizontal(cover_ - me.body.position);
         return length(toCover) > 0.3f ? normalize(toCover) : Vec3{};
