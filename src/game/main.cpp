@@ -3,6 +3,8 @@
 //   apesex_legends                      play
 //   apesex_legends --demo               a bot plays for you (useful for recording video)
 //   apesex_legends --demo --shot F N    save a picture to file F after N frames, then quit
+//   apesex_legends --pattern            start with the spray pattern overlay on (P toggles)
+//   apesex_legends --showcase F         save a close-up of the three characters to file F
 #include <raylib.h>
 
 #include <algorithm>
@@ -24,7 +26,8 @@ constexpr float kRespawnSeconds = 2.5f;
 Vector3 rl(sim::Vec3 v) { return {v.x, v.y, v.z}; }
 
 struct Options {
-    bool demo = false;
+    bool demo = false, pattern = false;
+    std::string showcase;  // file to save a close-up of the characters to
     std::string shotFile;
     int shotFrame = 0;
 };
@@ -33,6 +36,8 @@ Options parse(int argc, char** argv) {
     Options o;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--demo")) o.demo = true;
+        if (!std::strcmp(argv[i], "--pattern")) o.pattern = true;
+        if (!std::strcmp(argv[i], "--showcase") && i + 1 < argc) o.showcase = argv[i + 1];
         if (!std::strcmp(argv[i], "--shot") && i + 2 < argc) {
             o.shotFile = argv[i + 1];
             o.shotFrame = std::atoi(argv[i + 2]);
@@ -106,24 +111,143 @@ void drawBox(const sim::Box& b, Color fill, Color edge) {
     DrawCubeWiresV(rl(centre), rl(size), edge);
 }
 
-void drawFighter(const sim::Fighter& f, float blend, bool flash) {
-    // Move the hit boxes to the position between the last two steps.
-    const sim::Vec3 offset =
-        sim::lerp(f.previousPosition, f.body.position, blend) - f.body.position;
-    auto shifted = [&](sim::Box b) { return sim::Box{b.min + offset, b.max + offset}; };
-    drawBox(shifted(f.torsoBox()), flash ? RAYWHITE : Color{214, 84, 60, 255}, Color{90, 30, 22, 255});
-    drawBox(shifted(f.headBox()), flash ? RAYWHITE : Color{240, 160, 120, 255}, Color{90, 30, 22, 255});
-    const sim::Vec3 hand = f.body.position + offset + sim::Vec3{0, f.body.height() * 0.68f, 0} +
-                           sim::rightFrom(f.yaw) * 0.3f;
-    DrawCylinderEx(rl(hand), rl(hand + f.viewDirection() * 0.8f), 0.05f, 0.04f, 6, DARKGRAY);
+// ---- Characters: monkeys in glasses ------------------------------------------------
+// Drawn from spheres and cylinders, so there are no model files to load. The hit boxes
+// (Fighter::headBox and torsoBox) don't change; the monkey is drawn to fill them.
+
+struct MonkeyLook {
+    Color fur, face, frames, scarf;
+};
+
+// A few looks so the bots are easy to tell apart. The scarf shows the team.
+MonkeyLook lookFor(int id, int team) {
+    static const Color furs[] = {{122, 78, 46, 255}, {96, 100, 112, 255}, {176, 128, 60, 255}};
+    static const Color frames[] = {{24, 24, 28, 255}, {178, 40, 48, 255}, {26, 122, 128, 255}};
+    const auto i = static_cast<std::size_t>(id) % 3;
+    const Color scarf = team == 0 ? Color{70, 140, 230, 255} : Color{236, 112, 46, 255};
+    return {furs[i], {228, 190, 150, 255}, frames[i], scarf};
 }
 
-void drawWorld(const sim::World& world, float blend, const std::vector<float>& flash) {
+// Positions on the monkey's body: x to its right, y up from its feet, z forward.
+struct Frame {
+    sim::Vec3 feet, right, forward;
+    float scale;  // shorter while crouching
+    Vector3 at(float x, float y, float z) const {
+        return rl(feet + right * x + sim::Vec3{0, y * scale, 0} + forward * z);
+    }
+};
+
+void limb(Vector3 from, Vector3 to, float radius, Color c) {
+    DrawCylinderEx(from, to, radius, radius * 0.85f, 8, c);
+    DrawSphereEx(to, radius * 0.95f, 6, 8, c);
+}
+
+void drawMonkey(const sim::Fighter& who, int id, sim::Vec3 feet, bool flash) {
+    MonkeyLook look = lookFor(id, who.team);
+    if (flash) look = {RAYWHITE, RAYWHITE, RAYWHITE, RAYWHITE};
+    const Frame f{feet, sim::rightFrom(who.yaw), sim::forwardFrom(who.yaw, 0),
+                  who.body.height() / sim::Body::kStandHeight};
+
+    // Legs and feet
+    for (const float side : {-0.13f, 0.13f}) {
+        limb(f.at(side, 0.72f, 0), f.at(side * 1.1f, 0.08f, 0.02f), 0.085f, look.fur);
+        DrawSphereEx(f.at(side * 1.1f, 0.06f, 0.08f), 0.08f, 6, 8, look.face);
+    }
+    // Body, belly and scarf
+    DrawCapsule(f.at(0, 0.78f, 0), f.at(0, 1.30f, 0), 0.24f, 8, 6, look.fur);
+    DrawSphereEx(f.at(0, 0.98f, 0.12f), 0.17f, 8, 10, look.face);
+    DrawCylinderEx(f.at(0, 1.36f, 0), f.at(0, 1.47f, 0), 0.25f, 0.2f, 12, look.scarf);
+    // Tail: a curl up behind, from short segments
+    sim::Vec3 prev{0, 0.80f, -0.2f};
+    for (int i = 1; i <= 7; ++i) {
+        const float t = static_cast<float>(i) / 7.0f;
+        const sim::Vec3 next{0.12f * std::sin(t * 3.0f), 0.80f + 0.65f * t * t, -0.2f - 0.38f * std::sin(t * 2.6f)};
+        DrawCylinderEx(f.at(prev.x, prev.y, prev.z), f.at(next.x, next.y, next.z), 0.045f, 0.04f, 6, look.fur);
+        prev = next;
+    }
+    // Arms, both reaching for the gun
+    const sim::Vec3 aim = who.viewDirection();
+    const sim::Vec3 grip = feet + sim::Vec3{0, who.body.height() * 0.68f, 0} + f.right * 0.3f;
+    const sim::Vec3 front = grip + aim * 0.45f;
+    limb(f.at(0.24f, 1.28f, 0), rl(grip), 0.07f, look.fur);
+    limb(f.at(-0.24f, 1.28f, 0), rl(front - f.right * 0.02f), 0.07f, look.fur);
+    DrawSphereEx(rl(grip), 0.07f, 6, 8, look.face);
+    DrawSphereEx(rl(front), 0.065f, 6, 8, look.face);
+    DrawCylinderEx(rl(grip), rl(grip + aim * 0.8f), 0.05f, 0.04f, 6, DARKGRAY);
+
+    // Head: round, with big ears, a pale face and a muzzle
+    const float headY = 1.64f;
+    DrawSphereEx(f.at(0, headY, 0), 0.18f, 10, 12, look.fur);
+    for (const float side : {-1.0f, 1.0f}) {
+        DrawSphereEx(f.at(side * 0.19f, headY + 0.02f, -0.01f), 0.075f, 6, 8, look.fur);
+        DrawSphereEx(f.at(side * 0.215f, headY + 0.02f, 0.01f), 0.045f, 6, 8, look.face);
+    }
+    DrawSphereEx(f.at(0, headY + 0.01f, 0.09f), 0.125f, 8, 10, look.face);
+    DrawSphereEx(f.at(0, headY - 0.07f, 0.15f), 0.08f, 8, 10, look.face);  // muzzle
+    DrawSphereEx(f.at(0, headY - 0.04f, 0.225f), 0.018f, 4, 6, Color{60, 36, 28, 255});  // nose
+
+    // Glasses: two round lenses with thick rims, a bridge, and arms back to the ears
+    for (const float side : {-1.0f, 1.0f}) {
+        const Vector3 back = f.at(side * 0.07f, headY + 0.035f, 0.19f);
+        const Vector3 rim = f.at(side * 0.07f, headY + 0.035f, 0.205f);
+        const Vector3 lens = f.at(side * 0.07f, headY + 0.035f, 0.212f);
+        DrawCylinderEx(back, rim, 0.062f, 0.062f, 14, look.frames);
+        DrawCylinderEx(rim, lens, 0.048f, 0.048f, 14, Color{190, 226, 240, 255});
+        DrawSphereEx(f.at(side * 0.07f, headY + 0.035f, 0.2f), 0.02f, 4, 6, BLACK);  // pupil
+        DrawCylinderEx(f.at(side * 0.13f, headY + 0.04f, 0.2f), f.at(side * 0.185f, headY + 0.04f, 0.0f),
+                       0.008f, 0.008f, 4, look.frames);
+    }
+    DrawCylinderEx(f.at(-0.012f, headY + 0.05f, 0.205f), f.at(0.012f, headY + 0.05f, 0.205f), 0.01f, 0.01f, 4,
+                   look.frames);
+}
+
+void drawFighter(const sim::Fighter& f, int id, float blend, bool flash) {
+    const sim::Vec3 feet = sim::lerp(f.previousPosition, f.body.position, blend);
+    drawMonkey(f, id, feet, flash);
+}
+
+// The top of a ramp is two triangles; each side is one more. Every triangle is drawn
+// both ways round, so it shows whichever side you look from.
+void drawRamp(const sim::Ramp& r, Color fill) {
+    const auto tri = [](Vector3 a, Vector3 b, Vector3 c, Color col) {
+        DrawTriangle3D(a, b, c, col);
+        DrawTriangle3D(a, c, b, col);
+    };
+    const float lo = r.min.y;
+    const auto h = [&](float x, float z) { return r.surfaceAt({x, 0, z}); };
+    const Vector3 a{r.min.x, h(r.min.x, r.min.z), r.min.z}, b{r.max.x, h(r.max.x, r.min.z), r.min.z};
+    const Vector3 c{r.max.x, h(r.max.x, r.max.z), r.max.z}, d{r.min.x, h(r.min.x, r.max.z), r.max.z};
+    tri(a, b, c, ColorBrightness(fill, 0.1f));
+    tri(a, c, d, ColorBrightness(fill, 0.1f));
+    for (const float x : {r.min.x, r.max.x}) {
+        const Vector3 p{x, lo, r.min.z}, q{x, lo, r.max.z};
+        tri(p, q, Vector3{x, h(x, r.max.z), r.max.z}, ColorBrightness(fill, -0.2f));
+        tri(p, Vector3{x, h(x, r.max.z), r.max.z}, Vector3{x, h(x, r.min.z), r.min.z}, ColorBrightness(fill, -0.2f));
+    }
+    DrawLine3D(a, b, Color{34, 40, 50, 255});
+    DrawLine3D(c, d, Color{34, 40, 50, 255});
+    DrawLine3D(a, d, Color{34, 40, 50, 255});
+    DrawLine3D(b, c, Color{34, 40, 50, 255});
+}
+
+struct Mark {
+    sim::Vec3 position;
+    float age = 0;
+};
+
+void drawWorld(const sim::World& world, float blend, const std::vector<float>& flash,
+               const std::vector<Mark>& marks) {
     for (std::size_t i = 0; i < world.solids.size(); ++i) {
         const bool floor = i == 0, wall = i >= 1 && i <= 4;
         drawBox(world.solids[i],
                 floor ? Color{58, 66, 78, 255} : wall ? Color{84, 96, 112, 255} : Color{122, 138, 152, 255},
                 Color{34, 40, 50, 255});
+    }
+    for (const sim::Ramp& r : world.ramps) drawRamp(r, Color{132, 146, 160, 255});
+    // Where your own shots hit the level, so you can see your spray on a wall.
+    for (const Mark& m : marks) {
+        const auto fade = static_cast<unsigned char>(255 * std::clamp(1 - m.age / 8, 0.0f, 1.0f));
+        DrawCube(rl(m.position), 0.07f, 0.07f, 0.07f, Color{255, 214, 90, fade});
     }
     for (int i = -28; i <= 28; i += 4) {  // floor lines give a sense of speed
         const auto k = static_cast<float>(i);
@@ -132,7 +256,7 @@ void drawWorld(const sim::World& world, float blend, const std::vector<float>& f
     }
     for (std::size_t i = 0; i < world.fighters.size(); ++i)
         if (static_cast<int>(i) != kPlayer && world.fighters[i].health.alive())
-            drawFighter(world.fighters[i], blend, flash[i] > 0);
+            drawFighter(world.fighters[i], static_cast<int>(i), blend, flash[i] > 0);
     for (const sim::Projectile& p : world.projectiles) {
         // Your own shots start at your eye, where a thin tracer would fill the screen.
         if (p.owner == kPlayer && p.travelled < 6) continue;
@@ -154,6 +278,15 @@ void drawGun(const sim::Fighter& f, const Camera3D& camera, bool ads) {
     const sim::Vec3 grip = eye + dir * 0.35f + right * 0.2f - up * (0.17f + dip);
     DrawCylinderEx(rl(grip), rl(grip + dir * 0.45f), 0.035f, 0.03f, 8, Color{40, 44, 52, 255});
     DrawCylinderEx(rl(grip + dir * 0.45f), rl(grip + dir * 0.62f), 0.014f, 0.014f, 8, Color{20, 22, 26, 255});
+    // Your own furry arms and hands
+    const MonkeyLook look = lookFor(kPlayer, f.team);
+    const sim::Vec3 elbow = grip - dir * 0.05f + right * 0.08f - up * 0.25f;
+    DrawCylinderEx(rl(elbow), rl(grip - up * 0.02f), 0.03f, 0.024f, 8, look.fur);
+    DrawSphereEx(rl(grip - up * 0.012f), 0.026f, 6, 8, look.face);
+    const sim::Vec3 hold = grip + dir * 0.3f - up * 0.05f;  // under the barrel
+    const sim::Vec3 elbow2 = hold - dir * 0.12f - right * 0.2f - up * 0.25f;
+    DrawCylinderEx(rl(elbow2), rl(hold), 0.03f, 0.024f, 8, look.fur);
+    DrawSphereEx(rl(hold), 0.03f, 6, 8, look.face);
 }
 
 void drawBar(int x, int y, int w, int h, float fraction, Color colour) {
@@ -162,13 +295,32 @@ void drawBar(int x, int y, int w, int h, float fraction, Color colour) {
 }
 
 struct HudInfo {
-    float hitMarker = 0, respawnIn = 0;
-    bool headshot = false, demo = false, ads = false;
+    float hitMarker = 0, respawnIn = 0, fovy = 60;
+    bool headshot = false, demo = false, ads = false, showPattern = false;
     double stepMicroseconds = 0;
 };
 
+// Where each shot of a spray lands if you don't pull against it, drawn around the
+// crosshair. The next shot is the big dot. Pull your mouse the opposite way to cancel it.
+void drawPattern(const sim::Fighter& f, const HudInfo& info) {
+    const int w = GetScreenWidth(), h = GetScreenHeight();
+    const float perRadian = static_cast<float>(h) / 2 / std::tan(sim::radians(info.fovy) / 2);
+    const sim::WeaponDef& def = f.weapon();
+    const auto screen = [&](int shot) {
+        const sim::RecoilKick p = sim::patternPoint(def, shot);
+        return Vector2{static_cast<float>(w) / 2 + sim::radians(p.yaw) * perRadian,
+                       static_cast<float>(h) / 2 - sim::radians(p.pitch) * perRadian};
+    };
+    for (int i = 0; i < def.magazine; ++i) {
+        if (i > 0) DrawLineEx(screen(i - 1), screen(i), 1.5f, Color{255, 255, 255, 90});
+        const bool next = i == f.gun().burstIndex;
+        DrawCircleV(screen(i), next ? 5.0f : 2.5f, next ? Color{255, 214, 90, 255} : Color{255, 255, 255, 170});
+    }
+}
+
 void drawHud(const sim::Fighter& f, const HudInfo& info) {
     const int w = GetScreenWidth(), h = GetScreenHeight(), cx = w / 2, cy = h / 2;
+    if (info.showPattern && f.health.alive()) drawPattern(f, info);
     const int gap = info.ads ? 3 : 9;
     for (const int s : {-1, 1}) {
         DrawRectangle(s < 0 ? cx - gap - 8 : cx + gap, cy - 1, 8, 2, RAYWHITE);
@@ -193,14 +345,16 @@ void drawHud(const sim::Fighter& f, const HudInfo& info) {
     DrawText(name, w - 30 - MeasureText(name, 20), h - 88, 20, Color{180, 190, 200, 255});
 
     const float speed = sim::length(sim::horizontal(f.body.velocity));
-    DrawText(TextFormat("%.1f m/s%s", static_cast<double>(speed), f.body.sliding ? "  SLIDE" : ""), 30, h - 96, 20,
-             f.body.sliding ? Color{130, 230, 170, 255} : Color{180, 190, 200, 255});
+    const char* state = f.body.mantling ? "  MANTLE" : f.body.sliding ? "  SLIDE" : "";
+    DrawText(TextFormat("%.1f m/s%s", static_cast<double>(speed), state), 30, h - 96, 20,
+             *state ? Color{130, 230, 170, 255} : Color{180, 190, 200, 255});
     DrawText(TextFormat("Kills %d   Deaths %d", f.stats.kills, f.stats.deaths), 30, 24, 22, RAYWHITE);
     const char* perf = TextFormat("%d FPS   simulation %.0f us per step", GetFPS(), info.stepMicroseconds);
     DrawRectangle(w - 42 - MeasureText(perf, 16), 18, MeasureText(perf, 16) + 24, 28, Color{20, 26, 34, 150});
     DrawText(perf, w - 30 - MeasureText(perf, 16), 24, 16, RAYWHITE);
     if (!info.demo)
-        DrawText("WASD move  SHIFT sprint  CTRL or C slide  SPACE jump  R reload  1/2 weapon  ESC quit", 30, 52, 16,
+        DrawText("WASD move  SHIFT sprint  CTRL or C slide  SPACE jump or mantle  R reload  1/2 weapon  "
+                 "P spray pattern  ESC quit", 30, 52, 16,
                  Color{35, 44, 56, 255});
 
     if (!f.health.alive()) {
@@ -227,6 +381,29 @@ sim::Vec3 safestSpawn(const sim::World& world, int team) {
     return best;
 }
 
+// Three monkeys side by side, for the README and for checking the models.
+void saveShowcase(const std::string& file) {
+    sim::World world(sim::makeDuelField(), 1);
+    for (int i = 0; i < 3; ++i) world.addFighter(i == 0 ? 0 : 1, {static_cast<float>(i - 1) * 1.1f, 0, 0}, sim::kPi + 0.35f * static_cast<float>(1 - i));
+    for (int frame = 0; frame < 3; ++frame) {
+        Camera3D camera{};
+        camera.position = {0.4f, 1.55f, 3.0f};
+        camera.target = {0, 1.05f, 0};
+        camera.up = {0, 1, 0};
+        camera.fovy = 40;
+        BeginDrawing();
+        ClearBackground(Color{150, 176, 200, 255});
+        BeginMode3D(camera);
+        drawBox(world.solids[0], Color{58, 66, 78, 255}, Color{34, 40, 50, 255});
+        for (int i = 0; i < 3; ++i) drawFighter(world.fighters[static_cast<std::size_t>(i)], i, 1, false);
+        EndMode3D();
+        EndDrawing();
+    }
+    Image image = LoadImageFromScreen();
+    ExportImage(image, file.c_str());
+    UnloadImage(image);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -235,10 +412,16 @@ int main(int argc, char** argv) {
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
     SetTraceLogLevel(LOG_WARNING);
     InitWindow(1280, 720, "Apesex Legends");
+    if (!options.showcase.empty()) {
+        saveShowcase(options.showcase);
+        CloseWindow();
+        return 0;
+    }
     if (!options.demo) DisableCursor();
 
     const std::vector<sim::Vec3> spawns = sim::arenaSpawns();
     sim::World world(sim::makeArena(), 7);
+    world.ramps = sim::makeArenaRamps();
     world.addFighter(0, spawns[0], 0, 0);
     world.addFighter(1, spawns[1], sim::kPi, 0);
     world.addFighter(1, spawns[2], sim::kPi, 1);
@@ -260,12 +443,15 @@ int main(int argc, char** argv) {
     std::vector<float> respawnIn(world.fighters.size(), 0), flash(world.fighters.size(), 0);
     HudInfo hud;
     hud.demo = options.demo;
+    hud.showPattern = options.pattern;
+    std::vector<Mark> marks;
     float accumulator = 0, fov = 90;
     int frame = 0;
 
     while (!WindowShouldClose()) {
         const float frameTime = GetFrameTime();
         if (!options.demo) input.poll(IsMouseButtonDown(MOUSE_BUTTON_RIGHT));
+        if (IsKeyPressed(KEY_P)) hud.showPattern = !hud.showPattern;
 
         // Fixed timestep: save up real time and spend it in equal steps, so the physics is
         // the same at 30 and 240 FPS. The cap stops a long hitch from causing a pile-up of
@@ -282,6 +468,10 @@ int main(int argc, char** argv) {
             hud.stepMicroseconds += (took.count() - hud.stepMicroseconds) * 0.05;  // smoothed
 
             hud.hitMarker -= sim::kStep;
+            for (Mark& m : marks) m.age += sim::kStep;
+            std::erase_if(marks, [](const Mark& m) { return m.age > 8; });
+            for (const sim::ImpactEvent& impact : world.impacts)
+                if (impact.owner == kPlayer && marks.size() < 200) marks.push_back({impact.position});
             for (float& f : flash) f -= sim::kStep;
             for (const sim::HitEvent& hit : world.hits) {
                 flash[static_cast<std::size_t>(hit.victim)] = 0.06f;
@@ -322,11 +512,12 @@ int main(int argc, char** argv) {
         // raylib wants the vertical angle; players think in horizontal ones.
         const float aspect = static_cast<float>(GetScreenWidth()) / static_cast<float>(std::max(1, GetScreenHeight()));
         camera.fovy = 2 * std::atan(std::tan(sim::radians(fov) / 2) / aspect) * RAD2DEG;
+        hud.fovy = camera.fovy;
 
         BeginDrawing();
         ClearBackground(Color{150, 176, 200, 255});
         BeginMode3D(camera);
-        drawWorld(world, blend, flash);
+        drawWorld(world, blend, flash, marks);
         if (me.health.alive()) drawGun(me, camera, hud.ads);
         EndMode3D();
         drawHud(me, hud);

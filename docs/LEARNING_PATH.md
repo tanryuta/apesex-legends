@@ -10,10 +10,14 @@ how you work.
 ## Step 0: Play it and break it
 
 1. Build and run (see the README). Sprint, hold CTRL to slide, and jump out of the slide.
+   Slide down a ramp, jump at a crate while holding W to mantle, and press P to see the
+   spray pattern. `docs/MOVEMENT_AND_GUNPLAY.md` explains how each of these works.
 2. In `src/sim/movement.hpp`, change `slideBoost`, `gravity` and `airSpeedCap` one at a time.
    Rebuild and feel the difference. Then run `tests` and see which ones notice.
 3. Read the code in this order: `world.hpp`, `World::step` in `world.cpp`, `movement.cpp`,
    then the loop in `src/game/main.cpp`.
+4. Change one stroke of the Carbine's pattern in `weapon.cpp`, press P in game, and run the
+   tests. Which test notices, and why does it still pass the "same every time" test?
 
 You are ready to move on when you can answer these without looking:
 
@@ -21,6 +25,8 @@ You are ready to move on when you can answer these without looking:
 - Why do people and bots both produce a `Command`?
 - Why does `World::advance` test a whole segment instead of a point?
 - Why must `src/sim` never include raylib?
+- Why is a jump a press with a buffer, rather than "jump while space is held"?
+- Why does recoil only recover after you stop firing?
 
 ## Step 1: Shield recharge (`src/sim/health.cpp`)
 
@@ -46,7 +52,9 @@ choice? Should a bot retreat if its enemy's shield is broken too?
 
 ## Step 4: Balance the weapons
 
-The SMG wins most fights at 8 m. Is that a problem, or what an SMG is for? Decide on a target
+The SMG wins most fights at 8 m. Is that a problem, or what an SMG is for? Run the simulator
+before and after Exercise 2 as well: aimed shots no longer have random spread, so without
+falloff the SMG wins at long range too. Decide on a target
 first (for example, "no more than 75% at its best range"), then change **one** number, rerun,
 and write a one-page `docs/BALANCE.md`: the question, both charts, your change, and what the
 simulator cannot tell you.
