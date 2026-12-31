@@ -1,0 +1,28 @@
+// Windows resources: the icon Explorer shows for the .exe, and its Properties > Details.
+#include <winver.h>
+
+1 ICON "apesex.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 0,3,0,0
+PRODUCTVERSION 0,3,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Apesex Legends"
+      VALUE "FileVersion", "0.3.0"
+      VALUE "InternalName", "apesex_legends"
+      VALUE "OriginalFilename", "ApesexLegends.exe"
+      VALUE "ProductName", "Apesex Legends"
+      VALUE "ProductVersion", "0.3.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
