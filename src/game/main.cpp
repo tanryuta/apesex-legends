@@ -107,7 +107,7 @@ public:
 
     // Call once per drawn frame.
     void poll(bool zoomed) {
-        const float sensitivity = zoomed ? 0.0013f : 0.0022f;
+        const float sensitivity = (zoomed ? 0.0013f : 0.0022f) * scale;
         const Vector2 mouse = GetMouseDelta();
         yaw_ = sim::wrapAngle(yaw_ + mouse.x * sensitivity);
         pitch_ = std::clamp(pitch_ - mouse.y * sensitivity, sim::radians(-89), sim::radians(89));
@@ -154,6 +154,7 @@ public:
     }
     float yaw() const { return yaw_; }
     float pitch() const { return pitch_; }
+    float scale = 1;  // mouse sensitivity, changed with [ and ]
 
 private:
     float yaw_, pitch_ = 0;
@@ -404,7 +405,7 @@ void drawHelp() {
         "WASD move   SHIFT sprint   CTRL or C slide   SPACE or wheel down jump   E doors and ropes   R reload   1 2 Q guns",
         "Air strafe: hold A or D and turn the mouse the same way.   Tap strafe: tap W (or wheel up) in the air and turn.",
         "Wall bounce: jump just after you hit a wall, or let go of W and jump as a mantle starts.   Mantle jump: jump at the top.",
-        "P spray pattern   H hide this   ESC quit",
+        "P spray pattern   H hide this   [ ] mouse sensitivity   ESC pause",
     };
     int y = GetScreenHeight() - 214;
     for (const char* l : lines) {
@@ -503,6 +504,9 @@ int main(int argc, char** argv) {
     const bool watching = options.demo || overview;
     const bool fixedSteps = options.shotFrame > 0 || overview;  // pictures come out the same every run
     if (!watching) DisableCursor();
+    SetExitKey(KEY_NULL);  // ESC pauses; quitting is from the pause screen
+    bool paused = false, quit = false;
+    float sensitivityToast = 99;
     if (!fixedSteps) scene.sound.load();
 
     // The arena, or the old practice yard.
@@ -563,10 +567,22 @@ int main(int argc, char** argv) {
     sim::Phase phaseBefore = sim::Phase::Countdown;
     int frame = 0, spectate = -1, lastTechCount = 0;
 
-    while (!WindowShouldClose()) {
-        const float frameTime = fixedSteps ? sim::kStep : GetFrameTime();
+    while (!WindowShouldClose() && !quit) {
+        if (IsKeyPressed(KEY_ESCAPE) && !watching) {
+            paused = !paused;
+            if (paused) EnableCursor();
+            else DisableCursor();
+        }
+        if (watching && IsKeyPressed(KEY_ESCAPE)) break;
+        if (paused && IsKeyPressed(KEY_BACKSPACE)) quit = true;
+        if (IsKeyPressed(KEY_RIGHT_BRACKET) || IsKeyPressed(KEY_LEFT_BRACKET)) {
+            input.scale = std::clamp(input.scale * (IsKeyPressed(KEY_RIGHT_BRACKET) ? 1.1f : 1 / 1.1f), 0.2f, 5.0f);
+            sensitivityToast = 0;
+        }
+        sensitivityToast += GetFrameTime();
+        const float frameTime = paused ? 0.0f : fixedSteps ? sim::kStep : GetFrameTime();
         time += frameTime;
-        if (!watching) input.poll(IsMouseButtonDown(MOUSE_BUTTON_RIGHT));
+        if (!watching && !paused) input.poll(IsMouseButtonDown(MOUSE_BUTTON_RIGHT));
         if (IsKeyPressed(KEY_P)) hud.showPattern = !hud.showPattern;
         if (IsKeyPressed(KEY_H)) hud.help = !hud.help;
         if (match && match->phase == sim::Phase::MatchOver && IsKeyPressed(KEY_ENTER)) {
@@ -825,6 +841,17 @@ int main(int argc, char** argv) {
                 text("Respawning...", GetScreenWidth() / 2, GetScreenHeight() / 2 - 60, 36, RAYWHITE, true);
             }
             if (hud.help) drawHelp();
+            if (sensitivityToast < 1.5f)
+                text(TextFormat("Mouse sensitivity x%.2f", static_cast<double>(input.scale)), GetScreenWidth() / 2,
+                     GetScreenHeight() / 2 + 110, 22, RAYWHITE, true);
+            if (paused) {
+                const int pw = GetScreenWidth(), ph = GetScreenHeight();
+                DrawRectangle(0, 0, pw, ph, Color{8, 12, 18, 170});
+                text("PAUSED", pw / 2, ph / 2 - 120, 60, RAYWHITE, true);
+                text("ESC resume     BACKSPACE quit     [ and ] mouse sensitivity", pw / 2, ph / 2 - 40, 22, RAYWHITE, true);
+                text(TextFormat("Sensitivity x%.2f", static_cast<double>(input.scale)), pw / 2, ph / 2, 20,
+                     Color{200, 206, 214, 255}, true);
+            }
             text(TextFormat("%d FPS  %.0f us/step", GetFPS(), hud.stepMicroseconds), 20, 18, 14, Color{230, 236, 242, 200});
         }
         EndDrawing();

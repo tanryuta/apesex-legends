@@ -60,6 +60,8 @@ On Linux the commands are the same, after installing the packages listed in
 | R, 1, 2, Q | Reload, Carbine, SMG, swap |
 | P | Show the spray pattern around the crosshair |
 | H | Hide the help lines |
+| [ and ] | Mouse sensitivity down and up |
+| Esc | Pause (quit from the pause screen with Backspace) |
 
 ### Movement tech
 
