@@ -1,6 +1,7 @@
 // The playable game. This file reads input and draws. All rules live in src/sim.
 //
-//   apesex_legends                      3v3 Arena on Bananaworks: you and two bots against three
+//   apesex_legends                      the main menu
+//   apesex_legends --play               straight into a 3v3 Arena match on Bananaworks
 //   apesex_legends --practice           the old open arena, free for all with respawns
 //   apesex_legends --demo               bots play every slot; the camera rides with one of them
 //   apesex_legends --watch N            in a demo, ride with fighter N (0 to 5)
@@ -28,6 +29,7 @@
 #include "../sim/arena.hpp"
 #include "../sim/match.hpp"
 #include "level.hpp"
+#include "menu.hpp"
 #include "models.hpp"
 #include "sound.hpp"
 
@@ -52,6 +54,7 @@ using sim::Vec3;
 bool gFreeRoam = false;
 
 struct Options {
+    bool menu = false, difficultySet = false;
     bool demo = false, practice = false, pattern = false, chase = false, freeRoam = false;
     int watch = 0;
     std::uint64_t seed = 7;
@@ -61,19 +64,29 @@ struct Options {
     int gun = -1;  // --gun: start holding this gun (0 Carbine, 1 SMG, 2 Scattergun)
 };
 
+void setDifficulty(sim::MatchConfig& c, int difficulty) {
+    const sim::MatchConfig normal;
+    c.botAimError = difficulty == 0 ? 2.6f : difficulty == 2 ? 0.9f : normal.botAimError;
+    c.botReaction = difficulty == 0 ? 0.5f : difficulty == 2 ? 0.22f : normal.botReaction;
+}
+
+void setFreeRoam(Options& o) {
+    o.freeRoam = true;
+    o.config.roundSeconds = o.config.zoneOpensAt = 1e6f;
+    o.config.roundsToWin = 99;
+    o.config.countdownSeconds = 1;
+}
+
 Options parse(int argc, char** argv) {
     Options o;
+    o.menu = argc == 1;
     for (int i = 1; i < argc; ++i) {
         const auto is = [&](const char* s) { return !std::strcmp(argv[i], s); };
         const bool more = i + 1 < argc;
         if (is("--demo")) o.demo = true;
         if (is("--practice")) o.practice = true;
-        if (is("--freeroam")) {
-            o.freeRoam = true;
-            o.config.roundSeconds = o.config.zoneOpensAt = 1e6f;
-            o.config.roundsToWin = 99;
-            o.config.countdownSeconds = 1;
-        }
+        if (is("--menu")) o.menu = true;
+        if (is("--freeroam")) setFreeRoam(o);
         if (is("--pattern")) o.pattern = true;
         if (is("--watch") && more) {
             o.demo = true;
@@ -86,13 +99,8 @@ Options parse(int argc, char** argv) {
         if (is("--seed") && more) o.seed = std::strtoull(argv[++i], nullptr, 10);
         if (is("--bots") && more) {
             const std::string level = argv[++i];
-            if (level == "easy") {
-                o.config.botAimError = 2.6f;
-                o.config.botReaction = 0.5f;
-            } else if (level == "hard") {
-                o.config.botAimError = 0.9f;
-                o.config.botReaction = 0.22f;
-            }
+            setDifficulty(o.config, level == "easy" ? 0 : level == "hard" ? 2 : 1);
+            o.difficultySet = true;
         }
         if (is("--showcase") && more) o.showcase = argv[++i];
         if (is("--guns") && more) o.guns = argv[++i];
@@ -155,7 +163,8 @@ public:
         c.jump = IsKeyDown(KEY_SPACE) || wheelJump;
         c.crouch = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_C);
         c.sprint = IsKeyDown(KEY_LEFT_SHIFT);
-        c.fire = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) holdFire = false;
+        c.fire = IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !holdFire;
         c.ads = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
         c.use = IsKeyDown(KEY_E);
         c.reload = std::exchange(reload_, false);
@@ -171,6 +180,7 @@ public:
     float yaw() const { return yaw_; }
     float pitch() const { return pitch_; }
     float scale = 1;  // mouse sensitivity, changed with [ and ]
+    bool holdFire = false;  // the click that closed a menu must not also fire the gun
     void pick(int gun) { select_ = gun; }
 
 private:
@@ -552,38 +562,19 @@ void saveGuns(Scene& s, const std::string& file) {
     savePicture(file);
 }
 
-}  // namespace
+// ---- The game ------------------------------------------------------------------------
 
-int main(int argc, char** argv) {
-    const Options options = parse(argc, argv);
+// Runs one game until the player leaves it. Returns true to go to the main menu, or false
+// to quit.
+bool play(Scene& scene, const Options& options, Settings& settings) {
     gFreeRoam = options.freeRoam;
-    for (int i = 1; i + 1 < argc; ++i)
-        if (!std::strcmp(argv[i], "--sounds")) {
-            Sounds::exportAll(argv[i + 1]);
-            return 0;
-        }
-
-    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
-    SetTraceLogLevel(LOG_WARNING);
-    InitWindow(1280, 720, "Apesex Legends");
-    rlDisableBackfaceCulling();
-    Scene scene;
-    scene.kit.load();
-    if (!options.showcase.empty() || !options.guns.empty()) {
-        if (!options.showcase.empty()) saveShowcase(scene, options.showcase);
-        if (!options.guns.empty()) saveGuns(scene, options.guns);
-        scene.kit.unload();
-        CloseWindow();
-        return 0;
-    }
     const bool overview = !options.overview.empty();
     const bool watching = options.demo || overview;
     const bool fixedSteps = options.shotFrame > 0 || overview;  // pictures come out the same every run
     if (!watching) DisableCursor();
-    SetExitKey(KEY_NULL);  // ESC pauses; quitting is from the pause screen
-    bool paused = false, quit = false;
+    bool paused = false, toMenu = false, inSettings = false, hadFocus = false;
+    MenuList pauseList;
     float sensitivityToast = 99;
-    if (!fixedSteps) scene.sound.load();
 
     // The arena, or the old practice yard.
     const sim::ArenaMap map = sim::makeBananaworks();
@@ -624,6 +615,7 @@ int main(int argc, char** argv) {
     const int me = options.demo ? std::clamp(options.watch, 0, fighters - 1) : kPlayer;
 
     PlayerInput input(options.practice ? 0.0f : map.spawnYaw[0]);
+    input.scale = settings.sensitivity;
     if (options.gun >= 0) input.pick(options.gun);
     std::vector<Look> looks(static_cast<std::size_t>(fighters));
     std::vector<float> respawnIn(static_cast<std::size_t>(fighters), 0);
@@ -631,8 +623,8 @@ int main(int argc, char** argv) {
     std::vector<Floater> floaters;
     Hud hud;
     hud.showPattern = options.pattern;
-    hud.help = !watching;
-    float accumulator = 0, fov = 95, time = 0, ads = 0;
+    hud.help = !watching && settings.help;
+    float accumulator = 0, fov = settings.fov, time = 0, ads = 0;
     float roll = 0, dip = 0, wasFalling = 0;  // camera feel
     bool wasGrounded = true;
     // What the last step looked like, so sounds play when something changes.
@@ -644,16 +636,25 @@ int main(int argc, char** argv) {
     sim::Phase phaseBefore = sim::Phase::Countdown;
     int frame = 0, spectate = -1, lastTechCount = 0;
 
-    while (!WindowShouldClose() && !quit) {
-        if (IsKeyPressed(KEY_ESCAPE) && !watching) {
-            paused = !paused;
-            if (paused) EnableCursor();
-            else DisableCursor();
-        }
-        if (watching && IsKeyPressed(KEY_ESCAPE)) break;
-        if (paused && IsKeyPressed(KEY_BACKSPACE)) quit = true;
+    const auto setPaused = [&](bool on) {
+        paused = on;
+        inSettings = false;
+        pauseList.reset();
+        input.holdFire = true;
+        if (on) EnableCursor();
+        else DisableCursor();
+    };
+    while (!WindowShouldClose() && !toMenu) {
+        // Pause when the player switches to another window, so nobody shoots them meanwhile.
+        const bool focused = IsWindowFocused();
+        const bool lostFocus = hadFocus && !focused;
+        hadFocus = focused;
+        const bool pausedBefore = paused;  // the Esc that opens the menu must not also close it
+        if (!watching && !paused && (IsKeyPressed(KEY_ESCAPE) || lostFocus)) setPaused(true);
+        if (watching && IsKeyPressed(KEY_ESCAPE)) toMenu = true;
         if (IsKeyPressed(KEY_RIGHT_BRACKET) || IsKeyPressed(KEY_LEFT_BRACKET)) {
             input.scale = std::clamp(input.scale * (IsKeyPressed(KEY_RIGHT_BRACKET) ? 1.1f : 1 / 1.1f), 0.2f, 5.0f);
+            settings.sensitivity = input.scale;
             sensitivityToast = 0;
         }
         sensitivityToast += GetFrameTime();
@@ -663,7 +664,7 @@ int main(int argc, char** argv) {
             input.poll(IsMouseButtonDown(MOUSE_BUTTON_RIGHT),
                        IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && world().fighters[kPlayer].activeGun == sim::kLongshot);
         if (IsKeyPressed(KEY_P)) hud.showPattern = !hud.showPattern;
-        if (IsKeyPressed(KEY_H)) hud.help = !hud.help;
+        if (IsKeyPressed(KEY_H)) settings.help = hud.help = !hud.help;
         if (match && match->phase == sim::Phase::MatchOver && IsKeyPressed(KEY_ENTER)) {
             newMatch();
             input.face(map.spawnYaw[0]);
@@ -844,7 +845,7 @@ int main(int argc, char** argv) {
         // hard landing. All of it is drawing only: aim and hit boxes never move.
         const float speed = sim::length(sim::horizontal(view.body.velocity));
         hud.scoped = hud.ads && view.activeGun == sim::kLongshot && view.swapTimer <= 0;
-        const float wantFov = hud.scoped ? 26.0f : hud.ads ? 62.0f : 95.0f + std::clamp((speed - 7.2f) * 1.3f, 0.0f, 9.0f);
+        const float wantFov = hud.scoped ? 26.0f : hud.ads ? 62.0f : settings.fov + std::clamp((speed - 7.2f) * 1.3f, 0.0f, 9.0f);
         fov += (wantFov - fov) * std::min(1.0f, 8.0f * frameTime);
         const float lateral = sim::dot(view.body.velocity, sim::rightFrom(view.yaw));
         const float wantRoll = std::clamp(-lateral * 0.004f, -0.045f, 0.045f) * (view.body.grounded ? 0.6f : 1.0f);
@@ -950,10 +951,25 @@ int main(int argc, char** argv) {
             if (paused) {
                 const int pw = GetScreenWidth(), ph = GetScreenHeight();
                 DrawRectangle(0, 0, pw, ph, Color{8, 12, 18, 170});
-                text("PAUSED", pw / 2, ph / 2 - 120, 60, RAYWHITE, true);
-                text("ESC resume     BACKSPACE quit     [ and ] mouse sensitivity", pw / 2, ph / 2 - 40, 22, RAYWHITE, true);
-                text(TextFormat("Sensitivity x%.2f", static_cast<double>(input.scale)), pw / 2, ph / 2, 20,
-                     Color{200, 206, 214, 255}, true);
+                text(inSettings ? "SETTINGS" : "PAUSED", pw / 2, ph / 2 - 230, 60, RAYWHITE, true);
+                if (!pausedBefore) {
+                    // Wait a frame before reading keys.
+                } else if (inSettings) {
+                    if (settingsPage(pauseList, settings, pw / 2, ph / 2 - 140)) {
+                        inSettings = false;
+                        pauseList.reset();
+                    }
+                    input.scale = settings.sensitivity;
+                    hud.help = settings.help;
+                } else {
+                    const MenuResult r = pauseList.run({{"Resume", ""}, {"Settings", ""}, {"Main menu", ""}}, pw / 2, ph / 2 - 100);
+                    if (r.back || r.pressed == 0) setPaused(false);
+                    if (r.pressed == 1) {
+                        inSettings = true;
+                        pauseList.reset();
+                    }
+                    if (r.pressed == 2) toMenu = true;
+                }
             }
             text(TextFormat("%d FPS  %.0f us/step", GetFPS(), hud.stepMicroseconds), 20, 18, 14, Color{230, 236, 242, 200});
         }
@@ -970,6 +986,148 @@ int main(int argc, char** argv) {
         }
     }
     scene.level.unload();
+    EnableCursor();
+    return toMenu;
+}
+
+// The main menu, with a bot match playing behind it. Fills in `options` and returns true to
+// start a game, or false to quit.
+bool mainMenu(Scene& scene, Options& options, Settings& settings) {
+    const sim::ArenaMap map = sim::makeBananaworks();
+    const auto nav = std::make_shared<const sim::NavGraph>(sim::NavGraph::build(map));
+    std::uint64_t seed = 11;
+    auto match = std::make_unique<sim::Match>(map, nav, sim::MatchConfig{}, seed, std::vector<bool>(6, true));
+    scene.level.build(scene.kit, map.solids, map.surfaces, map.tints, map.ramps, true);
+    std::vector<Look> looks(match->world.fighters.size());
+    MenuList list;
+    bool inSettings = false, start = false, quit = false;
+    float accumulator = 0, time = 0;
+    int frame = 0;
+    EnableCursor();
+    while (!WindowShouldClose() && !start && !quit) {
+        const float frameTime = std::min(GetFrameTime(), 0.1f);
+        time += frameTime;
+        accumulator += options.shotFrame > 0 ? sim::kStep : frameTime;
+        while (accumulator >= sim::kStep) {
+            accumulator -= sim::kStep;
+            match->step({});
+            for (std::size_t i = 0; i < looks.size(); ++i) {
+                const sim::Body& b = match->world.fighters[i].body;
+                if (b.grounded) looks[i].walkPhase += sim::length(sim::horizontal(b.velocity)) * sim::kStep * 2.6f;
+            }
+            if (match->phase == sim::Phase::MatchOver)
+                match = std::make_unique<sim::Match>(map, nav, sim::MatchConfig{}, ++seed, std::vector<bool>(6, true));
+        }
+        const float blend = accumulator / sim::kStep;
+
+        Camera3D camera{};
+        const Vec3 eye{std::sin(time * 0.06f + 0.6f) * 30, 15, std::cos(time * 0.06f + 0.6f) * 24};
+        camera.position = gfx::rl(eye);
+        camera.target = {0, 3, 0};
+        camera.up = {0, 1, 0};
+        camera.fovy = 50;
+        BeginDrawing();
+        ClearBackground(kSky);
+        BeginMode3D(camera);
+        scene.kit.begin(eye, kSky, 0.002f);
+        scene.level.draw(scene.kit, match->world, time);
+        for (std::size_t i = 0; i < looks.size(); ++i) {
+            const sim::Fighter& f = match->world.fighters[i];
+            if (!f.health.alive()) continue;
+            const models::Pose p = poseOf(f, sim::lerp(f.previousPosition, f.body.position, blend), looks[i]);
+            scene.level.drawShadow(scene.kit, match->world, p.feet);
+            models::drawMonkey(scene.kit, models::lookFor(static_cast<int>(i) % 3, f.team), p, 0.0f);
+        }
+        drawShots(scene, match->world, blend, -1, {});
+        EndMode3D();
+
+        const int w = GetScreenWidth(), h = GetScreenHeight();
+        DrawRectangle(0, 0, w, h, Color{8, 12, 18, 110});
+        text(inSettings ? "SETTINGS" : "APESEX LEGENDS", w / 2, h / 2 - 250, 72, Color{255, 214, 90, 255}, true);
+        if (inSettings) {
+            if (settingsPage(list, settings, w / 2, h / 2 - 140)) {
+                inSettings = false;
+                list.reset();
+            }
+        } else {
+            const MenuResult r = list.run({{"Play 3v3", ""}, {"Free roam", ""}, {"Practice yard", ""}, {"Watch the bots", ""}, {"Settings", ""}, {"Quit", ""}},
+                                          w / 2, h / 2 - 130);
+            start = r.pressed >= 0 && r.pressed <= 3;
+            if (r.pressed == 1) setFreeRoam(options);
+            if (r.pressed == 2) options.practice = true;
+            if (r.pressed == 3) options.demo = true;
+            if (r.pressed == 4) {
+                inSettings = true;
+                list.reset();
+            }
+            quit = r.pressed == 5;
+        }
+        text("Arrow keys or mouse to choose, Enter to select, Esc to go back", w / 2, h - 44, 18, Color{214, 220, 228, 230}, true);
+        EndDrawing();
+        if (options.shotFrame > 0 && ++frame >= options.shotFrame) {
+            savePicture(options.shotFile);
+            quit = true;
+        }
+    }
+    scene.level.unload();
+    return start;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const Options options = parse(argc, argv);
+    for (int i = 1; i + 1 < argc; ++i)
+        if (!std::strcmp(argv[i], "--sounds")) {
+            Sounds::exportAll(argv[i + 1]);
+            return 0;
+        }
+
+    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
+    SetTraceLogLevel(LOG_WARNING);
+    InitWindow(1280, 720, "Apesex Legends");
+    SetExitKey(KEY_NULL);  // Esc opens and closes menus; it must not quit the game
+    rlDisableBackfaceCulling();
+    Scene scene;
+    scene.kit.load();
+    if (!options.showcase.empty() || !options.guns.empty()) {
+        if (!options.showcase.empty()) saveShowcase(scene, options.showcase);
+        if (!options.guns.empty()) saveGuns(scene, options.guns);
+        scene.kit.unload();
+        CloseWindow();
+        return 0;
+    }
+
+    // Pictures use the default settings and no sound, so they come out the same every run.
+    const bool picture = options.shotFrame > 0 || !options.overview.empty();
+    const std::string settingsFile = std::string(GetApplicationDirectory()) + "settings.cfg";
+    Settings settings = picture ? Settings{} : loadSettings(settingsFile);
+    if (!picture) {
+        scene.sound.load();
+        applyToDevice(settings);
+    }
+
+    // With arguments, go straight to what was asked for. Otherwise start at the menu. Either
+    // way, "Main menu" on the pause screen leads there.
+    bool menu = options.menu;
+    std::uint64_t seed = options.seed;
+    while (!WindowShouldClose()) {
+        Options game = options;
+        if (menu) {
+            game = Options{};
+            game.shotFile = options.shotFile;
+            game.shotFrame = options.shotFrame;
+            game.seed = seed++;
+            const bool start = mainMenu(scene, game, settings);
+            if (!picture) saveSettings(settings, settingsFile);
+            if (!start) break;
+        }
+        if (!game.difficultySet) setDifficulty(game.config, settings.difficulty);
+        const bool toMenu = play(scene, game, settings);
+        if (!picture) saveSettings(settings, settingsFile);
+        if (!toMenu) break;
+        menu = true;
+    }
     scene.sound.unload();
     scene.kit.unload();
     CloseWindow();

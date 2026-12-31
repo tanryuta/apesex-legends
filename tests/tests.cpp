@@ -1125,8 +1125,54 @@ TEST_CASE("tactics: a hiding spot is close, reachable and out of sight") {
     CHECK_FALSE(findHidingSpot(w, bananaworksNav(), feet, {}, 20));  // nobody to hide from
 }
 
+TEST_CASE("tactics: bots still use the whole map, not one favourite spot") {
+    // A guard for a real mistake: a tactic that raised the win rate sent everyone to the roof.
+    int roof = 0, deaths = 0;
+    for (std::uint64_t seed = 1; seed <= 4; ++seed) {
+        Match m(bananaworks(), sharedNav(), MatchConfig{}, seed, {});
+        std::size_t seen = 0;
+        for (int i = 0; i < 60 * 60 * 5 && m.phase != Phase::MatchOver; ++i) {
+            m.step({});
+            for (; seen < m.feed.size(); ++seen) {
+                if (m.feed[seen].victim < 0) continue;
+                ++deaths;
+                roof += m.world.fighters[static_cast<std::size_t>(m.feed[seen].victim)].body.position.y > 7 ? 1 : 0;
+            }
+        }
+    }
+    REQUIRE(deaths > 40);
+    CHECK(roof < deaths * 0.6f);
+}
+
 TEST_CASE("arena: waiting out the countdown is not being stuck") {
     Match m(bananaworks(), sharedNav(), MatchConfig{}, 4, {});
     while (m.phase == Phase::Countdown) m.step({});
     for (int i = 0; i < 6; ++i) CHECK(m.bot(i)->timesStuck() == 0);
+}
+
+// ---------------------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------------------
+
+#include "../src/game/settings.hpp"
+
+TEST_CASE("settings: saving and loading gives the same settings back") {
+    Settings s;
+    s.sensitivity = 1.35f;
+    s.fov = 104;
+    s.volume = 0.25f;
+    s.difficulty = 2;
+    s.fullscreen = true;
+    s.help = false;
+    CHECK(fromText(toText(s)) == s);
+}
+
+TEST_CASE("settings: a damaged file falls back to safe values") {
+    CHECK(fromText("") == Settings{});
+    CHECK(fromText("sensitivity = banana\nnonsense\n\nfuture_option = 3\n") == Settings{});
+    const Settings s = fromText("fov = 9999\nvolume = -4\ndifficulty = 1e30\nsensitivity = 0\n");
+    CHECK(s.fov == 110);
+    CHECK(s.volume == 0);
+    CHECK(s.difficulty == 2);
+    CHECK(s.sensitivity == Approx(0.2f));
 }
