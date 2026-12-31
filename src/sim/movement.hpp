@@ -41,8 +41,8 @@ struct MoveTuning {
     float airSoftCap = 11;       // above this, air strafing gains only airSoftCapScale as much
     float airSoftCapScale = 0.25f;
 
-    // Tap strafing: a fresh press of a movement key in the air, at speed, lets you swing
-    // your momentum towards where you are now pressing for a moment. Each tap costs a
+    // Tap strafing: a fresh press of forward in the air, at speed, lets you swing your
+    // momentum towards where you are now pressing for a moment. Each tap costs a
     // little speed, so it redirects but never accelerates.
     float tapStrafeWindow = 0.12f;  // seconds a tap keeps steering
     float tapStrafeTurnRate = 12;   // radians per second, about 690 degrees

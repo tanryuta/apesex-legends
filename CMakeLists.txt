@@ -22,12 +22,15 @@ endif()
 
 # The rules of the game. It must never link to raylib.
 add_library(sim STATIC
-  src/sim/bot.cpp src/sim/geometry.cpp src/sim/health.cpp
+  src/sim/arena_bot.cpp src/sim/match.cpp src/sim/bot.cpp src/sim/geometry.cpp src/sim/health.cpp
   src/sim/map.cpp src/sim/movement.cpp src/sim/nav.cpp src/sim/weapon.cpp src/sim/world.cpp)
 target_link_libraries(sim PRIVATE warnings)
 
 add_executable(balance_sim src/headless/main.cpp)
 target_link_libraries(balance_sim PRIVATE sim warnings)
+
+add_executable(match_sim src/headless/match_sim.cpp)
+target_link_libraries(match_sim PRIVATE sim warnings)
 
 enable_testing()
 add_executable(tests tests/tests.cpp)

@@ -177,15 +177,16 @@ ArenaMap makeBananaworks() {
     }
 
     // Stairs: a ramp along the inside of the north wall, climbing east to the upper floor.
-    Ramp stairs{{-9.6f, 0, 4.6f}, {-2.4f, kFloor, 6.6f}};
+    // Its foot stands clear of the west wall so you can walk on at the bottom.
+    Ramp stairs{{-8.4f, 0, 4.6f}, {-1.6f, kFloor, 6.6f}};
     stairs.axis = 0;
     stairs.upTowardsMax = true;
     m.ramps.push_back(stairs);
     m.ramps.push_back(turned(stairs));
 
     // The upper floor, with holes over both stairwells and the atrium in the middle.
-    const Rect stairHole{-9.6f, -2.4f, 4.6f, 6.6f};
-    const Rect atrium{-1.5f, 1.5f, -1.5f, 1.5f};
+    const Rect stairHole{-8.4f, -1.6f, 4.6f, 6.6f};
+    const Rect atrium{-2, 2, -2, 2};
     const auto turnedRect = [](Rect r) { return Rect{-r.u1, -r.u0, -r.v1, -r.v0}; };
     b.slab({-9.6f, 9.6f, -6.6f, 6.6f}, {stairHole, turnedRect(stairHole), atrium}, kFloor - 0.3f, kFloor,
            Surface::Slab, false);
@@ -206,7 +207,7 @@ ArenaMap makeBananaworks() {
     // Inside, ground floor: the atrium climb (small crate, big crate, then up through the
     // hole to the upper floor) and packing tables to fight around.
     b.add(box(-0.8f, 0.8f, 0, 2.1f, -0.8f, 0.8f), Surface::Crate);
-    b.pair(box(0.8f, 2.0f, 0, 1.0f, -0.6f, 0.6f), Surface::Crate);
+    b.pair(box(0.8f, 2.0f, 0, 1.05f, -0.6f, 0.6f), Surface::Crate);
     b.pair(box(-6.6f, -3.6f, 0, 1.0f, -2.2f, -1.0f), Surface::Crate);
     b.pair(box(-6.0f, -5.4f, 0, kFloor - 0.3f, 1.4f, 2.0f), Surface::Concrete);  // a pillar
 
@@ -223,7 +224,7 @@ ArenaMap makeBananaworks() {
     m.doors.push_back(turned(room));
     b.pair(box(5.2f, 6.8f, kFloor, kFloor + 2.4f, 0.2f, 1.8f), Surface::Crate);
     b.pair(box(5.2f, 6.8f, kFloor, kFloor + 1.2f, -1.4f, 0.2f), Surface::Crate);
-    b.pair(box(-3.4f, -2.4f, kFloor, kFloor + 1.1f, -3.0f, -1.6f), Surface::Crate);  // cover by the atrium
+    b.pair(box(-3.6f, -2.6f, kFloor, kFloor + 1.1f, -3.4f, -2.0f), Surface::Crate);  // cover by the atrium
 
     // ---- The yard (west and north half) -------------------------------------------------
     // Climb to the west upper window: a step crate, then a tall container against the wall.

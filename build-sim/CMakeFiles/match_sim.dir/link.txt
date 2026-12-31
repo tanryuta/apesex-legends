@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/match_sim.dir/src/headless/match_sim.cpp.o -o bin/match_sim  libsim.a 

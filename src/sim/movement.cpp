@@ -424,7 +424,7 @@ void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
     b.sinceWallHit += dt;
     b.tapStrafeLeft = std::max(0.0f, b.tapStrafeLeft - dt);
     const int keys = moveKeys(cmd);
-    const bool freshKey = (keys & ~b.moveKeysBefore) != 0;
+    const bool freshForward = (keys & 1) && !(b.moveKeysBefore & 1);
     b.moveKeysBefore = keys;
     if (b.grounded) {
         b.sinceGrounded = 0;
@@ -471,11 +471,15 @@ void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
         wallBounce(b, b.wallNormal, b.wallImpact, cmd, t);
     }
 
-    // A fresh movement key in the air, at speed, starts a tap strafe.
-    if (!b.grounded && freshKey && length(horizontal(b.velocity)) >= t.tapStrafeMinSpeed) {
-        if (b.tapStrafeLeft <= 0) markTech(b, Tech::TapStrafe);
-        b.tapStrafeLeft = t.tapStrafeWindow;
-        setHorizontalSpeed(b, length(horizontal(b.velocity)) * (1 - t.tapStrafeCost));
+    // A fresh press of forward in the air, at speed, while looking well away from where
+    // you're flying, starts a tap strafe. (Only forward: A and D are for air strafing.)
+    if (!b.grounded && freshForward && length(horizontal(b.velocity)) >= t.tapStrafeMinSpeed) {
+        const Vec3 wish = normalize(forwardFrom(cmd.yaw, 0) * cmd.forward + rightFrom(cmd.yaw) * cmd.strafe);
+        if (dot(wish, normalize(horizontal(b.velocity))) < std::cos(radians(20))) {
+            if (b.tapStrafeLeft <= 0) markTech(b, Tech::TapStrafe);
+            b.tapStrafeLeft = t.tapStrafeWindow;
+            setHorizontalSpeed(b, length(horizontal(b.velocity)) * (1 - t.tapStrafeCost));
+        }
     }
     accelerate(b, cmd, ramps, t, dt);
 

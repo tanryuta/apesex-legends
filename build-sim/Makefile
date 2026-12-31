@@ -153,6 +153,19 @@ balance_sim/fast:
 .PHONY : balance_sim/fast
 
 #=============================================================================
+# Target rules for targets named match_sim
+
+# Build rule for target.
+match_sim: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 match_sim
+.PHONY : match_sim
+
+# fast build rule for target.
+match_sim/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/match_sim.dir/build.make CMakeFiles/match_sim.dir/build
+.PHONY : match_sim/fast
+
+#=============================================================================
 # Target rules for targets named tests
 
 # Build rule for target.
@@ -188,6 +201,54 @@ src/headless/main.s: src/headless/main.cpp.s
 src/headless/main.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/balance_sim.dir/build.make CMakeFiles/balance_sim.dir/src/headless/main.cpp.s
 .PHONY : src/headless/main.cpp.s
+
+src/headless/match_sim.o: src/headless/match_sim.cpp.o
+.PHONY : src/headless/match_sim.o
+
+# target to build an object file
+src/headless/match_sim.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/match_sim.dir/build.make CMakeFiles/match_sim.dir/src/headless/match_sim.cpp.o
+.PHONY : src/headless/match_sim.cpp.o
+
+src/headless/match_sim.i: src/headless/match_sim.cpp.i
+.PHONY : src/headless/match_sim.i
+
+# target to preprocess a source file
+src/headless/match_sim.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/match_sim.dir/build.make CMakeFiles/match_sim.dir/src/headless/match_sim.cpp.i
+.PHONY : src/headless/match_sim.cpp.i
+
+src/headless/match_sim.s: src/headless/match_sim.cpp.s
+.PHONY : src/headless/match_sim.s
+
+# target to generate assembly for a file
+src/headless/match_sim.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/match_sim.dir/build.make CMakeFiles/match_sim.dir/src/headless/match_sim.cpp.s
+.PHONY : src/headless/match_sim.cpp.s
+
+src/sim/arena_bot.o: src/sim/arena_bot.cpp.o
+.PHONY : src/sim/arena_bot.o
+
+# target to build an object file
+src/sim/arena_bot.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/arena_bot.cpp.o
+.PHONY : src/sim/arena_bot.cpp.o
+
+src/sim/arena_bot.i: src/sim/arena_bot.cpp.i
+.PHONY : src/sim/arena_bot.i
+
+# target to preprocess a source file
+src/sim/arena_bot.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/arena_bot.cpp.i
+.PHONY : src/sim/arena_bot.cpp.i
+
+src/sim/arena_bot.s: src/sim/arena_bot.cpp.s
+.PHONY : src/sim/arena_bot.s
+
+# target to generate assembly for a file
+src/sim/arena_bot.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/arena_bot.cpp.s
+.PHONY : src/sim/arena_bot.cpp.s
 
 src/sim/bot.o: src/sim/bot.cpp.o
 .PHONY : src/sim/bot.o
@@ -284,6 +345,30 @@ src/sim/map.s: src/sim/map.cpp.s
 src/sim/map.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/map.cpp.s
 .PHONY : src/sim/map.cpp.s
+
+src/sim/match.o: src/sim/match.cpp.o
+.PHONY : src/sim/match.o
+
+# target to build an object file
+src/sim/match.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/match.cpp.o
+.PHONY : src/sim/match.cpp.o
+
+src/sim/match.i: src/sim/match.cpp.i
+.PHONY : src/sim/match.i
+
+# target to preprocess a source file
+src/sim/match.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/match.cpp.i
+.PHONY : src/sim/match.cpp.i
+
+src/sim/match.s: src/sim/match.cpp.s
+.PHONY : src/sim/match.s
+
+# target to generate assembly for a file
+src/sim/match.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/match.cpp.s
+.PHONY : src/sim/match.cpp.s
 
 src/sim/movement.o: src/sim/movement.cpp.o
 .PHONY : src/sim/movement.o
@@ -415,11 +500,18 @@ help:
 	@echo "... rebuild_cache"
 	@echo "... test"
 	@echo "... balance_sim"
+	@echo "... match_sim"
 	@echo "... sim"
 	@echo "... tests"
 	@echo "... src/headless/main.o"
 	@echo "... src/headless/main.i"
 	@echo "... src/headless/main.s"
+	@echo "... src/headless/match_sim.o"
+	@echo "... src/headless/match_sim.i"
+	@echo "... src/headless/match_sim.s"
+	@echo "... src/sim/arena_bot.o"
+	@echo "... src/sim/arena_bot.i"
+	@echo "... src/sim/arena_bot.s"
 	@echo "... src/sim/bot.o"
 	@echo "... src/sim/bot.i"
 	@echo "... src/sim/bot.s"
@@ -432,6 +524,9 @@ help:
 	@echo "... src/sim/map.o"
 	@echo "... src/sim/map.i"
 	@echo "... src/sim/map.s"
+	@echo "... src/sim/match.o"
+	@echo "... src/sim/match.i"
+	@echo "... src/sim/match.s"
 	@echo "... src/sim/movement.o"
 	@echo "... src/sim/movement.i"
 	@echo "... src/sim/movement.s"

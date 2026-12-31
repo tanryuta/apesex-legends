@@ -21,3 +21,5 @@ jobs:
         run: ./build/bin/tests
       - name: Quick balance run
         run: ./build/bin/balance_sim 200 results
+      - name: Quick arena run (bot matches on Bananaworks)
+        run: ./build/bin/match_sim 6

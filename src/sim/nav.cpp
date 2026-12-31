@@ -10,7 +10,7 @@ namespace {
 
 constexpr float kHalf = Body::kHalfWidth + 0.04f;  // a little room so bots don't scrape walls
 constexpr float kMaxRise = 0.45f;  // highest change a walk link may have
-constexpr float kClimbMin = 0.5f, kClimbMax = 1.6f;
+constexpr float kClimbMin = 0.5f, kClimbMax = 1.65f;
 constexpr float kDropMax = 6.0f;
 constexpr float kNone = -1e9f;
 
@@ -93,7 +93,7 @@ NavGraph NavGraph::build(const ArenaMap& map) {
             for (const float h : heights) {
                 if (h - last < 0.05f) continue;
                 last = h;
-                if (g.groundAt(x, z, h) != h || !g.fits({x, h, z})) continue;
+                if (g.groundAt(x, z, h) != h || !g.fits({x, h, z}, Body::kStandHeight, 0.1f)) continue;
                 const int cell = r * g.columns_ + c;
                 g.cells_[static_cast<std::size_t>(cell)].push_back(static_cast<int>(g.nodes.size()));
                 g.nodes.push_back({{x, h, z}, cell});
@@ -127,6 +127,27 @@ NavGraph NavGraph::build(const ArenaMap& map) {
             }
     }
 
+    // Jumping climbs: a ledge two cells away across a gap, like the edge of the floor above
+    // the atrium crate. Jump across, and the mantle catches the ledge.
+    for (std::size_t i = 0; i < g.nodes.size(); ++i) {
+        const Vec3 a = g.nodes[i].position;
+        const int c = g.nodes[i].cell % g.columns_, r = g.nodes[i].cell / g.columns_;
+        for (const auto& [dc, dr] : {std::pair{2, 0}, {-2, 0}, {0, 2}, {0, -2}}) {
+            if (r + dr < 0 || r + dr >= g.rows_ || c + dc < 0 || c + dc >= g.columns_) continue;
+            for (const int j : g.cells_[static_cast<std::size_t>((r + dr) * g.columns_ + c + dc)]) {
+                const Vec3 b = g.nodes[static_cast<std::size_t>(j)].position;
+                const float dy = b.y - a.y;
+                if (dy < kClimbMin || dy > kClimbMax) continue;
+                const Vec3 mid = lerp(a, b, 0.5f);
+                if (g.groundAt(mid.x, mid.z, a.y + 0.1f) > a.y - kMaxRise) continue;  // not a gap: walk it
+                if (!g.fits(a, dy + Body::kStandHeight + 0.05f) ||
+                    !g.fits({mid.x, a.y, mid.z}, dy + Body::kStandHeight + 0.05f))
+                    continue;
+                g.links[i].push_back({j, NavMove::Climb, 2 + 2.5f});
+            }
+        }
+    }
+
     // Ropes: from the point nearest the bottom to the point nearest where you step off.
     const MoveTuning tuning;
     for (std::size_t k = 0; k < map.ropes.size(); ++k) {
@@ -136,7 +157,7 @@ NavGraph NavGraph::build(const ArenaMap& map) {
         const int to = g.nearest(rope.hasExit ? rope.exit : rope.b - Vec3{0, tuning.ropeHang, 0});
         if (from < 0 || to < 0) continue;
         const float seconds = rope.length() / (rope.climbing() ? tuning.ropeClimbSpeed : tuning.ziplineSpeed);
-        g.links[static_cast<std::size_t>(from)].push_back({to, NavMove::Rope, seconds * 7 + 3, static_cast<int>(k)});
+        g.links[static_cast<std::size_t>(from)].push_back({to, NavMove::Rope, seconds * 7 + 10, static_cast<int>(k)});
     }
     return g;
 }
@@ -171,7 +192,7 @@ const NavLink* NavGraph::link(int from, int to) const {
     return nullptr;
 }
 
-std::vector<int> NavGraph::path(int from, int to) const {
+std::vector<int> NavGraph::path(int from, int to, std::uint64_t variety) const {
     if (from < 0 || to < 0) return {};
     const std::size_t n = nodes.size();
     std::vector<float> cost(n, std::numeric_limits<float>::max());
@@ -188,7 +209,15 @@ std::vector<int> NavGraph::path(int from, int to) const {
         const float here = cost[static_cast<std::size_t>(i)];
         if (estimate - length(goal - nodes[static_cast<std::size_t>(i)].position) > here + 1e-3f) continue;
         for (const NavLink& l : links[static_cast<std::size_t>(i)]) {
-            const float c = here + l.cost;
+            float c = here + l.cost;
+            if (variety != 0) {
+                // A cheap hash of the node and the variety, as a number from 0 to 1.
+                std::uint64_t h = (static_cast<std::uint64_t>(l.to) + 1) * 0x9E3779B97F4A7C15ull ^ variety;
+                h ^= h >> 29;
+                h *= 0xBF58476D1CE4E5B9ull;
+                h ^= h >> 32;
+                c += 0.6f * static_cast<float>(h & 0xFFFF) / 65535.0f;
+            }
             if (c >= cost[static_cast<std::size_t>(l.to)]) continue;
             cost[static_cast<std::size_t>(l.to)] = c;
             previous[static_cast<std::size_t>(l.to)] = i;

@@ -1,0 +1,109 @@
+// Arena simulator: whole 3v3 matches between bots, with no window. It answers the
+// questions a level designer asks: do both teams win as often, how long are rounds, how do
+// they end, where do the fights happen, and does anyone get stuck?
+//
+//   match_sim [matches] [first seed]
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <map>
+#include <string>
+
+#include "../sim/match.hpp"
+
+using namespace sim;
+
+namespace {
+
+const char* place(Vec3 p) {
+    const bool inside = std::fabs(p.x) < 10 && std::fabs(p.z) < 7;
+    if (inside && p.y > 7) return "roof";
+    if (inside && p.y > 3.5f) return "upper floor";
+    if (inside) return "ground floor";
+    return p.y > 1.4f ? "yard, up high" : "yard";
+}
+
+const char* techName(Tech t) {
+    switch (t) {
+    case Tech::SlideHop: return "slide-hop";
+    case Tech::TapStrafe: return "tap strafe";
+    case Tech::WallBounce: return "wall bounce";
+    case Tech::MantleJump: return "mantle jump";
+    case Tech::RopeJump: return "rope jump";
+    default: return "none";
+    }
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const int matches = argc > 1 ? std::atoi(argv[1]) : 20;
+    const std::uint64_t firstSeed = argc > 2 ? std::strtoull(argv[2], nullptr, 10) : 1;
+    if (matches <= 0) {
+        std::cerr << "usage: match_sim [matches] [first seed]\n";
+        return 1;
+    }
+    const ArenaMap map = makeBananaworks();
+    const auto nav = std::make_shared<const NavGraph>(NavGraph::build(map));
+
+    int wins[2] = {0, 0}, roundWins[2] = {0, 0}, rounds = 0, kills = 0, stuck = 0, ropes = 0, doorsOpened = 0;
+    double roundSeconds = 0, liveSteps = 0;
+    std::map<RoundEnd, int> ends;
+    std::map<std::string, int> where, techs;
+    const auto start = std::chrono::steady_clock::now();
+    for (int m = 0; m < matches; ++m) {
+        Match match(map, nav, MatchConfig{}, firstSeed + static_cast<std::uint64_t>(m), {});
+        std::vector<int> techSeen(match.world.fighters.size(), 0);
+        std::vector<int> wasOnRope(match.world.fighters.size(), -1);
+        int round = 1;
+        std::size_t fed = 0;
+        for (int step = 0; step < 60 * 60 * 15 && match.phase != Phase::MatchOver; ++step) {
+            const Phase before = match.phase;
+            std::vector<int> openBefore;
+            for (const Door& d : match.world.doors) openBefore.push_back(d.open);
+            match.step({});
+            for (std::size_t i = 0; i < match.world.doors.size(); ++i)
+                doorsOpened += openBefore[i] == 0 && match.world.doors[i].open != 0 ? 1 : 0;
+            if (match.phase == Phase::Live) ++liveSteps;
+            for (; fed < match.feed.size(); ++fed) {
+                ++kills;
+                ++where[place(match.world.fighters[static_cast<std::size_t>(match.feed[fed].victim)].body.position)];
+            }
+            for (std::size_t i = 0; i < match.world.fighters.size(); ++i) {
+                const Body& b = match.world.fighters[i].body;
+                if (b.techCount != techSeen[i] && b.lastTech != Tech::None) {
+                    techSeen[i] = b.techCount;
+                    ++techs[techName(b.lastTech)];
+                }
+                if (b.rope >= 0 && wasOnRope[i] < 0) ++ropes;
+                wasOnRope[i] = b.rope;
+            }
+            if (before == Phase::Live && match.phase == Phase::RoundOver) {
+                ++rounds;
+                ++ends[match.lastEnd];
+                roundSeconds += match.roundClock;
+            }
+            if (match.round != round) round = match.round;
+        }
+        if (match.phase == Phase::MatchOver) ++wins[match.score[0] > match.score[1] ? 0 : 1];
+        roundWins[0] += match.score[0];
+        roundWins[1] += match.score[1];
+        for (std::size_t i = 0; i < match.world.fighters.size(); ++i) stuck += match.bot(static_cast<int>(i))->timesStuck();
+        std::cout << "match " << m + 1 << ": " << match.score[0] << " - " << match.score[1] << " in "
+                  << match.round << " rounds\n";
+    }
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
+    std::cout << "\nWest won " << wins[0] << ", east won " << wins[1] << " of " << matches << " matches ("
+              << roundWins[0] << " rounds to " << roundWins[1] << ")\n";
+    std::cout << rounds << " rounds, " << roundSeconds / std::max(1, rounds) << " s of play each on average\n";
+    std::cout << "Rounds ended by elimination " << ends[RoundEnd::Elimination] << ", zone " << ends[RoundEnd::Zone]
+              << ", time " << ends[RoundEnd::Time] << ", draw " << ends[RoundEnd::Draw] << "\n";
+    std::cout << kills << " kills. Where people died:\n";
+    for (const auto& [name, n] : where) std::cout << "  " << name << ": " << 100.0 * n / std::max(1, kills) << "%\n";
+    std::cout << "Rope rides " << ropes << ", doors opened " << doorsOpened << ", moves:";
+    for (const auto& [name, n] : techs) std::cout << " " << name << " " << n;
+    std::cout << "\nBots got stuck and replanned " << stuck << " times ("
+              << stuck / std::max(1.0, liveSteps * kStep / 60) << " per minute of play, all bots)\n";
+    std::cout << "Simulated " << liveSteps * kStep / 60 << " minutes of play in " << elapsed << " s\n";
+}

@@ -34,7 +34,9 @@ public:
     // The node a body standing at `feet` is on, or nearest to. -1 if none is close.
     int nearest(Vec3 feet) const;
     // Node indices from `from` to `to`, both included. Empty if there is no way.
-    std::vector<int> path(int from, int to) const;
+    // A non-zero `variety` adds a little noise to every step's cost, different for each
+    // value, so bots with different values take different routes when two are close.
+    std::vector<int> path(int from, int to, std::uint64_t variety = 0) const;
     // True if a fighter can run in a straight line from a to b (both feet positions).
     bool canWalk(Vec3 a, Vec3 b) const;
     const NavLink* link(int from, int to) const;

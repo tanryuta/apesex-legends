@@ -1,0 +1,197 @@
+#include "match.hpp"
+
+#include <algorithm>
+
+namespace sim {
+namespace {
+
+Vec3 turned(Vec3 p) { return {-p.x, p.y, -p.z}; }
+
+// Where each slot heads when it knows of nobody, written for the west team: the upper
+// floor, the north yard, and the roof by the south rope. The east team uses the same
+// places turned half way round, as the map is.
+Vec3 lane(int slot, int team, bool late) {
+    static const Vec3 early[] = {{-5, 3.7f, 1}, {-4, 0, 13}, {-2, 7.3f, -3}};
+    static const Vec3 deep[] = {{4, 3.7f, -1}, {14, 0, 6}, {16, 0, -8}};
+    const Vec3 p = (late ? deep : early)[slot % 3];
+    return team == 0 ? p : turned(p);
+}
+
+}  // namespace
+
+Match::Match(const ArenaMap& m, std::shared_ptr<const NavGraph> n, MatchConfig c, std::uint64_t seed,
+             std::vector<bool> bots)
+    : map(m), nav(std::move(n)), config(c), world(m.makeWorld(seed)) {
+    const int total = 2 * config.teamSize;
+    bots.resize(static_cast<std::size_t>(total), true);
+    for (int i = 0; i < total; ++i) {
+        const int team = i < config.teamSize ? 0 : 1;
+        // The middle of each three starts with the SMG, the others with the Carbine.
+        world.addFighter(team, map.spawns[static_cast<std::size_t>(team)][0], map.spawnYaw[static_cast<std::size_t>(team)],
+                         (i % config.teamSize) == 1 ? 1 : 0);
+        BotConfig bc;
+        const auto slot = static_cast<float>(i % config.teamSize);
+        bc.reactionSeconds = 0.32f + 0.04f * slot;
+        bc.aimError = 1.5f + 0.2f * slot;
+        bc.recoilControl = 0.55f;
+        bc.turnRate = 6.5f;
+        bc.preferredRange = 12;
+        bots_.push_back(bots[static_cast<std::size_t>(i)] ? std::make_unique<ArenaBot>(bc, seed * 7919 + static_cast<std::uint64_t>(i))
+                                                          : nullptr);
+    }
+    commands.resize(static_cast<std::size_t>(total));
+    startRound();
+}
+
+int Match::aliveOn(int team) const {
+    int n = 0;
+    for (const Fighter& f : world.fighters) n += f.team == team && f.health.alive() ? 1 : 0;
+    return n;
+}
+
+int Match::zoneHolder() const {
+    bool in[2] = {false, false};
+    for (const Fighter& f : world.fighters)
+        if (f.health.alive() && map.inZone(f.body.position)) in[f.team] = true;
+    if (in[0] && in[1]) return 2;
+    return in[0] ? 0 : in[1] ? 1 : -1;
+}
+
+void Match::startRound() {
+    world.projectiles.clear();
+    world.resetDoors();
+    int slot[2] = {0, 0};
+    for (std::size_t i = 0; i < world.fighters.size(); ++i) {
+        const int team = world.fighters[i].team;
+        const auto& spawns = map.spawns[static_cast<std::size_t>(team)];
+        const Vec3 p = spawns[static_cast<std::size_t>(slot[team]++) % spawns.size()];
+        world.respawn(static_cast<int>(i), p, map.spawnYaw[static_cast<std::size_t>(team)]);
+        if (bots_[i]) bots_[i]->reset();
+    }
+    for (auto& team : intel) team.assign(world.fighters.size(), Sighting{});
+    capture = {0, 0};
+    roundClock = 0;
+    phase = Phase::Countdown;
+    phaseTime = 0;
+}
+
+void Match::endRound(int winner, RoundEnd why) {
+    lastWinner = winner;
+    lastEnd = why;
+    if (winner >= 0) ++score[static_cast<std::size_t>(winner)];
+    phase = Phase::RoundOver;
+    phaseTime = 0;
+}
+
+void Match::updateIntel() {
+    for (int team = 0; team < 2; ++team) {
+        auto& known = intel[static_cast<std::size_t>(team)];
+        for (std::size_t i = 0; i < world.fighters.size(); ++i) {
+            const Fighter& enemy = world.fighters[i];
+            known[i].age += kStep;
+            if (enemy.team == team || !enemy.health.alive()) {
+                known[i].age = 1e9f;
+                continue;
+            }
+            for (const Fighter& mate : world.fighters)
+                if (mate.team == team && mate.health.alive() && world.canSee(mate.body.eye(), enemy.body.eye())) {
+                    known[i] = {enemy.body.position, 0};
+                    break;
+                }
+        }
+    }
+    // Getting shot tells you where it came from.
+    for (const HitEvent& hit : world.hits) {
+        const int team = teamOf(hit.victim);
+        intel[static_cast<std::size_t>(team)][static_cast<std::size_t>(hit.attacker)] = {
+            world.fighters[static_cast<std::size_t>(hit.attacker)].body.position, 0};
+    }
+}
+
+void Match::updateZone() {
+    if (!zoneOpen()) return;
+    const int holder = zoneHolder();
+    for (int team = 0; team < 2; ++team) {
+        float& c = capture[static_cast<std::size_t>(team)];
+        if (holder == team) c += kStep;
+        else if (holder != 2) c = std::max(0.0f, c - kStep * (holder < 0 ? 0.25f : 0.5f));
+    }
+    if (holder == 0 || holder == 1)
+        if (capture[static_cast<std::size_t>(holder)] >= config.captureSeconds) endRound(holder, RoundEnd::Zone);
+}
+
+void Match::step(const std::vector<Command>& human) {
+    for (std::size_t i = 0; i < world.fighters.size(); ++i) {
+        if (!bots_[i]) {
+            commands[i] = i < human.size() ? human[i] : Command{};
+            continue;
+        }
+        const int team = world.fighters[i].team;
+        const int slot = static_cast<int>(i) % config.teamSize;
+        BotOrders orders;
+        orders.intel = &intel[static_cast<std::size_t>(team)];
+        orders.push = lane(slot, team, roundClock > 22);
+        // The zone matters once it's open, unless this team already holds it alone.
+        if (zoneOpen() && zoneHolder() != team) orders.zone = map.zoneCentre + Vec3{0, 0, slot == 1 ? 2.5f : -2.5f};
+        commands[i] = bots_[i]->think(world, static_cast<int>(i), *nav, orders);
+    }
+    if (phase == Phase::Countdown) {
+        // Frozen at spawn: look around and pick a gun, nothing else.
+        for (Command& c : commands) {
+            Command frozen;
+            frozen.yaw = c.yaw;
+            frozen.pitch = c.pitch;
+            frozen.selectWeapon = c.selectWeapon;
+            c = frozen;
+        }
+    } else if (phase != Phase::Live) {
+        for (Command& c : commands) c.fire = false;
+    }
+
+    world.step(commands);
+    matchTime += kStep;
+    phaseTime += kStep;
+    for (const HitEvent& hit : world.hits)
+        if (hit.killed) feed.push_back({hit.attacker, hit.victim, hit.headshot, matchTime});
+
+    switch (phase) {
+    case Phase::Countdown:
+        if (phaseTime >= config.countdownSeconds) {
+            phase = Phase::Live;
+            phaseTime = 0;
+        }
+        break;
+    case Phase::Live: {
+        roundClock += kStep;
+        updateIntel();
+        updateZone();
+        if (phase != Phase::Live) break;
+        const int a0 = aliveOn(0), a1 = aliveOn(1);
+        if (a0 == 0 || a1 == 0) {
+            endRound(a0 > 0 ? 0 : a1 > 0 ? 1 : -1, a0 == a1 ? RoundEnd::Draw : RoundEnd::Elimination);
+        } else if (roundClock >= config.roundSeconds) {
+            float total[2] = {0, 0};
+            for (const Fighter& f : world.fighters)
+                if (f.health.alive()) total[f.team] += f.health.total();
+            const int winner = total[0] > total[1] ? 0 : total[1] > total[0] ? 1 : -1;
+            endRound(winner, winner < 0 ? RoundEnd::Draw : RoundEnd::Time);
+        }
+        break;
+    }
+    case Phase::RoundOver:
+        if (phaseTime >= config.roundOverSeconds) {
+            if (std::max(score[0], score[1]) >= config.roundsToWin) {
+                phase = Phase::MatchOver;
+                phaseTime = 0;
+            } else {
+                ++round;
+                startRound();
+            }
+        }
+        break;
+    case Phase::MatchOver:
+        break;
+    }
+}
+
+}  // namespace sim

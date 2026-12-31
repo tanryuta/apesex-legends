@@ -874,3 +874,53 @@ TEST_CASE("nav: paths use the ropes and the climbs when they are quicker") {
     CHECK(roped);
     (void)m;
 }
+
+// ---------------------------------------------------------------------------------------
+// 3v3 Arena
+// ---------------------------------------------------------------------------------------
+
+#include "../src/sim/match.hpp"
+
+namespace {
+std::shared_ptr<const NavGraph> sharedNav() {
+    static const auto nav = std::make_shared<const NavGraph>(bananaworksNav());
+    return nav;
+}
+}  // namespace
+
+TEST_CASE("arena: nobody moves during the countdown") {
+    Match m(bananaworks(), sharedNav(), MatchConfig{}, 1, std::vector<bool>(6, false));
+    std::vector<Command> run(6, walk(true));
+    for (int i = 0; i < 60; ++i) m.step(run);
+    CHECK(m.phase == Phase::Countdown);
+    CHECK(length(m.world.fighters[0].body.position - bananaworks().spawns[0][0]) < 0.05f);
+    for (int i = 0; i < 60 * 3; ++i) m.step(run);
+    CHECK(m.phase == Phase::Live);
+    CHECK(length(m.world.fighters[0].body.position - bananaworks().spawns[0][0]) > 1);
+}
+
+TEST_CASE("arena: holding the zone alone wins the round, and the next round starts fresh") {
+    MatchConfig config;
+    config.zoneOpensAt = 2;
+    Match m(bananaworks(), sharedNav(), config, 1, std::vector<bool>(6, false));
+    while (m.phase == Phase::Countdown) m.step({});
+    m.world.fighters[0].body.position = bananaworks().zoneCentre + Vec3{3, 0.01f, 0};
+    m.world.doors[0].open = 1;
+    for (int i = 0; i < 60 * 10 && m.phase == Phase::Live; ++i) m.step({});
+    CHECK(m.phase == Phase::RoundOver);
+    CHECK(m.lastEnd == RoundEnd::Zone);
+    CHECK(m.score[0] == 1);
+    while (m.phase == Phase::RoundOver) m.step({});
+    CHECK(m.round == 2);
+    CHECK(m.world.doors[0].open == 0);
+    CHECK(length(m.world.fighters[0].body.position - bananaworks().spawns[0][0]) < 0.05f);
+}
+
+TEST_CASE("arena: bots play a whole match through the building and someone wins") {
+    Match m(bananaworks(), sharedNav(), MatchConfig{}, 3, {});
+    int steps = 0;
+    for (; steps < 60 * 60 * 10 && m.phase != Phase::MatchOver; ++steps) m.step({});
+    REQUIRE(m.phase == Phase::MatchOver);
+    CHECK(std::max(m.score[0], m.score[1]) == MatchConfig{}.roundsToWin);
+    CHECK(m.feed.size() >= 4);
+}
