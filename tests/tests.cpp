@@ -424,7 +424,7 @@ TEST_CASE("movement: a climbing rope carries you up and steps you off at the top
 }
 
 TEST_CASE("movement: jumping off a rope pushes you where you look") {
-    Rope rope{{0, 0.3f, 0}, {0, 20, 0}};
+    Rope rope{{0, 0.3f, 0}, {0, 20, 0}, false, {}};
     Body b = standingAt({0, 0.01f, 0.6f});
     Command grab;
     grab.use = true;
@@ -442,7 +442,7 @@ TEST_CASE("movement: jumping off a rope pushes you where you look") {
 }
 
 TEST_CASE("movement: a zipline carries you towards the end you face") {
-    Rope zip{{-10, 4, 0}, {10, 3, 0}};
+    Rope zip{{-10, 4, 0}, {10, 3, 0}, false, {}};
     auto rideFacing = [&](float yaw) {
         Body b;
         b.position = {0, 3.5f - MoveTuning{}.ropeHang, 0};
@@ -728,4 +728,72 @@ TEST_CASE("Exercise 3: bots find cover" * doctest::skip()) {
     for (const Box& s : solids) CHECK_FALSE(overlaps(body, s));
 
     CHECK_FALSE(findCover(solids, {0, 0, 0}, threatEye, 2));  // all out of reach
+}
+
+// ---------------------------------------------------------------------------------------
+// Doors
+// ---------------------------------------------------------------------------------------
+
+namespace {
+// A wall across z = -4 with a doorway from x = -0.8 to 0.8, and its door.
+World doorWorld() {
+    auto solids = makeDuelField();
+    solids.push_back({{-20, 0, -4.2f}, {-0.8f, 3, -3.8f}});
+    solids.push_back({{0.8f, 0, -4.2f}, {20, 3, -3.8f}});
+    solids.push_back({{-0.8f, 2.4f, -4.2f}, {0.8f, 3, -3.8f}});
+    World w(solids, 1);
+    Door d;
+    d.hinge = {-0.8f, 0, -4};
+    d.along = 0;
+    d.width = 1.6f;
+    d.reset();
+    w.doors.push_back(d);
+    return w;
+}
+}  // namespace
+
+TEST_CASE("doors: a shut door blocks you and your shots; use swings it away from you") {
+    World w = doorWorld();
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    w.addFighter(1, {0, 0.01f, -9}, kPi);
+    CHECK_FALSE(w.canSee(w.fighters[0].body.eye(), w.fighters[1].body.eye()));
+
+    Command walkIn = walk();
+    for (int i = 0; i < 90; ++i) w.step({walkIn, Command{}});
+    CHECK(w.fighters[0].body.position.z > w.doors[0].shutBox().max.z + Body::kHalfWidth - 0.05f);  // stopped
+
+    REQUIRE(w.doorInReach(0) == 0);
+    Command use;
+    use.use = true;
+    w.step({use, Command{}});
+    CHECK(w.doors[0].open == -1);  // swung away from us, towards -Z
+    CHECK(w.canSee(w.fighters[0].body.eye(), w.fighters[1].body.eye()));
+    for (int i = 0; i < 90; ++i) w.step({walkIn, Command{}});
+    CHECK(w.fighters[0].body.position.z < -5);  // walked through
+}
+
+TEST_CASE("doors: a door won't swing or shut into someone standing in its way") {
+    World w = doorWorld();
+    w.addFighter(0, {0, 0.01f, -2.5f}, 0);
+    w.addFighter(1, {-0.5f, 0.01f, -5.0f}, 0);  // standing where it would swing
+    CHECK(w.toggleDoor(0, 0));
+    CHECK(w.doors[0].open == 1);  // so it swings towards us instead
+    w.fighters[1].body.position = {0, 0.01f, -4.0f};  // now in the doorway
+    w.doors[0].cooldown = 0;
+    CHECK_FALSE(w.toggleDoor(0, 0));
+}
+
+TEST_CASE("doors: enough shots break a door off its hinges") {
+    World w = doorWorld();
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    w.addFighter(1, {0, 0.01f, -9}, kPi);
+    Command fire;
+    fire.fire = true;
+    fire.ads = true;
+    fire.pitch = radians(-4);
+    for (int i = 0; i < 60 * 3 && !w.doors[0].broken(); ++i) w.step({fire, Command{}});
+    CHECK(w.doors[0].broken());
+    CHECK(w.canSee(w.fighters[0].body.eye(), w.fighters[1].body.eye()));
+    w.resetDoors();
+    CHECK_FALSE(w.doors[0].broken());
 }

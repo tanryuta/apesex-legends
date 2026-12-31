@@ -20,7 +20,98 @@ Box Fighter::torsoBox() const {
     return boxAt(body.position, 0.7f, body.height() - kHeadHeight, 0.7f);
 }
 
+Box Door::shutBox() const {
+    const float a0 = along == 0 ? hinge.x : hinge.z, a1 = a0 + width;
+    const float c = along == 0 ? hinge.z : hinge.x;
+    const float alo = std::min(a0, a1), ahi = std::max(a0, a1);
+    if (along == 0) return {{alo, hinge.y, c - thickness / 2}, {ahi, hinge.y + height, c + thickness / 2}};
+    return {{c - thickness / 2, hinge.y, alo}, {c + thickness / 2, hinge.y + height, ahi}};
+}
+
+Box Door::openBox(int side) const {
+    // Swung 90 degrees: thin along the doorway, a door's width across it.
+    const float a0 = along == 0 ? hinge.x : hinge.z;
+    const float a1 = a0 + (width > 0 ? thickness : -thickness);
+    const float c0 = along == 0 ? hinge.z : hinge.x;
+    const float c1 = c0 + static_cast<float>(side) * std::fabs(width);
+    const float alo = std::min(a0, a1), ahi = std::max(a0, a1);
+    const float clo = std::min(c0, c1), chi = std::max(c0, c1);
+    if (along == 0) return {{alo, hinge.y, clo}, {ahi, hinge.y + height, chi}};
+    return {{clo, hinge.y, alo}, {chi, hinge.y + height, ahi}};
+}
+
+Vec3 Door::centre() const {
+    const Box b = shutBox();
+    return (b.min + b.max) * 0.5f;
+}
+
 World::World(std::vector<Box> s, std::uint64_t seed) : solids(std::move(s)), rng_(seed) {}
+
+const std::vector<Box>& World::blockers() const {
+    if (doors.empty()) return solids;
+    if (blockersDirty_) {
+        blockers_ = solids;
+        for (const Door& d : doors)
+            if (!d.broken()) blockers_.push_back(d.box());
+        blockersDirty_ = false;
+    }
+    return blockers_;
+}
+
+bool World::canSee(Vec3 from, Vec3 to) const {
+    if (!lineOfSight(solids, ramps, from, to)) return false;
+    for (const Door& d : doors)
+        if (!d.broken() && segmentHit(from, to, d.box())) return false;
+    return true;
+}
+
+int World::doorInReach(int id) const {
+    const Fighter& f = fighters[static_cast<std::size_t>(id)];
+    const Vec3 eye = f.body.eye(), look = normalize(horizontal(f.viewDirection()));
+    int best = -1;
+    float bestDistance = 2.0f;
+    for (std::size_t i = 0; i < doors.size(); ++i) {
+        const Door& d = doors[i];
+        if (d.broken()) continue;
+        const Vec3 to = d.centre() - eye;
+        const float distance = length(horizontal(to));
+        if (std::fabs(to.y) > 1.8f || distance > bestDistance) continue;
+        if (distance > 0.6f && dot(normalize(horizontal(to)), look) < 0.2f) continue;
+        best = static_cast<int>(i);
+        bestDistance = distance;
+    }
+    return best;
+}
+
+bool World::toggleDoor(int index, int id) {
+    Door& d = doors[static_cast<std::size_t>(index)];
+    if (d.broken() || d.cooldown > 0) return false;
+    const auto hitsSomeone = [&](const Box& box) {
+        for (const Fighter& f : fighters)
+            if (f.health.alive() && overlaps(box, f.body.bounds())) return true;
+        return false;
+    };
+    if (d.open != 0) {
+        if (hitsSomeone(d.shutBox())) return false;
+        d.open = 0;
+    } else {
+        // Swing away from whoever opens it, or the other way if someone is standing there.
+        const Fighter& f = fighters[static_cast<std::size_t>(id)];
+        const float mine = d.across() == 0 ? f.body.position.x - d.hinge.x : f.body.position.z - d.hinge.z;
+        int side = mine >= 0 ? -1 : 1;
+        if (hitsSomeone(d.openBox(side))) side = -side;
+        if (hitsSomeone(d.openBox(side))) return false;
+        d.open = side;
+    }
+    d.cooldown = 0.3f;
+    blockersDirty_ = true;
+    return true;
+}
+
+void World::resetDoors() {
+    for (Door& d : doors) d.reset();
+    blockersDirty_ = true;
+}
 
 int World::addFighter(int team, Vec3 position, float yaw, int gun) {
     Fighter f;
@@ -49,6 +140,11 @@ void World::step(const std::vector<Command>& commands) {
     assert(commands.size() == fighters.size());
     hits.clear();
     impacts.clear();
+    for (Door& d : doors) {
+        d.cooldown = std::max(0.0f, d.cooldown - kStep);
+        const auto target = static_cast<float>(d.open);
+        d.swing += std::clamp(target - d.swing, -7 * kStep, 7 * kStep);
+    }
     // Everyone moves and shoots before any projectile lands, so being first in the
     // list gives no advantage. The balance simulator depends on this.
     for (std::size_t i = 0; i < fighters.size(); ++i)
@@ -63,7 +159,17 @@ void World::updateFighter(int id, const Command& cmd) {
 
     f.yaw = wrapAngle(cmd.yaw);
     f.pitch = std::clamp(cmd.pitch, radians(-89), radians(89));
-    updateMovement(f.body, cmd, solids, ramps, tuning, kStep);
+    // Use opens a door if one is in reach; otherwise it is left for grabbing ropes.
+    Command move = cmd;
+    if (cmd.use && !f.useHeldBefore) {
+        const int door = doorInReach(id);
+        if (door >= 0) {
+            toggleDoor(door, id);
+            move.use = false;
+        }
+    }
+    f.useHeldBefore = cmd.use;
+    updateMovement(f.body, move, blockers(), ramps, ropes, tuning, kStep);
     updateShieldRecharge(f.health, kStep);
 
     if (cmd.selectWeapon >= 0 && cmd.selectWeapon < static_cast<int>(f.guns.size()) &&
@@ -136,6 +242,13 @@ bool World::advance(Projectile& p) {
         if (const auto t = segmentHit(p.position, next, s); t && *t < nearest) nearest = *t;
     for (const Ramp& r : ramps)
         if (const auto t = segmentHit(p.position, next, r); t && *t < nearest) nearest = *t;
+    int door = -1;
+    for (std::size_t i = 0; i < doors.size(); ++i)
+        if (!doors[i].broken())
+            if (const auto t = segmentHit(p.position, next, doors[i].box()); t && *t < nearest) {
+                nearest = *t;
+                door = static_cast<int>(i);
+            }
     for (std::size_t i = 0; i < fighters.size(); ++i) {
         const Fighter& f = fighters[i];
         if (!f.health.alive() || f.team == fighters[static_cast<std::size_t>(p.owner)].team) continue;
@@ -145,6 +258,7 @@ bool World::advance(Projectile& p) {
                 nearest = *t;
                 victim = static_cast<int>(i);
                 headshot = head;
+                door = -1;
             }
         }
     }
@@ -166,6 +280,11 @@ bool World::advance(Projectile& p) {
             hits.push_back({p.owner, victim, lerp(p.position, next, nearest), damage, headshot, killed});
         } else {
             impacts.push_back({p.owner, lerp(p.position, next, nearest)});
+            if (door >= 0) {
+                Door& d = doors[static_cast<std::size_t>(door)];
+                d.health -= p.weapon->damage;
+                if (d.broken()) blockersDirty_ = true;
+            }
         }
         return false;
     }
