@@ -2,6 +2,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 jobs:
@@ -23,3 +24,90 @@ jobs:
         run: ./build/bin/balance_sim 200 results
       - name: Quick arena run (bot matches on Bananaworks)
         run: ./build/bin/match_sim 6
+
+  # The download for players: a zip with ApesexLegends.exe, which opens straight into the game
+  # with no terminal. Cross-compiled with MinGW-w64, linked so it needs no extra DLLs.
+  windows-exe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix
+      - name: Configure
+        run: cmake -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.cmake
+      - name: Build the game, tests and simulators for Windows
+        run: cmake --build build-win --parallel
+      - name: Pack the zip
+        run: cmake --build build-win --target package_windows
+      - name: Check the .exe is a windowed program that needs only Windows' own DLLs
+        run: |
+          exe=build-win/package/ApesexLegends/ApesexLegends.exe
+          x86_64-w64-mingw32-objdump -p "$exe" > imports.txt
+          grep -q 'Windows GUI' imports.txt
+          dlls=$(grep 'DLL Name' imports.txt | awk '{print toupper($3)}' | sort | tr '\n' ' ')
+          echo "Imports: $dlls"
+          for dll in $dlls; do
+            case "$dll" in
+              GDI32.DLL|KERNEL32.DLL|MSVCRT.DLL|OPENGL32.DLL|SHELL32.DLL|USER32.DLL|WINMM.DLL) ;;
+              *) echo "unexpected DLL $dll"; exit 1 ;;
+            esac
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ApesexLegends-windows-x64
+          path: build-win/package/ApesexLegends/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-programs
+          path: |
+            build-win/bin/tests.exe
+            build-win/bin/match_sim.exe
+
+  # Runs the MinGW-built tests on a real Windows machine, and checks the Visual Studio build
+  # that the README describes still compiles and passes.
+  windows:
+    needs: windows-exe
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-test-programs
+          path: mingw-bin
+      - name: Tests from the shipped compiler, on Windows
+        run: |
+          .\mingw-bin\tests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\mingw-bin\match_sim.exe 6
+      - name: Configure with Visual Studio
+        run: cmake -B build
+      - name: Build with Visual Studio
+        run: cmake --build build --config Release --parallel
+      - name: Tests from Visual Studio
+        run: |
+          .\build\bin\tests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\build\bin\match_sim.exe 6
+
+  # Pushing a tag such as v0.3.0 publishes a GitHub release with the zip attached.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows-exe, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ApesexLegends-windows-x64
+          path: ApesexLegends
+      - name: Zip and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip -r ApesexLegends-windows-x64.zip ApesexLegends
+          gh release create "$GITHUB_REF_NAME" ApesexLegends-windows-x64.zip \
+            --repo "$GITHUB_REPOSITORY" --title "Apesex Legends $GITHUB_REF_NAME" \
+            --notes "Windows: download ApesexLegends-windows-x64.zip, unzip it and double-click ApesexLegends.exe."
