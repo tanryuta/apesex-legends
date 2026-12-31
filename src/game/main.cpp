@@ -11,6 +11,7 @@
 //   apesex_legends --showcase F         save a close-up of the characters to F
 //   apesex_legends --guns F             save a close-up of the two guns to F
 //   apesex_legends --pattern            start with the spray pattern overlay on (P toggles)
+//   apesex_legends --sounds DIR         write every sound effect to DIR as a WAV file, then quit
 #include <raylib.h>
 #include <rlgl.h>
 
@@ -27,6 +28,7 @@
 #include "../sim/match.hpp"
 #include "level.hpp"
 #include "models.hpp"
+#include "sound.hpp"
 
 namespace {
 
@@ -163,6 +165,7 @@ const char* techName(sim::Tech t) {
 struct Scene {
     gfx::Kit kit;
     LevelView level;
+    Sounds sound;
 };
 
 models::Pose poseOf(const sim::Fighter& f, Vec3 feet, const Look& look) {
@@ -449,6 +452,11 @@ void saveGuns(Scene& s, const std::string& file) {
 
 int main(int argc, char** argv) {
     const Options options = parse(argc, argv);
+    for (int i = 1; i + 1 < argc; ++i)
+        if (!std::strcmp(argv[i], "--sounds")) {
+            Sounds::exportAll(argv[i + 1]);
+            return 0;
+        }
 
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
     SetTraceLogLevel(LOG_WARNING);
@@ -467,6 +475,7 @@ int main(int argc, char** argv) {
     const bool watching = options.demo || overview;
     const bool fixedSteps = options.shotFrame > 0 || overview;  // pictures come out the same every run
     if (!watching) DisableCursor();
+    if (!fixedSteps) scene.sound.load();
 
     // The arena, or the old practice yard.
     const sim::ArenaMap map = sim::makeBananaworks();
@@ -514,6 +523,15 @@ int main(int argc, char** argv) {
     hud.showPattern = options.pattern;
     hud.help = !watching;
     float accumulator = 0, fov = 95, time = 0, ads = 0;
+    float roll = 0, dip = 0, wasFalling = 0;  // camera feel
+    bool wasGrounded = true;
+    // What the last step looked like, so sounds play when something changes.
+    std::vector<int> shotsBefore(static_cast<std::size_t>(fighters), 0);
+    std::vector<int> doorsBefore;
+    int ropeBefore = -1;
+    float stepPhase = 0;
+    bool groundBefore = true;
+    sim::Phase phaseBefore = sim::Phase::Countdown;
     int frame = 0, spectate = -1, lastTechCount = 0;
 
     while (!WindowShouldClose()) {
@@ -578,7 +596,44 @@ int main(int argc, char** argv) {
                 if (mine.lastTech != sim::Tech::None) {
                     hud.tech = techName(mine.lastTech);
                     hud.techAge = 0;
+                    scene.sound.play(Sfx::Tech, 0.6f);
                 }
+            }
+
+            // Sounds: shots from everyone, placed in the world; your own body; doors; the round.
+            const sim::Fighter& ear = w.fighters[static_cast<std::size_t>(me)];
+            for (std::size_t i = 0; i < w.fighters.size(); ++i) {
+                const sim::Fighter& f = w.fighters[i];
+                if (f.stats.shotsFired > shotsBefore[i]) {
+                    const Sfx gun = f.activeGun == 0 ? Sfx::Carbine : Sfx::Smg;
+                    if (static_cast<int>(i) == me) scene.sound.play(gun, 0.55f);
+                    else scene.sound.playAt(gun, f.body.eye(), ear.body.eye(), ear.yaw, 0.9f);
+                }
+                shotsBefore[i] = f.stats.shotsFired;
+            }
+            for (const sim::HitEvent& hit : w.hits)
+                if (hit.attacker == me)
+                    scene.sound.play(hit.killed ? Sfx::Kill : hit.headshot ? Sfx::Headshot : Sfx::Hit, 0.7f);
+            doorsBefore.resize(w.doors.size(), 0);
+            for (std::size_t i = 0; i < w.doors.size(); ++i) {
+                if (w.doors[i].open != doorsBefore[i])
+                    scene.sound.playAt(Sfx::Door, w.doors[i].centre(), ear.body.eye(), ear.yaw);
+                doorsBefore[i] = w.doors[i].open;
+            }
+            if (mine.rope >= 0 && ropeBefore < 0) scene.sound.play(Sfx::Rope, 0.6f);
+            ropeBefore = mine.rope;
+            if (mine.grounded && !groundBefore) scene.sound.play(Sfx::Land, 0.5f);
+            if (!mine.grounded && groundBefore && mine.velocity.y > 1) scene.sound.play(Sfx::Jump, 0.4f);
+            groundBefore = mine.grounded;
+            const float phase = looks[static_cast<std::size_t>(me)].walkPhase;
+            if (mine.grounded && !mine.sliding && std::floor(phase / sim::kPi) != std::floor(stepPhase / sim::kPi))
+                scene.sound.play(Sfx::Step, 0.35f, 0.9f + 0.2f * std::fmod(phase, 1.0f));
+            stepPhase = phase;
+            if (match) {
+                if (phaseBefore == sim::Phase::Countdown && match->phase == sim::Phase::Live) scene.sound.play(Sfx::RoundStart, 0.6f);
+                if (phaseBefore == sim::Phase::Live && match->phase == sim::Phase::RoundOver)
+                    scene.sound.play(match->lastWinner == ear.team ? Sfx::RoundWon : Sfx::RoundLost, 0.7f);
+                phaseBefore = match->phase;
             }
             if (practice) {
                 for (std::size_t i = 0; i < w.fighters.size(); ++i) {
@@ -640,8 +695,20 @@ int main(int argc, char** argv) {
         // mouse reading: any delay there is felt immediately.
         const float yaw = live ? input.yaw() : view.yaw;
         const float pitch = live ? input.pitch() : view.pitch;
-        const Vec3 eye = view.body.eye() + sim::lerp(view.previousPosition, view.body.position, blend) - view.body.position;
-        fov += ((hud.ads ? 62.0f : 95.0f) - fov) * std::min(1.0f, 14.0f * frameTime);
+        const Vec3 eye = view.body.eye() + sim::lerp(view.previousPosition, view.body.position, blend) - view.body.position -
+                         Vec3{0, dip, 0};
+        // Camera feel. The view widens a little with speed, leans into strafes, and dips on a
+        // hard landing. All of it is drawing only: aim and hit boxes never move.
+        const float speed = sim::length(sim::horizontal(view.body.velocity));
+        const float wantFov = hud.ads ? 62.0f : 95.0f + std::clamp((speed - 7.2f) * 1.3f, 0.0f, 9.0f);
+        fov += (wantFov - fov) * std::min(1.0f, 8.0f * frameTime);
+        const float lateral = sim::dot(view.body.velocity, sim::rightFrom(view.yaw));
+        const float wantRoll = std::clamp(-lateral * 0.004f, -0.045f, 0.045f) * (view.body.grounded ? 0.6f : 1.0f);
+        roll += (wantRoll - roll) * std::min(1.0f, 10.0f * frameTime);
+        if (view.body.grounded && !wasGrounded) dip = std::min(0.14f, std::max(0.0f, -wasFalling - 4) * 0.02f);
+        wasGrounded = view.body.grounded;
+        wasFalling = view.body.velocity.y;
+        dip *= std::exp(-9.0f * frameTime);
         Camera3D camera{};
         camera.up = {0, 1, 0};
         Vec3 cameraAt = eye;
@@ -658,7 +725,10 @@ int main(int argc, char** argv) {
             camera.target = gfx::rl(eye + sim::forwardFrom(view.yaw, view.pitch * 0.5f) * 6.0f);
             camera.fovy = 55;
         } else {
-            camera.target = gfx::rl(eye + sim::forwardFrom(yaw + view.recoilYaw, pitch + view.recoilPitch));
+            const Vec3 forward = sim::forwardFrom(yaw + view.recoilYaw, pitch + view.recoilPitch);
+            camera.target = gfx::rl(eye + forward);
+            const Vec3 up = sim::forwardFrom(yaw + view.recoilYaw, pitch + view.recoilPitch + sim::kPi / 2);
+            camera.up = gfx::rl(up * std::cos(roll) + sim::rightFrom(yaw + view.recoilYaw) * std::sin(roll));
             const float aspect = static_cast<float>(GetScreenWidth()) / static_cast<float>(std::max(1, GetScreenHeight()));
             camera.fovy = 2 * std::atan(std::tan(sim::radians(fov) / 2) / aspect) * RAD2DEG;
         }
@@ -719,6 +789,7 @@ int main(int argc, char** argv) {
         }
     }
     scene.level.unload();
+    scene.sound.unload();
     scene.kit.unload();
     CloseWindow();
 }
