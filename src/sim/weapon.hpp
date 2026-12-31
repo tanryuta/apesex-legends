@@ -7,8 +7,17 @@
 namespace sim {
 
 struct RecoilKick {
-    float pitch = 0, yaw = 0;  // degrees
+    float pitch = 0, yaw = 0;  // degrees; pitch up, yaw to the right
 };
+
+// A recoil pattern is written as a few strokes, the way you would describe it out loud:
+// "seven shots straight up, then seven drifting right, then it swings back left".
+// buildPattern() turns the strokes into one kick per shot.
+struct RecoilStroke {
+    int shots = 1;
+    float pitch = 0, yaw = 0;  // degrees per shot
+};
+std::vector<RecoilKick> buildPattern(const std::vector<RecoilStroke>& strokes);
 
 // Everything that makes one gun different from another. It is plain data, so a new
 // weapon is a new entry in weapons() and needs no new code.
@@ -21,9 +30,20 @@ struct WeaponDef {
     float reloadSeconds = 2;
     float projectileSpeed = 300;    // m/s
     float projectileGravity = 9.8f; // m/s^2, how quickly shots drop
+
+    // Accuracy. Aiming down sights is exact: every shot goes where the crosshair plus the
+    // recoil pattern says, so the pattern is the same every time and can be learned.
+    // Hip fire adds a random cone on top, as it does in most shooters.
     float hipSpread = 2;            // degrees, half-angle of the cone
-    float adsSpread = 0.2f;
-    std::vector<RecoilKick> recoil; // one per shot; the last entry repeats
+    float adsSpread = 0;            // keep at 0 for a fully learnable spray
+    float firstShotHipScale = 0.5f; // the first hip-fire shot of a burst is tighter
+    float airborneSpreadScale = 1.6f;
+
+    // Recoil. The pattern only plays while you hold the trigger; nothing random touches it.
+    std::vector<RecoilKick> recoil; // one kick per shot; the last one repeats if you run out
+    float recoveryDelay = 0.15f;    // seconds after a shot before the view drifts back
+    float recoveryRate = 9;         // per second; how fast it drifts back after that
+    float patternReset = 0.3f;      // stop firing this long and the pattern starts again
 
     // Used by Exercise 2.
     float falloffStart = 1000, falloffEnd = 1000;  // metres
@@ -50,6 +70,12 @@ struct TriggerInput {
 int updateWeapon(WeaponState& state, const WeaponDef& def, TriggerInput input, float dt);
 
 RecoilKick recoilForShot(const WeaponDef& def, int shotIndex);
+
+// Where shot `shotIndex` (0 = first) lands relative to the crosshair, in degrees, if you
+// don't pull against the recoil: the sum of every kick before it. The first shot is at
+// (0, 0). The game draws this as the pattern overlay, and the tests check that real
+// sprays follow it exactly.
+RecoilKick patternPoint(const WeaponDef& def, int shotIndex);
 
 // On-paper time to kill: every `accuracy` fraction of shots lands on the body.
 // The clock starts at the first shot, so one-shot kills take 0 seconds.

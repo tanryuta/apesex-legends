@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(CombatSandbox LANGUAGES C CXX)
+project(ApesexLegends LANGUAGES C CXX)
 
 option(BUILD_GAME "Build the playable game (downloads raylib)" ON)
 
@@ -43,6 +43,6 @@ if(BUILD_GAME)
     URL https://github.com/raysan5/raylib/archive/refs/tags/5.5.tar.gz
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
   FetchContent_MakeAvailable(raylib)
-  add_executable(combat_sandbox src/game/main.cpp)
-  target_link_libraries(combat_sandbox PRIVATE sim raylib warnings)
+  add_executable(apesex_legends src/game/main.cpp)
+  target_link_libraries(apesex_legends PRIVATE sim raylib warnings)
 endif()

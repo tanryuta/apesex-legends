@@ -2,6 +2,13 @@
 
 namespace sim {
 
+std::vector<RecoilKick> buildPattern(const std::vector<RecoilStroke>& strokes) {
+    std::vector<RecoilKick> kicks;
+    for (const RecoilStroke& s : strokes)
+        for (int i = 0; i < s.shots; ++i) kicks.push_back({s.pitch, s.yaw});
+    return kicks;
+}
+
 const std::vector<WeaponDef>& weapons() {
     static const std::vector<WeaponDef> defs = [] {
         WeaponDef carbine;
@@ -12,9 +19,12 @@ const std::vector<WeaponDef>& weapons() {
         carbine.reloadSeconds = 2.3f;
         carbine.projectileSpeed = 320;
         carbine.hipSpread = 2.2f;
-        carbine.adsSpread = 0.15f;
-        carbine.recoil = {{0.45f, 0.05f}, {0.5f, 0.1f}, {0.5f, 0.15f}, {0.4f, 0.2f},
-                          {0.35f, -0.1f}, {0.3f, -0.25f}, {0.3f, -0.25f}, {0.25f, 0.15f}};
+        // "The hook": a hard climb, a drift right, a swing back left past the centre,
+        // then a gentle settle. Shots: 7 + 7 + 7 + 7 = the whole 28-round magazine.
+        carbine.recoil = buildPattern({{7, 0.55f, 0.04f},
+                                       {7, 0.35f, 0.22f},
+                                       {7, 0.25f, -0.38f},
+                                       {7, 0.15f, 0.12f}});
         carbine.falloffStart = 40;
         carbine.falloffEnd = 80;
         carbine.falloffMinimum = 0.8f;
@@ -27,9 +37,13 @@ const std::vector<WeaponDef>& weapons() {
         smg.reloadSeconds = 1.8f;
         smg.projectileSpeed = 220;
         smg.hipSpread = 1.4f;
-        smg.adsSpread = 0.4f;
-        smg.recoil = {{0.3f, 0.1f}, {0.35f, -0.15f}, {0.4f, 0.25f}, {0.4f, -0.3f},
-                      {0.35f, 0.35f}, {0.35f, -0.35f}};
+        // "The zigzag": a short climb, then left-right-left-right with less climb each time.
+        // Shots: 5 + 5 + 6 + 6 + 5 = 27.
+        smg.recoil = buildPattern({{5, 0.45f, 0.0f},
+                                   {5, 0.30f, -0.36f},
+                                   {6, 0.26f, 0.42f},
+                                   {6, 0.22f, -0.40f},
+                                   {5, 0.18f, 0.34f}});
         smg.falloffStart = 12;
         smg.falloffEnd = 35;
         smg.falloffMinimum = 0.6f;
@@ -40,11 +54,9 @@ const std::vector<WeaponDef>& weapons() {
 }
 
 int updateWeapon(WeaponState& s, const WeaponDef& def, TriggerInput input, float dt) {
-    constexpr float kBurstReset = 0.25f;
-
     s.cooldown -= dt;
     s.sinceShot += dt;
-    if (s.sinceShot > kBurstReset) s.burstIndex = 0;
+    if (s.sinceShot > def.patternReset) s.burstIndex = 0;
 
     if (s.reloadTimer > 0) {
         s.reloadTimer -= dt;
@@ -77,6 +89,16 @@ RecoilKick recoilForShot(const WeaponDef& def, int shotIndex) {
     if (def.recoil.empty()) return {};
     const auto last = static_cast<int>(def.recoil.size()) - 1;
     return def.recoil[static_cast<std::size_t>(std::min(shotIndex, last))];
+}
+
+RecoilKick patternPoint(const WeaponDef& def, int shotIndex) {
+    RecoilKick sum;
+    for (int i = 0; i < shotIndex; ++i) {
+        const RecoilKick k = recoilForShot(def, i);
+        sum.pitch += k.pitch;
+        sum.yaw += k.yaw;
+    }
+    return sum;
 }
 
 float theoreticalTtk(const WeaponDef& def, float hitPoints, float accuracy) {

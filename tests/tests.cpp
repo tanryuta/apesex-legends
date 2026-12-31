@@ -1,0 +1,537 @@
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+#include "../src/sim/arena.hpp"
+#include "../src/sim/bot.hpp"
+
+#include <utility>
+
+using namespace sim;
+using doctest::Approx;
+
+namespace {
+
+Command walk(bool sprint = false, bool crouch = false) {
+    Command c;
+    c.forward = 1;  // yaw 0, so this is -Z
+    c.sprint = sprint;
+    c.crouch = crouch;
+    return c;
+}
+
+void run(Body& b, const Command& c, const std::vector<Box>& solids, float seconds) {
+    const MoveTuning tuning;
+    for (int i = 0; i < static_cast<int>(seconds / kStep + 0.5f); ++i) updateMovement(b, c, solids, tuning, kStep);
+}
+
+float speedOf(const Body& b) { return length(horizontal(b.velocity)); }
+
+}  // namespace
+
+TEST_CASE("geometry: a segment hits the near side of a box") {
+    const Box box{{-1, -1, -1}, {1, 1, 1}};
+    const auto t = segmentHit({-3, 0, 0}, {3, 0, 0}, box);
+    REQUIRE(t);
+    CHECK(*t == Approx(2.0f / 6.0f));
+    CHECK_FALSE(segmentHit({-3, 2, 0}, {3, 2, 0}, box));
+    CHECK_FALSE(segmentHit({-3, 0, 0}, {-2, 0, 0}, box));  // stops short
+}
+
+TEST_CASE("movement: walking and sprinting reach their top speeds") {
+    const MoveTuning t;
+    Body b;
+    run(b, walk(), makeDuelField(), 1);
+    CHECK(speedOf(b) == Approx(t.walkSpeed).epsilon(0.01));
+    run(b, walk(true), makeDuelField(), 1);
+    CHECK(speedOf(b) == Approx(t.sprintSpeed).epsilon(0.01));
+}
+
+TEST_CASE("movement: diagonal movement is not faster") {
+    Body b;
+    Command c = walk();
+    c.strafe = 1;
+    run(b, c, makeDuelField(), 1);
+    CHECK(speedOf(b) == Approx(MoveTuning{}.walkSpeed).epsilon(0.01));
+}
+
+TEST_CASE("movement: walls stop you, and you slide along them") {
+    auto solids = makeDuelField();
+    solids.push_back(boxAt({0, 0, -5}, 100, 4, 1));  // near face at z = -4.5
+    Body b;
+    Command c = walk(true);
+    c.strafe = 1;
+    run(b, c, solids, 3);
+    CHECK(b.position.z == Approx(-4.5f + Body::kHalfWidth).epsilon(0.01));
+    CHECK(b.position.x > 5);
+    CHECK(b.position.y < 0.05f);  // not pushed up on top of the wall
+}
+
+TEST_CASE("movement: a slide is faster than a sprint, then runs out") {
+    Body b;
+    run(b, walk(true), makeDuelField(), 1);
+    run(b, walk(true, true), makeDuelField(), 0.1f);
+    CHECK(b.sliding);
+    CHECK(speedOf(b) > MoveTuning{}.sprintSpeed + 1);
+    run(b, walk(true, true), makeDuelField(), 4);
+    CHECK_FALSE(b.sliding);
+}
+
+TEST_CASE("movement: jumping out of a slide keeps its speed") {
+    Body b;
+    run(b, walk(true), makeDuelField(), 1);
+    run(b, walk(true, true), makeDuelField(), 0.1f);
+    const float before = speedOf(b);
+    Command c = walk(true, true);
+    c.jump = true;
+    run(b, c, makeDuelField(), 0.2f);
+    CHECK_FALSE(b.grounded);
+    CHECK(speedOf(b) == Approx(before).epsilon(0.05));
+}
+
+TEST_CASE("movement: you cannot stand up under a low ceiling") {
+    auto solids = makeDuelField();
+    solids.push_back({{-5, 1.4f, -5}, {5, 2, 5}});
+    Body b;
+    b.crouched = true;
+    run(b, Command{}, solids, 0.5f);
+    CHECK(b.crouched);
+}
+
+TEST_CASE("weapon: real fire rate matches the listed one") {
+    for (WeaponDef def : weapons()) {
+        def.magazine = 10000;
+        WeaponState s;
+        s.ammo = def.magazine;
+        int shots = 0;
+        for (int i = 0; i < 600; ++i) shots += updateWeapon(s, def, {true, false}, kStep);
+        CHECK(shots == Approx(def.roundsPerMinute / 6).epsilon(0.01));  // 10 seconds
+    }
+}
+
+TEST_CASE("weapon: an empty magazine reloads by itself") {
+    const WeaponDef& def = weapons()[0];
+    WeaponState s;
+    s.ammo = 1;
+    CHECK(updateWeapon(s, def, {true, false}, kStep) == 1);
+    CHECK(updateWeapon(s, def, {true, false}, kStep) == 0);
+    CHECK(s.reloadTimer > 0);
+    for (float t = 0; t < def.reloadSeconds + 0.1f; t += kStep) updateWeapon(s, def, {}, kStep);
+    CHECK(s.ammo == def.magazine);
+}
+
+TEST_CASE("weapon: theoretical time to kill") {
+    WeaponDef def;
+    def.damage = 25;
+    def.roundsPerMinute = 600;  // 0.1 s apart
+    def.magazine = 10;
+    def.reloadSeconds = 2;
+    CHECK(theoreticalTtk(def, 100, 1.0f) == Approx(0.3f));  // 4 shots, 3 gaps
+    CHECK(theoreticalTtk(def, 100, 0.5f) == Approx(0.7f));  // 8 shots
+    CHECK(theoreticalTtk(def, 100, 0.25f) == Approx(3.4f)); // 16 shots, one reload
+}
+
+TEST_CASE("health: shield absorbs first and overkill is not counted") {
+    Health h;
+    CHECK(applyDamage(h, 100) == Approx(100));
+    CHECK(h.shield == Approx(0));
+    CHECK(h.health == Approx(75));
+    CHECK(applyDamage(h, 500) == Approx(75));
+    CHECK_FALSE(h.alive());
+}
+
+TEST_CASE("world: fast projectiles do not pass through people or walls") {
+    auto shoot = [](bool wall) {
+        auto solids = makeDuelField();
+        if (wall) solids.push_back(boxAt({0, 0, -10}, 10, 4, 0.05f));
+        World w(solids);
+        w.addFighter(0, {0, 0.01f, 0}, 0);
+        w.addFighter(1, {0, 0.01f, -20}, kPi);
+        std::vector<Command> commands(2);
+        commands[0].fire = commands[0].ads = true;
+        commands[0].pitch = -0.02f;
+        for (int i = 0; i < 30; ++i) w.step(commands);
+        return w.fighters[0].stats.shotsHit;
+    };
+    CHECK(shoot(false) > 0);
+    CHECK(shoot(true) == 0);
+}
+
+TEST_CASE("world: the same seed always gives the same fight") {
+    auto fight = [](std::uint64_t seed) {
+        World w(makeArena(), seed);
+        w.addFighter(0, arenaSpawns()[0], 0, 0);
+        w.addFighter(1, arenaSpawns()[1], kPi, 1);
+        Bot a({}, seed + 1), b({}, seed + 2);
+        for (int i = 0; i < 60 * 20; ++i) w.step({a.think(w, 0), b.think(w, 1)});
+        return w.fighters[0].body.position.x + w.fighters[1].body.position.z +
+               w.fighters[0].health.total() + static_cast<float>(w.fighters[1].stats.shotsFired);
+    };
+    CHECK(fight(5) == fight(5));
+    CHECK(fight(5) != fight(6));
+}
+
+// ---------------------------------------------------------------------------------------
+// Movement: jumps, air control, slide-hops, mantling and ramps
+// ---------------------------------------------------------------------------------------
+
+namespace {
+
+// Steps one body with a command chosen fresh each step.
+template <typename Choose>
+void drive(Body& b, const std::vector<Box>& solids, const std::vector<Ramp>& ramps, float seconds,
+           Choose choose, const MoveTuning& tuning = {}) {
+    for (int i = 0; i < static_cast<int>(seconds / kStep + 0.5f); ++i)
+        updateMovement(b, choose(b), solids, ramps, tuning, kStep);
+}
+
+Body standingAt(Vec3 p) {
+    Body b;
+    b.position = p;
+    run(b, Command{}, makeDuelField(), 0.1f);  // settle onto the floor
+    return b;
+}
+
+}  // namespace
+
+TEST_CASE("movement: holding jump jumps once, it does not bunny-hop for you") {
+    Body b = standingAt({});
+    int takeoffs = 0;
+    bool wasGrounded = true;
+    Command c;
+    c.jump = true;
+    drive(b, makeDuelField(), {}, 3, [&](const Body& body) {
+        if (wasGrounded && !body.grounded && body.velocity.y > 0) ++takeoffs;
+        wasGrounded = body.grounded;
+        return c;
+    });
+    CHECK(takeoffs <= 1);
+}
+
+TEST_CASE("movement: a jump pressed just before landing still happens (jump buffer)") {
+    auto landAndCheck = [](float pressHeight) {
+        Body b;
+        b.position = {0, 2.0f, 0};
+        bool pressed = false, jumpedAfterLanding = false, landed = false;
+        drive(b, makeDuelField(), {}, 1.5f, [&](const Body& body) {
+            Command c;
+            if (!pressed && body.position.y < pressHeight) pressed = true;
+            c.jump = pressed && !landed && body.position.y < pressHeight;
+            if (body.grounded) landed = true;
+            if (landed && body.velocity.y > 0) jumpedAfterLanding = true;
+            c.jump = c.jump && !landed;  // let go once on the ground
+            return c;
+        });
+        return jumpedAfterLanding;
+    };
+    // Falling at about 5 m/s, 0.3 m is roughly 0.06 s before landing: inside the buffer.
+    CHECK(landAndCheck(0.3f));
+    // 1.9 m up is roughly 0.5 s before landing: too early, so it is ignored.
+    CHECK_FALSE(landAndCheck(1.9f));
+}
+
+TEST_CASE("movement: you can still jump just after running off a ledge (coyote time)") {
+    auto jumpAfterLeaving = [](float delay) {
+        auto solids = makeDuelField();
+        solids.push_back(boxAt({0, 0, 0}, 20, 2, 20));  // a platform 2 m high, edge at z = -10
+        Body b;
+        b.position = {0, 2.01f, -8};
+        float offFor = 0;
+        drive(b, solids, {}, 1.0f, [&](const Body& body) {
+            Command c = walk(true);
+            if (!body.grounded) offFor += kStep;
+            c.jump = !body.grounded && offFor >= delay && offFor < delay + 2 * kStep;
+            return c;
+        });
+        return b.position.y;  // a successful jump keeps you higher for longer
+    };
+    CHECK(jumpAfterLeaving(0.05f) > jumpAfterLeaving(0.25f) + 0.3f);
+}
+
+TEST_CASE("movement: air strafing turns you but cannot speed you up") {
+    Body b;
+    b.position = {0, 50, 0};
+    b.velocity = {0, 0, -9};  // flying forward faster than a sprint
+    Command c;
+    c.strafe = 1;
+    run(b, c, makeDuelField(), 0.6f);
+    CHECK(speedOf(b) <= 9.0f + 1e-3f);
+    CHECK(b.velocity.x > 1.5f);  // it did turn to the right
+
+    Body still;
+    still.position = {0, 50, 0};
+    Command forward;
+    forward.forward = 1;
+    run(still, forward, makeDuelField(), 2);
+    CHECK(speedOf(still) <= MoveTuning{}.airSpeedLimit + 1e-3f);
+}
+
+TEST_CASE("movement: landing fast keeps the speed for a moment instead of stopping dead") {
+    Body b = standingAt({});
+    b.velocity = {0, 0, -11};
+    run(b, walk(true), makeDuelField(), kStep);
+    CHECK(speedOf(b) > 10.5f);
+    run(b, walk(true), makeDuelField(), 1.5f);
+    CHECK(speedOf(b) == Approx(MoveTuning{}.sprintSpeed).epsilon(0.02));
+}
+
+TEST_CASE("movement: slide-hopping holds more speed than sprinting") {
+    Body b = standingAt({});
+    run(b, walk(true), makeDuelField(), 1);
+    float distanceStart = b.position.z;
+    bool jumpHeld = false;
+    drive(b, makeDuelField(), {}, 3, [&](const Body& body) {
+        Command c = walk(true, true);
+        // Press jump on the first step back on the ground, release it in the air.
+        c.jump = body.grounded && !jumpHeld;
+        jumpHeld = c.jump;
+        return c;
+    });
+    const float average = (distanceStart - b.position.z) / 3;
+    CHECK(average > MoveTuning{}.sprintSpeed + 0.7f);
+    CHECK(speedOf(b) <= MoveTuning{}.absoluteMaxSpeed);
+}
+
+TEST_CASE("movement: jumping at a ledge you can reach climbs onto it (mantle)") {
+    auto tryClimb = [](float height, bool lowCeiling) {
+        auto solids = makeDuelField();
+        solids.push_back(boxAt({0, 0, -8}, 6, height, 10));  // near face at z = -3
+        if (lowCeiling) solids.push_back(boxAt({0, height + 1.0f, -6}, 6, 1, 6));
+        Body b = standingAt({});
+        bool jumped = false;
+        drive(b, solids, {}, 1.5f, [&](const Body& body) {
+            Command c = walk(true);
+            c.jump = !jumped && body.position.z < -2.2f;
+            jumped = jumped || c.jump;
+            return c;
+        });
+        return b;
+    };
+    const Body climbed = tryClimb(1.5f, false);
+    CHECK(climbed.position.y == Approx(1.5f).epsilon(0.01));
+    CHECK_FALSE(climbed.mantling);
+    CHECK(tryClimb(3.0f, false).position.y < 0.1f);  // too high to reach
+    CHECK(tryClimb(1.5f, true).position.y < 0.1f);   // no room to stand on top
+}
+
+TEST_CASE("movement: walking up a ramp gets you to the top, and onto the platform") {
+    const auto solids = [] { auto s = makeDuelField(); s.push_back(boxAt({0, 0, 0}, 10, 1.9f, 6)); return s; }();
+    const auto ramps = makeArenaRamps();  // the north ramp climbs towards z = -3
+    Body b = standingAt({0, 0.01f, -12});
+    Command c;
+    c.yaw = kPi;  // face +Z, up the north ramp
+    c.forward = 1;
+    drive(b, solids, ramps, 2.2f, [&](const Body&) { return c; });
+    CHECK(b.position.z > -2);                       // made it past the top of the ramp
+    CHECK(b.position.y == Approx(1.9f).epsilon(0.01));  // and is standing on the platform
+}
+
+TEST_CASE("movement: sliding downhill speeds you up, uphill slows you down") {
+    const auto ramps = makeArenaRamps();
+    auto slideFrom = [&](Vec3 start, float yaw) {
+        Body b;
+        b.position = start;
+        b.velocity = forwardFrom(yaw, 0) * 8;
+        b.grounded = true;
+        Command c;
+        c.yaw = yaw;
+        c.crouch = true;
+        float slid = 0;
+        drive(b, makeDuelField(), ramps, 0.4f, [&](const Body& body) {
+            if (body.sliding) slid += kStep;
+            return c;
+        });
+        return std::pair{speedOf(b), slid};
+    };
+    // North ramp: 1.9 m high at z = -3, 0 at z = -8. Facing -Z goes downhill.
+    const auto [down, slidDown] = slideFrom({0, 1.89f, -3.2f}, 0);
+    const auto [flat, slidFlat] = slideFrom({20, 0.0f, 0}, 0);
+    const auto [up, slidUp] = slideFrom({0, 0.0f, -7.9f}, kPi);
+    CHECK(slidDown > 0.2f);
+    CHECK(down > flat + 1);
+    CHECK(up < flat - 1);
+}
+
+TEST_CASE("movement: the tall side of a ramp is a wall") {
+    const auto ramps = makeArenaRamps();
+    Body b = standingAt({-5, 0.01f, -4});  // beside the north ramp, where it is 1.5 m tall
+    Command c;
+    c.yaw = kPi / 2;  // face +X, into the ramp's side
+    c.forward = 1;
+    drive(b, makeDuelField(), ramps, 1, [&](const Body&) { return c; });
+    CHECK(b.position.x < -2 + 0.01f);
+    CHECK(b.position.y < 0.1f);
+}
+
+TEST_CASE("geometry: shots and sight lines stop at ramps") {
+    const Ramp r = makeArenaRamps()[0];
+    CHECK(segmentHit({0, 1.0f, -20}, {0, 1.0f, 0}, r));        // into the slope
+    CHECK_FALSE(segmentHit({0, 2.5f, -20}, {0, 2.5f, 0}, r));  // over it
+    CHECK(segmentHit({0, 5, -5}, {0, -1, -5}, r));             // straight down onto it
+    CHECK_FALSE(lineOfSight({}, {r}, {0, 1.0f, -20}, {0, 1.0f, 0}));
+}
+
+// ---------------------------------------------------------------------------------------
+// Gunplay: the spray pattern is fixed and repeats exactly
+// ---------------------------------------------------------------------------------------
+
+namespace {
+
+struct ShotAngle {
+    float yaw, pitch;  // degrees, relative to where the shooter aimed
+};
+
+// Fires `bursts` full magazines on an empty field, aiming at the same spot and not
+// fighting the recoil, with `pause` seconds between bursts. Returns where each shot went.
+std::vector<ShotAngle> spray(int gun, bool ads, std::uint64_t seed, int bursts = 1, float pause = 1) {
+    World w(makeDuelField(), seed);
+    w.addFighter(0, {0, 0.01f, 0}, 0, gun);
+    w.addFighter(1, {500, 0.01f, 0}, 0);  // somewhere far away, out of the line of fire
+    const WeaponDef& def = weapons()[static_cast<std::size_t>(gun)];
+    std::vector<ShotAngle> shots;
+    std::vector<Command> commands(2);
+    commands[0].ads = ads;
+    for (int i = 0; i < 6; ++i) w.step(commands);  // land and settle
+    for (int burst = 0; burst < bursts; ++burst) {
+        commands[0].fire = true;
+        const int steps = static_cast<int>((def.shotInterval() * def.magazine + 0.2f) / kStep);
+        for (int i = 0; i < steps; ++i) {
+            w.step(commands);
+            for (const Projectile& p : w.projectiles) {
+                if (p.age != kStep || p.owner != 0) continue;  // only shots fired this step
+                const Vec3 dir = p.velocity + Vec3{0, p.weapon->projectileGravity * kStep, 0};
+                shots.push_back({yawOf(dir) * 180 / kPi, pitchOf(dir) * 180 / kPi});
+            }
+        }
+        commands[0].fire = false;
+        commands[0].reload = true;
+        for (int i = 0; i < static_cast<int>((pause + def.reloadSeconds) / kStep); ++i) w.step(commands);
+        commands[0].reload = false;
+    }
+    return shots;
+}
+
+}  // namespace
+
+TEST_CASE("gunplay: every pattern covers a whole magazine and starts on the crosshair") {
+    for (const WeaponDef& def : weapons()) {
+        CHECK(static_cast<int>(def.recoil.size()) >= def.magazine);
+        CHECK(patternPoint(def, 0).pitch == 0);
+        CHECK(patternPoint(def, 0).yaw == 0);
+        CHECK(def.adsSpread == 0);
+    }
+}
+
+TEST_CASE("gunplay: aimed shots follow the pattern exactly, whatever the random seed") {
+    for (int gun = 0; gun < static_cast<int>(weapons().size()); ++gun) {
+        const WeaponDef& def = weapons()[static_cast<std::size_t>(gun)];
+        const auto a = spray(gun, true, 1), b = spray(gun, true, 987654321);
+        REQUIRE(static_cast<int>(a.size()) == def.magazine);
+        REQUIRE(a.size() == b.size());
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            const RecoilKick expected = patternPoint(def, static_cast<int>(i));
+            CHECK(a[i].yaw == Approx(expected.yaw).epsilon(1e-3).scale(1));
+            CHECK(a[i].pitch == Approx(expected.pitch).epsilon(1e-3).scale(1));
+            CHECK(a[i].yaw == b[i].yaw);  // bit-for-bit the same with a different seed
+            CHECK(a[i].pitch == b[i].pitch);
+        }
+    }
+}
+
+TEST_CASE("gunplay: after you stop, the view recovers and the next spray is the same again") {
+    const auto shots = spray(0, true, 3, 2, 1.0f);
+    const auto n = static_cast<std::size_t>(weapons()[0].magazine);
+    REQUIRE(shots.size() == 2 * n);
+    for (std::size_t i = 0; i < n; ++i) {
+        CHECK(shots[n + i].yaw == Approx(shots[i].yaw).epsilon(0).scale(1).epsilon(0.01));
+        CHECK(shots[n + i].pitch == Approx(shots[i].pitch).epsilon(0).scale(1).epsilon(0.01));
+    }
+}
+
+TEST_CASE("gunplay: each weapon has its own pattern") {
+    const WeaponDef& carbine = weapons()[0];
+    const WeaponDef& smg = weapons()[1];
+    const RecoilKick a = patternPoint(carbine, 20), b = patternPoint(smg, 20);
+    CHECK(std::fabs(a.pitch - b.pitch) + std::fabs(a.yaw - b.yaw) > 0.5f);
+}
+
+TEST_CASE("gunplay: hip fire is random, but the first shot is tighter") {
+    const WeaponDef& def = weapons()[0];
+    const auto shots = spray(0, false, 11);
+    REQUIRE(shots.size() > 3);
+    const float first = std::hypot(shots[0].yaw, shots[0].pitch);
+    CHECK(first <= def.hipSpread * def.firstShotHipScale + 1e-3f);
+    // Random on top of the pattern: at least one later shot is off the pattern line.
+    bool offPattern = false;
+    for (std::size_t i = 1; i < shots.size(); ++i) {
+        const RecoilKick p = patternPoint(def, static_cast<int>(i));
+        offPattern |= std::hypot(shots[i].yaw - p.yaw, shots[i].pitch - p.pitch) > 0.05f;
+    }
+    CHECK(offPattern);
+}
+
+// ---------------------------------------------------------------------------------------
+// Exercises. These are skipped until you write the code they test. To run one:
+//     tests --no-skip -tc="Exercise 1*"
+// When it passes, delete `* doctest::skip()` so that it runs every time.
+// ---------------------------------------------------------------------------------------
+
+TEST_CASE("Exercise 1: shields recharge after a delay" * doctest::skip()) {
+    Health h;
+    applyDamage(h, 90);  // shield 0, health 85
+    auto wait = [&](float seconds) {
+        for (int i = 0; i < static_cast<int>(seconds / kStep + 0.5f); ++i) updateShieldRecharge(h, kStep);
+    };
+    wait(kShieldRechargeDelay - 0.2f);
+    CHECK(h.shield == Approx(0));
+    wait(0.2f + 1.0f);
+    CHECK(h.shield == Approx(kShieldRechargeRate).epsilon(0.05));
+    applyDamage(h, 5);  // a hit starts the delay again
+    const float interrupted = h.shield;
+    wait(1);
+    CHECK(h.shield == Approx(interrupted));
+    wait(20);
+    CHECK(h.shield == h.maxShield);
+    CHECK(h.health == Approx(85));  // health does not recharge
+
+    applyDamage(h, 1000);
+    wait(20);
+    CHECK(h.shield == Approx(0));
+}
+
+TEST_CASE("Exercise 2: damage falls off with distance" * doctest::skip()) {
+    WeaponDef def;
+    def.falloffStart = 10;
+    def.falloffEnd = 30;
+    def.falloffMinimum = 0.5f;
+    CHECK(falloffMultiplier(def, 0) == Approx(1));
+    CHECK(falloffMultiplier(def, 10) == Approx(1));
+    CHECK(falloffMultiplier(def, 20) == Approx(0.75f));
+    CHECK(falloffMultiplier(def, 30) == Approx(0.5f));
+    CHECK(falloffMultiplier(def, 500) == Approx(0.5f));
+
+    def.falloffEnd = def.falloffStart;  // must not divide by zero
+    CHECK(falloffMultiplier(def, 5) == Approx(1));
+    CHECK(falloffMultiplier(def, 10) >= 0.5f);
+    CHECK(falloffMultiplier(def, 11) == Approx(0.5f));
+}
+
+TEST_CASE("Exercise 3: bots find cover" * doctest::skip()) {
+    const Vec3 threatEye{0, 1.65f, -20};
+    auto solids = makeDuelField();
+    CHECK_FALSE(findCover(solids, {0, 0, 0}, threatEye, 20));  // nowhere to hide
+
+    solids.push_back(boxAt({8, 0, 0}, 3, 1.0f, 1));  // nearest, but too low
+    solids.push_back(boxAt({-6, 0, 4}, 4, 3, 1));    // good
+    solids.push_back(boxAt({14, 0, 0}, 4, 3, 1));    // good but further
+    const auto spot = findCover(solids, {0, 0, 0}, threatEye, 20);
+    REQUIRE(spot);
+    CHECK(spot->y == Approx(0));
+    CHECK(length(*spot) <= 20);
+    CHECK(spot->x < 0);
+    CHECK_FALSE(lineOfSight(solids, threatEye, *spot + Vec3{0, 1.65f, 0}));
+    CHECK_FALSE(lineOfSight(solids, threatEye, *spot + Vec3{0, 1.0f, 0}));
+    const Box body = boxAt(*spot + Vec3{0, 0.01f, 0}, 0.8f, 1.8f, 0.8f);
+    for (const Box& s : solids) CHECK_FALSE(overlaps(body, s));
+
+    CHECK_FALSE(findCover(solids, {0, 0, 0}, threatEye, 2));  // all out of reach
+}

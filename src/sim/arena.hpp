@@ -31,6 +31,18 @@ inline std::vector<Box> makeArena() {
     return b;
 }
 
+// Two ramps up to the centre platform, one on each long side, to slide down.
+// Each climbs 1.9 m over 5 m (about 21 degrees).
+inline std::vector<Ramp> makeArenaRamps() {
+    Ramp north{{-2, 0, -8}, {2, 1.9f, -3}};
+    north.axis = 2;
+    north.upTowardsMax = true;   // high end at z = -3, against the platform
+    Ramp south{{-2, 0, 3}, {2, 1.9f, 8}};
+    south.axis = 2;
+    south.upTowardsMax = false;  // high end at z = 3
+    return {north, south};
+}
+
 inline std::vector<Vec3> arenaSpawns() {
     return {{0, 0.01f, 25}, {-20, 0.01f, -24}, {20, 0.01f, -24}, {24, 0.01f, 22}, {-24, 0.01f, 22}};
 }

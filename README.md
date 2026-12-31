@@ -1,9 +1,13 @@
-# Combat Sandbox
+# Apesex Legends
 
-A small first-person shooter prototype in C++20, with bots and a balance simulator that runs
-thousands of duels without a window.
+A small first-person shooter prototype in C++20, starring monkeys in glasses. Movement flows
+the way it does in a fast hero shooter (slides, slide-hops, mantling, sliding down slopes),
+every gun has a fixed spray pattern you can learn, and a balance simulator runs thousands of
+bot duels without a window.
 
-![Gameplay](docs/gameplay.png)
+![Gameplay, with the spray pattern overlay on](docs/gameplay.png)
+
+![The three characters](docs/characters.png)
 
 ## Build it on Windows
 
@@ -11,17 +15,17 @@ thousands of duels without a window.
    **Desktop development with C++** workload. It includes the compiler and CMake.
 2. Open **Developer PowerShell for VS** from the Start menu and go to this folder:
 
-       cd path\to\combat-sandbox
+       cd path\to\apesex-legends
        cmake -B build
        cmake --build build --config Release
 
    The first build downloads [raylib](https://www.raylib.com/), so it needs the internet.
 3. Play:
 
-       .\build\bin\combat_sandbox.exe
+       .\build\bin\apesex_legends.exe
 
 On Linux the commands are the same, after installing the packages listed in
-`.github/workflows/ci.yml`.
+`.github/workflows/ci.yml`. That workflow also builds and tests every push on GitHub.
 
 ## Controls
 
@@ -29,12 +33,18 @@ On Linux the commands are the same, after installing the packages listed in
 |---|---|
 | WASD, mouse | Move, look |
 | Shift | Sprint |
-| Ctrl or C while sprinting | Slide |
-| Space | Jump (jump out of a slide to keep its speed) |
+| Ctrl or C while sprinting | Slide (faster downhill, slower uphill) |
+| Space | Jump. Jump out of a slide to keep its speed; hold Ctrl as you land to slide again |
+| Space at a ledge, holding W | Mantle onto it (ledges 0.5 to 1.7 m above your feet) |
 | Left / right mouse | Fire / aim |
 | R, 1, 2 | Reload, Carbine, SMG |
+| P | Show the spray pattern around the crosshair |
 
-`combat_sandbox --demo` lets a bot play, which is handy for recording.
+`apesex_legends --demo` lets a bot play, which is handy for recording.
+`apesex_legends --showcase characters.png` saves a close-up of the three monkeys.
+
+How the movement and the spray patterns work, and why each number is what it is, is in
+[docs/MOVEMENT_AND_GUNPLAY.md](docs/MOVEMENT_AND_GUNPLAY.md).
 
 ## Other programs
 
@@ -60,6 +70,8 @@ On Linux the commands are the same, after installing the packages listed in
 
 <!-- Fill this in as you go, and keep it accurate. For example:
 The project started from an AI-assisted scaffold (movement, collision, weapons, basic bots).
+The movement upgrade (mantling, ramps, jump buffering), the fixed spray patterns and the
+monkey characters were also AI-assisted.
 I designed and wrote: shield recharge, damage falloff, cover search, ... -->
 
 ## Credits
