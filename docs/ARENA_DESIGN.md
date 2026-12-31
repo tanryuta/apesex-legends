@@ -134,15 +134,15 @@ and sight, so a shut door is cover and a sound you can't hear yet. Shots break a
 
 | Measure | Result |
 |---|---|
-| Rounds won | west 300, east 279 (52% to 48%, within chance for 579 decided rounds) |
+| Rounds won | west 290, east 280 (51% to 49%) |
 | Matches won | west 54, east 46 |
-| Round length | 14.0 s of live play on average |
-| How rounds ended | 575 elimination, 4 zone, 10 draws (the last two fighters trading blasts) |
-| Where people died | Packhouse ground floor 51%, roof 26%, upper floor 17%, yard 5% |
-| Kills by gun | Carbine 29%, SMG 38%, Scattergun 30%, Longshot 3% |
-| Longshot | taken in 508 of 589 rounds |
-| Moves used | 1,216 rope rides, 2,343 doors opened, 273 slide hops, 75 wall bounces, 67 rope jumps |
-| Bots stuck | 8.2 replans per minute of play across all six bots, each one a short pause |
+| Round length | 12.7 s of live play on average |
+| How rounds ended | 568 elimination, 2 zone, 10 draws (the last two fighters trading blasts) |
+| Where people died | Packhouse ground floor 51%, roof 28%, upper floor 17%, yard 2% |
+| Kills by gun | Carbine 32%, SMG 40%, Scattergun 26%, Longshot 2% |
+| Longshot | taken in 481 of 580 rounds |
+| Moves used | 1235 rope rides, 2282 doors opened, 265 slide hops, 66 wall bounces, 61 rope jumps |
+| Bots stuck | 2.8 replans per minute of play across all six bots, each one a short pause |
 
 Bots use doors, stairs, the atrium climb, the ropes and the hatches, but they don't
 wall bounce or tap strafe on purpose (the counts above come from them changing direction in
@@ -176,7 +176,7 @@ the mouse; four rounds and it is thrown away. Both spawns are the same climb fro
 first decision of every round is who goes up for it and who covers them.
 
 Bots send one player a team for it and take it in most rounds, but they rarely land its
-slow, precise shots (3% of kills), so in practice it is a weapon for people. If it starts to
+slow, precise shots (2% of kills), so in practice it is a weapon for people. If it starts to
 decide too many rounds against people, the dials are `longshotAt` in `MatchConfig` and its
 damage in `weapons()`.
 
@@ -185,8 +185,9 @@ damage in `weapons()`.
 `ArenaBot` (`src/sim/arena_bot.cpp`) aims like the duel bot, and finds its way with
 `NavGraph` (`src/sim/nav.cpp`): a point every metre on everything you can stand on, linked
 by walking, drops, mantles, jumps across gaps and the ropes, built from the level itself.
-Each slot has a lane, teammates share where they last saw each enemy, and once the zone
-opens they head for it. Each bot adds a little noise to its route costs every round, so a
+Each slot has a lane, and teammates share where they last saw each enemy. What to do next
+(hunt, fight, retreat, regroup, take the zone) is decided in `tactics.cpp`; see
+[BOT_TACTICS.md](BOT_TACTICS.md). Each bot adds a little noise to its route costs every round, so a
 team doesn't always take the same door.
 
 ## Tools

@@ -34,7 +34,7 @@ PlanScores scorePlans(const Situation& s) {
     // second, so a long run means dying with your back turned, and leaving an even fight
     // turns a teammate's one on one into a one on two. In match_sim --versus, bots that ran
     // up to 16 m from every broken shield lost to bots that never ran. With these limits a
-    // retreat is rare; the gain over the old bots comes mostly from regrouping.
+    // retreat is rare.
     const bool pressured = s.enemyVisible || s.sinceHurt < 1.5f;
     if (pressured && numbers < 0 && s.coverKnown && s.retreatReady) {
         at(Plan::Retreat) = s.shield <= 0 ? 0.75f : 0.0f;
@@ -43,9 +43,12 @@ PlanScores scorePlans(const Situation& s) {
         if (s.enemyVisible && s.enemyShieldBroken) at(Plan::Retreat) -= 0.40f;  // finish it instead
     }
 
-    // Regroup: alone and not ahead on numbers, go and stand with someone.
-    if (!s.enemyVisible && s.alliesClose == 0 && s.aliveUs > 1 && s.aliveUs <= s.aliveThem)
-        at(Plan::Regroup) = s.aliveUs < s.aliveThem ? 0.60f : 0.45f;
+    // Regroup: alone with fewer players left than them, go and stand with someone. Only when
+    // behind: bots that always stuck together won more rounds, but all three followed the
+    // one climbing for the Longshot, and 95% of deaths moved to the roof. A stronger bot that
+    // empties most of the map is a worse opponent.
+    if (!s.enemyVisible && s.alliesClose == 0 && s.aliveUs > 1 && s.aliveUs < s.aliveThem)
+        at(Plan::Regroup) = 0.60f;
 
     // Zone: be there when it opens. Most urgent when they hold it, because that is a clock
     // running against you. Still worth it when it is ours: someone has to stay.
