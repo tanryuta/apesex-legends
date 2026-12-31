@@ -14,7 +14,7 @@ const std::vector<WeaponDef>& weapons() {
         WeaponDef carbine;
         carbine.name = "Carbine";
         carbine.price = 2900;
-        carbine.damage = 18;
+        carbine.damage = 20;
         carbine.roundsPerMinute = 640;
         carbine.magazine = 28;
         carbine.reloadSeconds = 2.3f;

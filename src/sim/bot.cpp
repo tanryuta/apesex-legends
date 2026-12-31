@@ -97,6 +97,7 @@ void Bot::aim(const Fighter& me, const Fighter& target, bool visible, Command& c
     cmd.ads = visible;
     cmd.fire = visible && visibleFor_ > config_.reactionSeconds && std::fabs(turn) < radians(6);
     cmd.reload = !visible && me.gun().ammo < def.magazine / 2;
+    if (def.semiAuto && me.gun().triggerHeld) cmd.fire = false;  // let go between shots
 }
 
 Vec3 Bot::chooseMove(const World& world, const Fighter& me, const Fighter& target, bool visible) {
