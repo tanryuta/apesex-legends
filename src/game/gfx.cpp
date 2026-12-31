@@ -1,0 +1,219 @@
+#include "gfx.hpp"
+
+#include <cstdlib>
+#include <cstring>
+
+namespace gfx {
+namespace {
+
+const char* kVertex = R"(#version 330
+in vec3 vertexPosition;
+in vec3 vertexNormal;
+uniform mat4 mvp;
+uniform mat4 matModel;
+uniform mat4 matNormal;
+out vec3 fragPosition;
+out vec3 fragNormal;
+void main() {
+    fragPosition = vec3(matModel * vec4(vertexPosition, 1.0));
+    fragNormal = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));
+    gl_Position = mvp * vec4(vertexPosition, 1.0);
+}
+)";
+
+const char* kFragment = R"(#version 330
+in vec3 fragPosition;
+in vec3 fragNormal;
+uniform vec4 colDiffuse;
+uniform vec3 viewPos;
+uniform vec3 fogColor;
+uniform float fogDensity;
+uniform float grid;
+uniform float shine;
+uniform float glow;
+uniform float rim;
+out vec4 finalColor;
+
+const vec3 sun = normalize(vec3(-0.45, 0.8, 0.35));
+const vec3 sunColour = vec3(1.0, 0.94, 0.82);
+const vec3 sky = vec3(0.62, 0.72, 0.86);
+const vec3 bounce = vec3(0.36, 0.32, 0.28);
+
+void main() {
+    vec3 n = normalize(fragNormal);
+    if (!gl_FrontFacing) n = -n;
+    vec3 base = colDiffuse.rgb;
+
+    if (grid > 0.0) {
+        // A thin line every metre, on whichever plane this face lies in, plus a faint
+        // checker every two metres. Level geometry reads as a size at a glance.
+        vec3 a = abs(n);
+        vec2 uv = a.y > 0.5 ? fragPosition.xz : (a.x > 0.5 ? fragPosition.zy : fragPosition.xy);
+        vec2 g = abs(fract(uv) - 0.5);
+        float line = smoothstep(0.465, 0.5, max(g.x, g.y));
+        float check = mod(floor(uv.x * 0.5) + floor(uv.y * 0.5), 2.0);
+        base *= 1.0 - grid * (0.35 * line + 0.05 * check);
+    }
+
+    vec3 v = normalize(viewPos - fragPosition);
+    float diffuse = max(dot(n, sun), 0.0);
+    vec3 ambient = mix(bounce, sky, 0.5 + 0.5 * n.y) * 0.62;
+    vec3 colour = base * (ambient + sunColour * diffuse * 0.78);
+    vec3 h = normalize(sun + v);
+    colour += sunColour * pow(max(dot(n, h), 0.0), 40.0) * shine;
+    colour += vec3(1.0, 0.97, 0.9) * pow(1.0 - max(dot(n, v), 0.0), 3.0) * rim * 0.35;
+    colour = mix(colour, base * 1.6, glow);
+
+    float d = length(viewPos - fragPosition);
+    float fog = 1.0 - exp(-fogDensity * d);
+    finalColor = vec4(mix(colour, fogColor, fog), colDiffuse.a);
+}
+)";
+
+Matrix toMatrix(const Frame& f) {
+    Matrix m{};
+    m.m15 = 1;
+    m.m0 = f.x.x; m.m1 = f.x.y; m.m2 = f.x.z;
+    m.m4 = f.y.x; m.m5 = f.y.y; m.m6 = f.y.z;
+    m.m8 = f.z.x; m.m9 = f.z.y; m.m10 = f.z.z;
+    m.m12 = f.at.x; m.m13 = f.at.y; m.m14 = f.at.z;
+    return m;
+}
+
+// Two unit vectors at right angles to `d`, for orienting rods and rings.
+void perpendiculars(sim::Vec3 d, sim::Vec3& a, sim::Vec3& b) {
+    const sim::Vec3 helper = std::fabs(d.y) < 0.9f ? sim::Vec3{0, 1, 0} : sim::Vec3{1, 0, 0};
+    a = sim::normalize(sim::Vec3{d.y * helper.z - d.z * helper.y, d.z * helper.x - d.x * helper.z,
+                                 d.x * helper.y - d.y * helper.x});
+    b = sim::Vec3{d.y * a.z - d.z * a.y, d.z * a.x - d.x * a.z, d.x * a.y - d.y * a.x};
+}
+
+}  // namespace
+
+void Kit::load() {
+    shader = LoadShaderFromMemory(kVertex, kFragment);
+    shader.locs[SHADER_LOC_MATRIX_MODEL] = GetShaderLocation(shader, "matModel");
+    shader.locs[SHADER_LOC_MATRIX_NORMAL] = GetShaderLocation(shader, "matNormal");
+    gridLoc_ = GetShaderLocation(shader, "grid");
+    shineLoc_ = GetShaderLocation(shader, "shine");
+    glowLoc_ = GetShaderLocation(shader, "glow");
+    rimLoc_ = GetShaderLocation(shader, "rim");
+    viewLoc_ = GetShaderLocation(shader, "viewPos");
+    fogLoc_ = GetShaderLocation(shader, "fogColor");
+    fogDensityLoc_ = GetShaderLocation(shader, "fogDensity");
+    cube_ = GenMeshCube(1, 1, 1);
+    sphere_ = GenMeshSphere(1, 14, 20);
+    cylinder_ = GenMeshCylinder(1, 1, 18);
+    torus_ = GenMeshTorus(0.16f, 2.0f, 12, 40);
+    material_ = LoadMaterialDefault();
+    material_.shader = shader;
+}
+
+void Kit::unload() {
+    UnloadMesh(cube_);
+    UnloadMesh(sphere_);
+    UnloadMesh(cylinder_);
+    UnloadMesh(torus_);
+    UnloadShader(shader);
+}
+
+void Kit::begin(sim::Vec3 eye, Color fog, float fogDensity) {
+    const float e[3] = {eye.x, eye.y, eye.z};
+    const float f[3] = {fog.r / 255.0f, fog.g / 255.0f, fog.b / 255.0f};
+    SetShaderValue(shader, viewLoc_, e, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader, fogLoc_, f, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader, fogDensityLoc_, &fogDensity, SHADER_UNIFORM_FLOAT);
+    last_ = {-1, -1, -1, -1};
+}
+
+void Kit::draw(const Mesh& m, const Frame& f, Color c, const Finish& finish) {
+    if (finish.grid != last_.grid) SetShaderValue(shader, gridLoc_, &finish.grid, SHADER_UNIFORM_FLOAT);
+    if (finish.shine != last_.shine) SetShaderValue(shader, shineLoc_, &finish.shine, SHADER_UNIFORM_FLOAT);
+    if (finish.glow != last_.glow) SetShaderValue(shader, glowLoc_, &finish.glow, SHADER_UNIFORM_FLOAT);
+    if (finish.rim != last_.rim) SetShaderValue(shader, rimLoc_, &finish.rim, SHADER_UNIFORM_FLOAT);
+    last_ = finish;
+    material_.maps[MATERIAL_MAP_DIFFUSE].color = c;
+    DrawMesh(m, material_, toMatrix(f));
+}
+
+void Kit::cube(const Frame& f, Color c, Finish finish) { draw(cube_, f, c, finish); }
+void Kit::sphere(const Frame& f, Color c, Finish finish) { draw(sphere_, f, c, finish); }
+void Kit::cylinder(const Frame& f, Color c, Finish finish) { draw(cylinder_, f, c, finish); }
+void Kit::torus(const Frame& f, Color c, Finish finish) { draw(torus_, f, c, finish); }
+void Kit::mesh(const Mesh& m, Color c, Finish finish) { draw(m, Frame{}, c, finish); }
+
+void Kit::box(sim::Vec3 min, sim::Vec3 max, Color c, Finish finish) {
+    const sim::Vec3 size = max - min;
+    cube({{size.x, 0, 0}, {0, size.y, 0}, {0, 0, size.z}, (min + max) * 0.5f}, c, finish);
+}
+
+void Kit::ellipsoid(sim::Vec3 centre, sim::Vec3 right, sim::Vec3 up, sim::Vec3 forward, sim::Vec3 radii, Color c,
+                    Finish finish) {
+    sphere({right * radii.x, up * radii.y, forward * radii.z, centre}, c, finish);
+}
+
+void Kit::rod(sim::Vec3 a, sim::Vec3 b, float radius, Color c, Finish finish) {
+    const sim::Vec3 d = b - a;
+    const float len = sim::length(d);
+    if (len < 1e-5f) return;
+    sim::Vec3 p, q;
+    perpendiculars(d * (1 / len), p, q);
+    cylinder({p * radius, d, q * radius, a}, c, finish);
+}
+
+void Kit::limb(sim::Vec3 a, sim::Vec3 b, float radius, Color c, Finish finish) {
+    // The rod is a touch thinner than its round ends, so their surfaces don't fight.
+    rod(a, b, radius * 0.97f, c, finish);
+    const float r = radius;
+    sphere({{r, 0, 0}, {0, r, 0}, {0, 0, r}, a}, c, finish);
+    sphere({{r, 0, 0}, {0, r, 0}, {0, 0, r}, b}, c, finish);
+}
+
+void Kit::capsule(sim::Vec3 a, sim::Vec3 b, float radius, Color c, Finish finish) {
+    const sim::Vec3 d = b - a;
+    const float len = sim::length(d);
+    if (len < 1e-5f) return;
+    sim::Vec3 p, q;
+    const sim::Vec3 axis = d * (1 / len);
+    perpendiculars(axis, p, q);
+    sphere({p * radius, axis * (len / 2 + radius * 0.75f), q * radius, (a + b) * 0.5f}, c, finish);
+}
+
+void Kit::ring(sim::Vec3 centre, sim::Vec3 axis, float radius, float thickness, Color c, Finish finish) {
+    // The torus mesh has radius 1 and a tube of 0.16; scale its depth separately so a thin
+    // ring stays round in section.
+    sim::Vec3 p, q;
+    const sim::Vec3 n = sim::normalize(axis);
+    perpendiculars(n, p, q);
+    const float tube = thickness / 0.16f;
+    torus({p * radius, q * radius, n * tube, centre}, c, finish);
+}
+
+void Kit::block(sim::Vec3 centre, sim::Vec3 right, sim::Vec3 up, sim::Vec3 forward, sim::Vec3 half, Color c,
+                Finish finish) {
+    cube({right * (2 * half.x), up * (2 * half.y), forward * (2 * half.z), centre}, c, finish);
+}
+
+Mesh triangles(const float* xyz, int vertexCount) {
+    Mesh m{};
+    m.vertexCount = vertexCount;
+    m.triangleCount = vertexCount / 3;
+    m.vertices = static_cast<float*>(MemAlloc(static_cast<unsigned>(vertexCount * 3 * sizeof(float))));
+    m.normals = static_cast<float*>(MemAlloc(static_cast<unsigned>(vertexCount * 3 * sizeof(float))));
+    std::memcpy(m.vertices, xyz, static_cast<std::size_t>(vertexCount) * 3 * sizeof(float));
+    for (int t = 0; t < m.triangleCount; ++t) {
+        const float* v = xyz + t * 9;
+        const sim::Vec3 a{v[0], v[1], v[2]}, b{v[3], v[4], v[5]}, c{v[6], v[7], v[8]};
+        const sim::Vec3 e1 = b - a, e2 = c - a;
+        const sim::Vec3 n = sim::normalize({e1.y * e2.z - e1.z * e2.y, e1.z * e2.x - e1.x * e2.z, e1.x * e2.y - e1.y * e2.x});
+        for (int k = 0; k < 3; ++k) {
+            m.normals[t * 9 + k * 3] = n.x;
+            m.normals[t * 9 + k * 3 + 1] = n.y;
+            m.normals[t * 9 + k * 3 + 2] = n.z;
+        }
+    }
+    UploadMesh(&m, false);
+    return m;
+}
+
+}  // namespace gfx

@@ -46,6 +46,6 @@ if(BUILD_GAME)
     URL https://github.com/raysan5/raylib/archive/refs/tags/5.5.tar.gz
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
   FetchContent_MakeAvailable(raylib)
-  add_executable(apesex_legends src/game/main.cpp)
+  add_executable(apesex_legends src/game/main.cpp src/game/gfx.cpp src/game/level.cpp src/game/models.cpp)
   target_link_libraries(apesex_legends PRIVATE sim raylib warnings)
 endif()
