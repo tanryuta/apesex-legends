@@ -14,6 +14,7 @@ struct Command {
     bool fire = false, ads = false, reload = false;
     bool use = false;               // held: open doors, grab ropes
     int selectWeapon = -1;          // -1 keeps the current one
+    int buy = -1;                   // in the buy phase: a weapon to buy (or sell back), or -1
 };
 
 // Every number that changes how movement feels, in one place. docs/MOVEMENT_AND_GUNPLAY.md

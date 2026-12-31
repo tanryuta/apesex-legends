@@ -113,17 +113,31 @@ void World::resetDoors() {
     blockersDirty_ = true;
 }
 
+void Fighter::equip(int gun) {
+    const Slot slot = weapons()[static_cast<std::size_t>(gun)].slot;
+    if (slot == Slot::Primary) primary = gun;
+    if (slot == Slot::Secondary) secondary = gun;
+    guns[static_cast<std::size_t>(gun)] = WeaponState{};
+    guns[static_cast<std::size_t>(gun)].ammo = weapons()[static_cast<std::size_t>(gun)].magazine;
+    if (gun != activeGun) {
+        lastGun = activeGun;
+        activeGun = gun;
+        swapTimer = kSwapSeconds;
+    }
+}
+
 int World::addFighter(int team, Vec3 position, float yaw, int gun) {
     Fighter f;
     f.team = team;
-    f.activeGun = gun;
+    if (gun != kLongshot) f.equip(gun);
     fighters.push_back(f);
     const int id = static_cast<int>(fighters.size()) - 1;
     respawn(id, position, yaw);
-    if (gun == kLongshot) {  // for tests: start already holding it
-        fighters.back().activeGun = kLongshot;
-        fighters.back().carryingLongshot = true;
-    }
+    Fighter& added = fighters.back();
+    if (gun == kLongshot) added.carryingLongshot = true;  // for tests: start already holding it
+    added.activeGun = gun;
+    added.lastGun = gun == added.secondary ? added.bestGun() : added.secondary;
+    if (added.lastGun == gun) added.lastGun = kClub;
     return id;
 }
 
@@ -138,10 +152,10 @@ void World::respawn(int id, Vec3 position, float yaw) {
         f.guns[i] = WeaponState{};
         f.guns[i].ammo = weapons()[i].magazine;
     }
-    // Nobody comes back holding the power weapon.
+    // Nobody comes back holding the power weapon, and you come back holding your best gun.
     f.carryingLongshot = false;
-    if (f.lastGun == kLongshot) f.lastGun = 1;
-    if (f.activeGun == kLongshot) f.activeGun = f.lastGun;
+    f.activeGun = f.bestGun();
+    f.lastGun = f.activeGun == f.secondary ? kClub : f.secondary;
 }
 
 void World::step(const std::vector<Command>& commands) {
@@ -178,10 +192,10 @@ void World::updateFighter(int id, const Command& cmd) {
     }
     f.useHeldBefore = cmd.use;
     updateMovement(f.body, move, blockers(), ramps, ropes, tuning, kStep);
-    updateShieldRecharge(f.health, kStep);
+    updateHealthRegen(f.health, kStep);
 
     if (cmd.selectWeapon >= 0 && cmd.selectWeapon < static_cast<int>(f.guns.size()) &&
-        cmd.selectWeapon != f.activeGun && (cmd.selectWeapon != kLongshot || f.carryingLongshot)) {
+        cmd.selectWeapon != f.activeGun && f.owns(cmd.selectWeapon)) {
         f.gun().reloadTimer = 0;  // putting a gun away cancels its reload
         f.lastGun = f.activeGun;
         f.activeGun = cmd.selectWeapon;
@@ -206,8 +220,9 @@ void World::updateFighter(int id, const Command& cmd) {
     if (f.weapon().pickup && f.gun().ammo == 0) {
         f.gun().reloadTimer = 0;
         f.carryingLongshot = false;
-        f.activeGun = f.lastGun == kLongshot ? 0 : f.lastGun;
-        f.lastGun = f.activeGun == 0 ? 1 : 0;
+        f.activeGun = f.owns(f.lastGun) && f.lastGun != kLongshot ? f.lastGun : f.bestGun();
+        f.lastGun = f.activeGun == f.secondary ? f.bestGun() : f.secondary;
+        if (f.lastGun == f.activeGun) f.lastGun = kClub;
         f.swapTimer = kSwapSeconds;
     }
 }
@@ -234,6 +249,7 @@ void World::fireShot(int id, bool ads) {
     float spread = ads ? def.adsSpread : def.hipSpread;
     if (!ads && f.gun().burstIndex == 0) spread *= def.firstShotHipScale;
     if (!f.body.grounded) spread *= def.airborneSpreadScale;
+    if (f.body.grounded) spread += def.moveSpread * length(horizontal(f.body.velocity));
     const float radius = radians(spread) * std::sqrt(rng_.unit());
     const float angle = rng_.range(0, 2 * kPi);
 
@@ -298,6 +314,12 @@ bool World::advance(Projectile& p) {
     }
 
     const float distance = length(next - p.position);
+    // A swing reaches only so far: a hit beyond the end of its reach is a miss.
+    const float reach = p.weapon->range > 0 ? (p.weapon->range - p.travelled) / std::max(distance, 1e-6f) : 2.0f;
+    if (nearest > reach) {
+        if (reach <= 1.0f) return false;
+        nearest = 2.0f;
+    }
     if (nearest <= 1.0f) {
         if (victim >= 0) {
             Fighter& target = fighters[static_cast<std::size_t>(victim)];

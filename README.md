@@ -18,7 +18,10 @@ window.
 **3v3 Arena on Bananaworks.** You and two bot teammates against three bots. Rounds are
 elimination with no respawns; 40 seconds in, a capture zone opens on the upper floor of the
 Packhouse, and holding it alone for 5 seconds wins the round. First to four rounds wins.
-Everyone carries a Carbine, an SMG and a Scattergun, and four seconds into each round a
+Everyone has 150 health and no shield, and heals slowly after 5 seconds without a hit.
+Each round opens with 10 seconds of buy time, held in your spawn room: spend credits on a
+primary (Carbine, SMG or Scattergun) and a secondary (the free Peashooter, the Sawn-Off or
+the Hand Cannon). The Coconut Club is always with you. Four seconds into each round a
 Longshot power weapon appears on the Packhouse roof for whoever gets there first.
 [docs/ARENA_DESIGN.md](docs/ARENA_DESIGN.md) explains the mode, the movement tuning and how
 the map plays, with a plan of every floor.
@@ -90,16 +93,46 @@ release with the zip attached. The icon is drawn by `tools/make_icon.py`.
 | Space, or mouse wheel down | Jump. Jump on the step you land to keep your speed (bunny hop) |
 | Space at a ledge, holding W | Mantle onto it (ledges 0.5 to 1.7 m above your feet) |
 | E | Open or close the door in front of you, or grab a rope |
-| Left / right mouse | Fire / aim |
-| R, 1, 2, 3, Q | Reload, Carbine, SMG, Scattergun, back to the last gun |
+| Left / right mouse | Fire / aim (the Peashooter, Sawn-Off and Hand Cannon fire once per click) |
+| R, 1, 2, 3, Q | Reload, primary, secondary, Coconut Club, back to the last weapon |
 | 4 | The Longshot, once you've taken it from the roof |
+| B | Open or close the buy menu (it opens by itself at the start of each buy phase) |
 | P | Show the spray pattern around the crosshair |
-| H | Hide the help lines |
+| H | Show or hide the key hints |
 | [ and ] | Mouse sensitivity down and up |
-| Esc | Pause: settings, or back to the main menu |
+| Esc | Pause: settings, controls, or back to the main menu |
 
-Mouse speed, field of view, volume, bot difficulty and fullscreen are in Settings. They are
-kept in `settings.cfg` next to the game.
+Every key except the mouse buttons can be changed under Settings > Controls. Mouse speed,
+field of view, three volume sliders (everything, guns and steps, hits and kills), bot
+difficulty and fullscreen are in Settings too. They are kept in `settings.cfg` next to the
+game.
+
+### The HUD and the buy phase
+
+Health is in the bottom left; what a hit just took shows in red for a moment, and a green
+pulse shows while you heal. The weapons you carry are in the bottom right, the one in hand
+lit up with its ammo above. Each kill puts up a banner, a monkey with a banana round it for
+every kill you have in the round, and plays a chime that climbs with each one.
+
+![The buy menu](docs/buy_menu.png)
+
+![The HUD with a Carbine and a Hand Cannon](docs/hud.png)
+
+![The kill banner after two kills in a round](docs/kill_banner.png)
+
+| Credits | |
+|---|---|
+| Start of the match | 800 |
+| Win a round | 3000 |
+| Lose a round | 1900, plus 500 for each loss in a row before it, up to 2900 |
+| Each kill | 200 |
+| Most you can hold | 9000 |
+
+Survive a round and you keep what you bought; die and you are back to the Peashooter.
+Click something you bought in this buy phase to sell it back, and buying a different gun
+for the same slot refunds the first. Prices: SMG 1600, Scattergun 1850, Carbine 2900,
+Sawn-Off 300, Hand Cannon 800. Bots buy their favourite primary when they can afford it
+and a secondary with what is left.
 
 ### Movement tech
 
@@ -130,11 +163,12 @@ add them after the path in a shortcut's Target box.
     apesex_legends --showcase F.png        a close-up of the characters
     apesex_legends --guns F.png            a close-up of the guns
     apesex_legends --gun 2                 start holding the Scattergun
+    apesex_legends --credits 4000 --buy 0  start with 4000 credits and buy the Carbine
     apesex_legends --overview F.png        the whole map from above
     apesex_legends --demo --shot F.png 600 a picture after 600 frames
     apesex_legends --sounds folder         write every sound effect out as a WAV file
 
-![The Carbine, the SMG, the Scattergun and the Longshot](docs/guns.png)
+![Every weapon: primaries and the Longshot on the left, sidearms and the club on the right](docs/guns.png)
 
 ## Other programs
 
@@ -179,7 +213,7 @@ The movement upgrade (mantling, ramps, jump buffering), the fixed spray patterns
 monkey characters were also AI-assisted. The 3v3 arena mode, the Bananaworks map, the bots'
 navigation, the Source-style air movement and movement tech, doors and ropes, the lit
 models, the bot tactics and the menu were AI-assisted too.
-I designed and wrote: shield recharge, damage falloff, cover search, ... -->
+I designed and wrote: damage falloff, cover search, ... -->
 
 ## Credits
 
