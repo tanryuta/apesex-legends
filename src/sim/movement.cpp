@@ -29,6 +29,7 @@ void updateSlide(Body& b, const Command& cmd, const MoveTuning& t, float dt) {
     const bool landed = b.grounded && !b.groundedBefore;
     if (!b.sliding && cmd.crouch && b.grounded && (pressed || landed) && speed >= t.slideMinSpeed) {
         b.sliding = true;
+        b.slideTime = 0;
         // The boost has a cooldown, so hopping can keep your speed but not grow it forever.
         if (b.boostCooldown <= 0) {
             const float boosted = std::max(speed, std::min(speed + t.slideBoost, t.slideMaxSpeed));
@@ -38,6 +39,8 @@ void updateSlide(Body& b, const Command& cmd, const MoveTuning& t, float dt) {
         }
     } else if (b.sliding && (!cmd.crouch || !b.grounded || speed < t.slideEndSpeed)) {
         b.sliding = false;
+    } else if (b.sliding) {
+        b.slideTime += dt;
     }
     b.crouchHeldBefore = cmd.crouch;
 }
@@ -82,16 +85,35 @@ void accelerate(Body& b, const Command& cmd, const std::vector<Ramp>& ramps, con
         return;
     }
     if (!b.grounded) {
-        // Air control only limits speed *along the direction you press*, so pressing to
-        // the side bends your path. The second limit stops you gaining speed by doing that
-        // over and over (Quake-style air strafing): you can turn, but not speed up past
-        // airSpeedLimit, or past what you already had.
-        const float before = length(horizontal(b.velocity));
+        if (b.tapStrafeLeft > 0 && length(wish) > 0.1f) {
+            // Tap strafe: swing the velocity towards where you now press, keeping its speed.
+            const Vec3 v = horizontal(b.velocity);
+            const float speed = length(v);
+            const float have = yawOf(v), want = yawOf(wish);
+            const float turn = std::clamp(wrapAngle(want - have), -t.tapStrafeTurnRate * dt,
+                                          t.tapStrafeTurnRate * dt);
+            const Vec3 dir = forwardFrom(have + turn, 0);
+            b.velocity.x = dir.x * speed;
+            b.velocity.z = dir.z * speed;
+            return;
+        }
+        // Source air acceleration (PM_AirAccelerate). Only the part of your velocity along
+        // the direction you press counts, and that part can only be raised to airWishSpeed.
+        // Press straight ahead at speed and nothing happens. Press to the side while turning
+        // the mouse the same way, and every step finds fresh room: that is air strafing.
+        const float wishLength = std::min(1.0f, length(wish));
+        if (wishLength < 0.1f) return;
         const Vec3 dir = normalize(wish);
-        const float room = t.airSpeedCap - dot(horizontal(b.velocity), dir);
-        if (room > 0) b.velocity += dir * std::min(room, t.airAccel * dt);
-        const float limit = std::max(before, t.airSpeedLimit);
-        if (length(horizontal(b.velocity)) > limit) setHorizontalSpeed(b, limit);
+        const float before = length(horizontal(b.velocity));
+        const float room = t.airWishSpeed * wishLength - dot(horizontal(b.velocity), dir);
+        if (room <= 0) return;
+        b.velocity += dir * std::min(room, t.airAccelerate * t.sprintSpeed * wishLength * dt);
+        // Diminishing returns at high speed keep a long strafe chain from getting silly.
+        const float after = length(horizontal(b.velocity));
+        if (after > before && after > t.airSoftCap) {
+            const float base = std::max(before, t.airSoftCap);
+            setHorizontalSpeed(b, base + (after - base) * t.airSoftCapScale);
+        }
         return;
     }
 
@@ -124,6 +146,18 @@ bool overRamp(const Box& me, const Ramp& r) {
     return me.min.x < r.max.x && me.max.x > r.min.x && me.min.z < r.max.z && me.max.z > r.min.z;
 }
 
+// Remembers a hard hit on a wall, for wall bounces. Running along a wall barely pushes
+// into it, so it doesn't count.
+void noteWallHit(Body& b, float Vec3::*axis, float motion) {
+    const float into = std::fabs(b.velocity.*axis);
+    if (into < 1.5f) return;
+    Vec3 n;
+    n.*axis = motion > 0 ? -1.0f : 1.0f;
+    b.wallNormal = n;
+    b.wallImpact = into;
+    b.sinceWallHit = 0;
+}
+
 // Moves along one axis and pushes back out of anything hit. Doing X, Z and Y separately
 // is what lets you slide along a wall instead of sticking to it.
 void moveAxis(Body& b, float Vec3::*axis, const std::vector<Box>& solids,
@@ -149,6 +183,7 @@ void moveAxis(Body& b, float Vec3::*axis, const std::vector<Box>& solids,
         if (motion > 0) b.position.*axis -= (me.max.*axis - s.min.*axis) + kSkin;
         else b.position.*axis += (s.max.*axis - me.min.*axis) + kSkin;
         if (vertical && motion <= 0) b.grounded = true;
+        if (!vertical && !canStep) noteWallHit(b, axis, motion);
         b.velocity.*axis = 0;
     }
     if (vertical) return;
@@ -156,6 +191,7 @@ void moveAxis(Body& b, float Vec3::*axis, const std::vector<Box>& solids,
     for (const Ramp& r : ramps) {
         if (!overRamp(b.bounds(), r) || b.position.y >= r.max.y) continue;
         if (rampHeightUnder(b, r) - b.position.y > t.maxStepUp + kSkin) {
+            if (!canStep) noteWallHit(b, axis, motion);
             b.position = start;
             b.velocity.*axis = 0;
             return;
@@ -206,6 +242,9 @@ bool tryStartMantle(Body& b, const Command& cmd, const std::vector<Box>& solids,
         b.mantleTopY = top.position.y;
         b.mantleDirection = dir;
         b.mantleForwardLeft = t.mantleReach + Body::kHalfWidth;
+        // If you hit the wall this step, the collision already zeroed that speed.
+        b.mantleEntrySpeed = std::max(length(horizontal(b.velocity)),
+                                      b.sinceWallHit <= 0 ? b.wallImpact : 0.0f);
         b.velocity = {};
         return true;
     }
@@ -229,27 +268,185 @@ void updateMantle(Body& b, const std::vector<Box>& solids, const MoveTuning& t, 
     }
 }
 
+float speedNow(const Body& b) { return length(horizontal(b.velocity)); }
+
+void markTech(Body& b, Tech tech) {
+    b.lastTech = tech;
+    ++b.techCount;
+}
+
+void wallBounce(Body& b, Vec3 normal, float speedIn, const Command& cmd, const MoveTuning& t) {
+    // Keep the speed along the wall, replace the speed into it with a push away from it,
+    // and add a little of where you are pressing so the bounce can be aimed.
+    const Vec3 v = horizontal(b.velocity);
+    const Vec3 along = v - normal * dot(v, normal);
+    Vec3 wish = forwardFrom(cmd.yaw, 0) * cmd.forward + rightFrom(cmd.yaw) * cmd.strafe;
+    wish = normalize(wish);
+    const float out = std::max(t.wallBounceOut, speedIn * t.wallBounceKeep);
+    const Vec3 push = normal * out + wish * 1.5f;
+    b.velocity = {along.x + push.x, t.wallBounceUp, along.z + push.z};
+    b.lastBounceNormal = normal;
+    b.bouncedSinceGround = true;
+    b.sinceWallHit = 1000;
+    b.jumpQueued = 0;
+    b.jumpedSinceGround = true;
+    markTech(b, Tech::WallBounce);
+}
+
+bool canBounceOff(const Body& b, Vec3 normal) {
+    return !b.bouncedSinceGround || dot(normal, b.lastBounceNormal) < 0.7f;
+}
+
+// A jump pressed during a climb. Returns true if it ended the climb.
+bool jumpOutOfMantle(Body& b, const Command& cmd, const MoveTuning& t) {
+    const bool forward = cmd.forward > 0.5f;
+    const bool nearTop = b.position.y >= b.mantleTopY - t.mantleJumpWindow;
+    if (forward && nearTop) {
+        // Mantle jump: pop up over the edge with a burst of speed.
+        b.position.y = std::max(b.position.y, b.mantleTopY);
+        const Vec3 dir = b.mantleDirection;
+        b.velocity = {dir.x * t.mantleJumpForward, t.mantleJumpUp, dir.z * t.mantleJumpForward};
+        b.mantling = false;
+        b.jumpedSinceGround = true;
+        markTech(b, Tech::MantleJump);
+        return true;
+    }
+    const Vec3 normal = b.mantleDirection * -1.0f;
+    if (!forward && !nearTop && canBounceOff(b, normal)) {
+        b.mantling = false;
+        b.velocity = {};
+        wallBounce(b, normal, b.mantleEntrySpeed, cmd, t);
+        return true;
+    }
+    return false;
+}
+
+int moveKeys(const Command& cmd) {
+    return (cmd.forward > 0.1f ? 1 : 0) | (cmd.forward < -0.1f ? 2 : 0) | (cmd.strafe > 0.1f ? 4 : 0) |
+           (cmd.strafe < -0.1f ? 8 : 0);
+}
+
+bool tryGrabRope(Body& b, const Command& cmd, bool usePressed, const std::vector<Rope>& ropes,
+                 const MoveTuning& t) {
+    if (b.ropeCooldown > 0 || ropes.empty()) return false;
+    // A press grabs a rope in reach; holding use in the air catches one as you fly past.
+    if (!usePressed && !(cmd.use && !b.grounded)) return false;
+    const Vec3 chest = b.position + Vec3{0, t.ropeHang, 0};
+    for (std::size_t i = 0; i < ropes.size(); ++i) {
+        const Rope& r = ropes[i];
+        const float along = r.nearest(chest);
+        if (length(r.at(along) - chest) > t.ropeReach) continue;
+        float dir = 1;
+        if (!r.climbing()) dir = dot(forwardFrom(cmd.yaw, cmd.pitch), r.b - r.a) >= 0 ? 1.0f : -1.0f;
+        if ((dir > 0 && along > 0.97f) || (dir < 0 && along < 0.03f)) continue;  // already at the end
+        b.rope = static_cast<int>(i);
+        b.ropeT = along;
+        b.ropeDirection = dir;
+        b.mantling = b.sliding = false;
+        return true;
+    }
+    return false;
+}
+
+void leaveRope(Body& b, const MoveTuning& t) {
+    b.rope = -1;
+    b.ropeCooldown = t.ropeRegrab;
+    b.grounded = false;
+    b.jumpedSinceGround = true;
+    b.bouncedSinceGround = false;
+}
+
+void rideRope(Body& b, const Command& cmd, bool jumpPressed, const std::vector<Rope>& ropes,
+              const std::vector<Box>& solids, const MoveTuning& t, float dt) {
+    const Rope& r = ropes[static_cast<std::size_t>(b.rope)];
+    const float speed = r.climbing() ? t.ropeClimbSpeed : t.ziplineSpeed;
+    const Vec3 along = normalize(r.b - r.a) * b.ropeDirection;
+    const Vec3 ride = along * speed;
+
+    if (jumpPressed) {
+        // Jump off: keep some of the ride, push where you look, and go up.
+        const Vec3 look = horizontal(forwardFrom(cmd.yaw, 0));
+        const Vec3 keep = horizontal(ride) * 0.6f;
+        b.velocity = {keep.x + look.x * t.ropeJumpOut, t.ropeJumpUp, keep.z + look.z * t.ropeJumpOut};
+        leaveRope(b, t);
+        markTech(b, Tech::RopeJump);
+        return;
+    }
+    if (cmd.crouch && !b.crouchHeldBefore) {  // let go
+        b.velocity = ride * 0.5f;
+        leaveRope(b, t);
+        b.crouchHeldBefore = cmd.crouch;
+        return;
+    }
+    b.crouchHeldBefore = cmd.crouch;
+
+    b.ropeT += b.ropeDirection * speed * dt / r.length();
+    const bool atEnd = b.ropeT >= 1 || b.ropeT <= 0;
+    b.ropeT = std::clamp(b.ropeT, 0.0f, 1.0f);
+    b.position = r.at(b.ropeT) - Vec3{0, t.ropeHang, 0};
+    b.position.y = std::max(b.position.y, r.a.y < r.b.y ? r.a.y : r.b.y);
+    b.velocity = ride;
+    b.grounded = false;
+    if (!atEnd) return;
+
+    leaveRope(b, t);
+    b.jumpedSinceGround = false;
+    if (b.ropeDirection > 0 && r.hasExit) {
+        // Step off at the top, the way a mantle finishes a climb.
+        b.mantling = true;
+        b.crouched = false;
+        b.mantleTopY = std::max(r.exit.y, b.position.y);
+        const Vec3 off = horizontal(r.exit - b.position);
+        b.mantleDirection = normalize(off);
+        b.mantleForwardLeft = length(off);
+        b.mantleEntrySpeed = 0;
+        b.velocity = {};
+        (void)solids;
+    } else {
+        b.velocity = ride * 0.8f;
+    }
+}
+
 }  // namespace
 
 void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
-                    const std::vector<Ramp>& ramps, const MoveTuning& t, float dt) {
+                    const std::vector<Ramp>& ramps, const std::vector<Rope>& ropes,
+                    const MoveTuning& t, float dt) {
     // Jump is a press, not a hold, so holding space doesn't bunny-hop for you. A press is
     // remembered for a moment (the buffer), so pressing slightly before landing still counts.
     const bool jumpPressed = cmd.jump && !b.jumpHeldBefore;
     if (jumpPressed) b.jumpQueued = t.jumpBuffer;
     else b.jumpQueued = std::max(0.0f, b.jumpQueued - dt);
     b.jumpHeldBefore = cmd.jump;
+    const bool usePressed = cmd.use && !b.useHeldBefore;
+    b.useHeldBefore = cmd.use;
+    b.ropeCooldown = std::max(0.0f, b.ropeCooldown - dt);
+    b.sinceWallHit += dt;
+    b.tapStrafeLeft = std::max(0.0f, b.tapStrafeLeft - dt);
+    const int keys = moveKeys(cmd);
+    const bool freshKey = (keys & ~b.moveKeysBefore) != 0;
+    b.moveKeysBefore = keys;
     if (b.grounded) {
         b.sinceGrounded = 0;
         b.jumpedSinceGround = false;
+        b.bouncedSinceGround = false;
     } else {
         b.sinceGrounded += dt;
     }
 
-    if (b.mantling) {
-        updateMantle(b, solids, t, dt);
+    if (b.rope < 0 && tryGrabRope(b, cmd, usePressed, ropes, t)) return;
+    if (b.rope >= 0) {
+        rideRope(b, cmd, jumpPressed, ropes, solids, t, dt);
         b.groundedBefore = b.grounded = false;
         return;
+    }
+
+    if (b.mantling) {
+        if (!(jumpPressed && jumpOutOfMantle(b, cmd, t))) {
+            updateMantle(b, solids, t, dt);
+            b.groundedBefore = b.grounded = false;
+            return;
+        }
     }
 
     updateStance(b, cmd, solids);
@@ -259,13 +456,26 @@ void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
 
     // Coyote time: a few steps of grace after running off a ledge.
     const bool canJump = (b.grounded || b.sinceGrounded <= t.coyoteTime) && !b.jumpedSinceGround;
-    if ((jumpPressed || b.jumpQueued > 0) && canJump) {
+    const bool wantJump = jumpPressed || b.jumpQueued > 0;
+    if (wantJump && canJump) {
+        const bool hop = b.sliding && b.slideTime < 0.35f && speedNow(b) > t.sprintSpeed + 0.5f;
         b.velocity.y = t.jumpSpeed;
         b.grounded = false;  // counts as airborne straight away, so slide speed is kept
         b.sliding = false;
         b.jumpQueued = 0;
         b.jumpedSinceGround = true;
         b.rampUnder = -1;
+        if (hop) markTech(b, Tech::SlideHop);
+    } else if (wantJump && !b.grounded && b.sinceWallHit <= t.wallBounceWindow &&
+               b.wallImpact >= t.wallBounceMinImpact && canBounceOff(b, b.wallNormal)) {
+        wallBounce(b, b.wallNormal, b.wallImpact, cmd, t);
+    }
+
+    // A fresh movement key in the air, at speed, starts a tap strafe.
+    if (!b.grounded && freshKey && length(horizontal(b.velocity)) >= t.tapStrafeMinSpeed) {
+        if (b.tapStrafeLeft <= 0) markTech(b, Tech::TapStrafe);
+        b.tapStrafeLeft = t.tapStrafeWindow;
+        setHorizontalSpeed(b, length(horizontal(b.velocity)) * (1 - t.tapStrafeCost));
     }
     accelerate(b, cmd, ramps, t, dt);
 

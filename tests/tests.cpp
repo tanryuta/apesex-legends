@@ -247,22 +247,216 @@ TEST_CASE("movement: you can still jump just after running off a ledge (coyote t
     CHECK(jumpAfterLeaving(0.05f) > jumpAfterLeaving(0.25f) + 0.3f);
 }
 
-TEST_CASE("movement: air strafing turns you but cannot speed you up") {
+TEST_CASE("movement: pressing forward in the air cannot speed you up (Source air control)") {
     Body b;
     b.position = {0, 50, 0};
     b.velocity = {0, 0, -9};  // flying forward faster than a sprint
-    Command c;
-    c.strafe = 1;
-    run(b, c, makeDuelField(), 0.6f);
-    CHECK(speedOf(b) <= 9.0f + 1e-3f);
-    CHECK(b.velocity.x > 1.5f);  // it did turn to the right
+    b.moveKeysBefore = 1;     // forward already held, so this is not a tap strafe
+    run(b, walk(), makeDuelField(), 0.5f);
+    CHECK(speedOf(b) == Approx(9.0f).epsilon(0.001));
 
     Body still;
     still.position = {0, 50, 0};
-    Command forward;
-    forward.forward = 1;
-    run(still, forward, makeDuelField(), 2);
-    CHECK(speedOf(still) <= MoveTuning{}.airSpeedLimit + 1e-3f);
+    run(still, walk(), makeDuelField(), 2);
+    CHECK(speedOf(still) <= MoveTuning{}.airWishSpeed + 1e-3f);
+}
+
+TEST_CASE("movement: strafing in the air without turning bends your path, barely adds speed") {
+    Body b;
+    b.position = {0, 50, 0};
+    b.velocity = {0, 0, -9};
+    b.moveKeysBefore = 4;  // strafe already held
+    Command c;
+    c.strafe = 1;
+    run(b, c, makeDuelField(), 0.6f);
+    CHECK(b.velocity.x > 0.5f);  // it did turn to the right
+    CHECK(speedOf(b) < 9.2f);
+}
+
+namespace {
+// Holds strafe right and turns the mouse right to keep the strafe key just ahead of
+// 90 degrees from the velocity: what a good air strafer does with their hand.
+float airStrafe(Body& b, float seconds, float wishAngle) {
+    b.moveKeysBefore = 4;  // strafe already held: no tap strafe
+    drive(b, makeDuelField(), {}, seconds, [&](const Body& body) {
+        Command c;
+        c.strafe = 1;
+        c.yaw = yawOf(body.velocity) + wishAngle - kPi / 2;  // the strafe key points at yaw + 90
+        return c;
+    });
+    return speedOf(b);
+}
+}  // namespace
+
+TEST_CASE("movement: air strafing with the mouse builds speed, with diminishing returns") {
+    Body b;
+    b.position = {0, 1000, 0};  // high enough not to land
+    b.velocity = {0, 0, -8};
+    const float afterOneJump = airStrafe(b, 0.75f, radians(84));
+    CHECK(afterOneJump > 9.5f);  // a jump's worth of air time gains real speed
+    const float later = airStrafe(b, 6, radians(86));
+    CHECK(later > MoveTuning{}.airSoftCap);
+    CHECK(later <= MoveTuning{}.absoluteMaxSpeed);
+
+    // Turning the wrong way (the key behind the velocity) gains nothing.
+    Body wrong;
+    wrong.position = {0, 200, 0};
+    wrong.velocity = {0, 0, -8};
+    CHECK(airStrafe(wrong, 0.75f, radians(120)) < 8.01f);
+}
+
+TEST_CASE("movement: a fresh key tap in the air swings your momentum where you look (tap strafe)") {
+    auto turnRight = [](bool tap) {
+        Body b;
+        b.position = {0, 50, 0};
+        b.velocity = {0, 0, -9};  // heading -Z, yaw 0
+        b.moveKeysBefore = tap ? 0 : 1;  // without a tap, forward was already held
+        Command c = walk();
+        c.yaw = kPi / 2;  // already looking right (+X)
+        run(b, c, makeDuelField(), 0.2f);
+        return b;
+    };
+    const Body tapped = turnRight(true);
+    CHECK(tapped.velocity.x > 8.0f);  // now heading mostly right
+    CHECK(speedOf(tapped) == Approx(9.0f * (1 - MoveTuning{}.tapStrafeCost)).epsilon(0.01));
+    CHECK(tapped.lastTech == Tech::TapStrafe);
+
+    const Body held = turnRight(false);
+    CHECK(held.velocity.x < 1.5f);  // plain air control barely turns you
+}
+
+namespace {
+// Flies at a wall 6 m high (too high to mantle), heading -Z, and jumps `delay` seconds
+// after the hit.
+Body flyAtWall(float speed, float delay, bool holdForward, int jumps = 1) {
+    auto solids = makeDuelField();
+    solids.push_back(boxAt({0, 0, -6}, 20, 6, 2));  // near face at z = -5
+    Body b;
+    b.position = {0, 2, -3};
+    b.velocity = {0, 0, -speed};
+    float since = -1;
+    int done = 0;
+    drive(b, solids, {}, 0.6f, [&](const Body& body) {
+        Command c;
+        c.forward = holdForward ? 1.0f : 0.0f;
+        if (since < 0 && body.sinceWallHit < 0.5f) since = 0;
+        else if (since >= 0) since += kStep;
+        c.jump = since >= delay && done < jumps && !body.jumpHeldBefore;
+        if (c.jump) ++done;
+        if (since >= delay + 0.1f) since = delay - 0.05f;  // ready to try a second jump
+        return c;
+    });
+    return b;
+}
+}  // namespace
+
+TEST_CASE("movement: jumping just after hitting a wall bounces you off it (wall bounce)") {
+    const Body bounced = flyAtWall(8, 0.05f, false);
+    CHECK(bounced.velocity.z > MoveTuning{}.wallBounceOut - 0.5f);  // away from the wall, +Z
+    CHECK(bounced.lastTech == Tech::WallBounce);
+    CHECK(bounced.position.y > 2.0f);
+
+    CHECK(flyAtWall(8, 0.4f, false).lastTech != Tech::WallBounce);  // too late
+    CHECK(flyAtWall(0.5f, 0.05f, false).lastTech != Tech::WallBounce);  // too gentle a hit
+    CHECK(flyAtWall(8, 0.05f, true).lastTech == Tech::WallBounce);  // holding W is fine too
+
+    // The same wall twice in a row doesn't bounce: you'd climb any wall otherwise.
+    Body twice = flyAtWall(8, 0.05f, false, 3);
+    CHECK(twice.techCount == 1);
+}
+
+namespace {
+// Runs at a 1.5 m ledge (near face at z = -3), jumps to mantle, then presses jump again
+// once the climb has gone on for `climbSeconds`, with or without forward held.
+Body mantleThenJump(float climbSeconds, bool holdForward) {
+    auto solids = makeDuelField();
+    solids.push_back(boxAt({0, 0, -8}, 6, 1.5f, 10));
+    Body b = standingAt({});
+    bool jumped = false, pressed = false;
+    float climbing = 0;
+    drive(b, solids, {}, 1.2f, [&](const Body& body) {
+        Command c = walk(true);
+        if (body.mantling) climbing += kStep;
+        c.jump = !jumped && body.position.z < -2.2f;
+        jumped = jumped || c.jump;
+        if (climbing >= climbSeconds && !pressed) {
+            pressed = true;
+            c.jump = true;
+            c.forward = holdForward ? 1.0f : 0.0f;
+        } else if (pressed) {
+            c.forward = holdForward ? 1.0f : 0.0f;
+        }
+        return c;
+    });
+    return b;
+}
+}  // namespace
+
+TEST_CASE("movement: jumping near the top of a mantle launches you over (mantle jump)") {
+    const Body launched = mantleThenJump(0.3f, true);
+    CHECK(launched.lastTech == Tech::MantleJump);
+    CHECK(launched.position.z < -6);  // carried well past the ledge
+    CHECK(launched.position.y >= 1.5f - 0.01f);
+}
+
+TEST_CASE("movement: letting go of forward and jumping early in a mantle wall bounces") {
+    const Body bounced = mantleThenJump(0.02f, false);
+    CHECK(bounced.lastTech == Tech::WallBounce);
+    CHECK(bounced.position.z > -2);  // pushed back off the ledge
+}
+
+TEST_CASE("movement: a climbing rope carries you up and steps you off at the top") {
+    auto solids = makeDuelField();
+    solids.push_back(boxAt({0, 0, -8}, 10, 7, 10));  // a 7 m block, near face at z = -3
+    Rope rope{{0, 0.3f, -2.4f}, {0, 8.1f, -2.4f}, true, {0, 7, -4}};
+    Body b = standingAt({0, 0.01f, -1.6f});
+    int steps = 0;
+    for (; steps < 60 * 4; ++steps) {
+        Command c;
+        c.use = steps == 0;
+        updateMovement(b, c, solids, {}, {rope}, MoveTuning{}, kStep);
+        if (steps == 30) CHECK(b.rope == 0);
+    }
+    CHECK(b.rope == -1);
+    CHECK(b.grounded);
+    CHECK(b.position.y == Approx(7.0f).epsilon(0.01));
+    CHECK(b.position.z < -3.3f);
+}
+
+TEST_CASE("movement: jumping off a rope pushes you where you look") {
+    Rope rope{{0, 0.3f, 0}, {0, 20, 0}};
+    Body b = standingAt({0, 0.01f, 0.6f});
+    Command grab;
+    grab.use = true;
+    updateMovement(b, grab, makeDuelField(), {}, {rope}, MoveTuning{}, kStep);
+    REQUIRE(b.rope == 0);
+    for (int i = 0; i < 30; ++i) updateMovement(b, Command{}, makeDuelField(), {}, {rope}, MoveTuning{}, kStep);
+    Command jump;
+    jump.jump = true;
+    jump.yaw = kPi / 2;  // look +X
+    updateMovement(b, jump, makeDuelField(), {}, {rope}, MoveTuning{}, kStep);
+    CHECK(b.rope == -1);
+    CHECK(b.velocity.x > 5);
+    CHECK(b.velocity.y > 4);
+    CHECK(b.lastTech == Tech::RopeJump);
+}
+
+TEST_CASE("movement: a zipline carries you towards the end you face") {
+    Rope zip{{-10, 4, 0}, {10, 3, 0}};
+    auto rideFacing = [&](float yaw) {
+        Body b;
+        b.position = {0, 3.5f - MoveTuning{}.ropeHang, 0};
+        Command c;
+        c.use = true;
+        c.yaw = yaw;
+        for (int i = 0; i < 30; ++i) {
+            updateMovement(b, c, makeDuelField(), {}, {zip}, MoveTuning{}, kStep);
+            c.use = false;
+        }
+        return b;
+    };
+    CHECK(rideFacing(kPi / 2).position.x > 4);   // facing +X
+    CHECK(rideFacing(-kPi / 2).position.x < -4);  // facing -X
 }
 
 TEST_CASE("movement: landing fast keeps the speed for a moment instead of stopping dead") {
