@@ -54,6 +54,13 @@ struct HitEvent {
     bool headshot = false, killed = false;
 };
 
+// A shot that hit the level, so the game can leave a mark where it landed. Shooting a
+// wall is how players learn a spray pattern.
+struct ImpactEvent {
+    int owner = 0;
+    Vec3 position;
+};
+
 class World {
 public:
     explicit World(std::vector<Box> solids, std::uint64_t seed = 1);
@@ -67,7 +74,9 @@ public:
     std::vector<Box> solids;
     std::vector<Fighter> fighters;
     std::vector<Projectile> projectiles;
-    std::vector<HitEvent> hits;  // cleared at the start of each step
+    std::vector<Ramp> ramps;
+    std::vector<HitEvent> hits;        // cleared at the start of each step
+    std::vector<ImpactEvent> impacts;  // cleared at the start of each step
     MoveTuning tuning;
 
 private:

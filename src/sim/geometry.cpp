@@ -1,5 +1,6 @@
 #include "geometry.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace sim {
@@ -39,6 +40,52 @@ std::optional<float> segmentHit(Vec3 from, Vec3 to, const Box& box) {
 bool lineOfSight(const std::vector<Box>& boxes, Vec3 from, Vec3 to) {
     for (const Box& box : boxes)
         if (segmentHit(from, to, box)) return false;
+    return true;
+}
+
+float Ramp::surfaceAt(Vec3 p) const {
+    const float along = axis == 0 ? p.x : p.z;
+    const float lo = axis == 0 ? min.x : min.z;
+    float t = std::clamp((along - lo) / run(), 0.0f, 1.0f);
+    if (!upTowardsMax) t = 1 - t;
+    return min.y + rise() * t;
+}
+
+Vec3 Ramp::normal() const {
+    // The slope climbs `rise` over `run`, so the surface leans back by that much.
+    const float s = upTowardsMax ? -1.0f : 1.0f;
+    const Vec3 n = axis == 0 ? Vec3{s * rise(), run(), 0} : Vec3{0, run(), s * rise()};
+    return normalize(n);
+}
+
+std::optional<float> segmentHit(Vec3 from, Vec3 to, const Ramp& r) {
+    // Height above the slope changes linearly along the segment, because the slope is a
+    // plane. So "where does it cross the slope?" is one division.
+    const auto below = [&](Vec3 p) { return r.inside(p) && p.y >= r.min.y && p.y <= r.surfaceAt(p); };
+    if (below(from)) return 0.0f;
+
+    std::optional<float> best;
+    const Vec3 n = r.normal();
+    const Vec3 top = r.upTowardsMax ? r.max : r.min;   // any point on the high edge
+    const Vec3 onPlane{top.x, r.max.y, top.z};
+    const float d0 = dot(from - onPlane, n), d1 = dot(to - onPlane, n);
+    if (d0 >= 0 && d1 < 0) {
+        const float t = d0 / (d0 - d1);
+        if (r.inside(lerp(from, to, t))) best = t;
+    }
+    // Coming in through a side or the tall end: where it enters the bounding box, if
+    // that point is under the slope.
+    if (const auto t = segmentHit(from, to, Box{r.min, r.max}); t && (!best || *t < *best)) {
+        const Vec3 p = lerp(from, to, *t);
+        if (p.y <= r.surfaceAt(p) + 1e-4f) best = *t;
+    }
+    return best;
+}
+
+bool lineOfSight(const std::vector<Box>& boxes, const std::vector<Ramp>& ramps, Vec3 from, Vec3 to) {
+    if (!lineOfSight(boxes, from, to)) return false;
+    for (const Ramp& r : ramps)
+        if (segmentHit(from, to, r)) return false;
     return true;
 }
 

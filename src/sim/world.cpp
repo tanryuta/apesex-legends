@@ -48,6 +48,7 @@ void World::respawn(int id, Vec3 position, float yaw) {
 void World::step(const std::vector<Command>& commands) {
     assert(commands.size() == fighters.size());
     hits.clear();
+    impacts.clear();
     // Everyone moves and shoots before any projectile lands, so being first in the
     // list gives no advantage. The balance simulator depends on this.
     for (std::size_t i = 0; i < fighters.size(); ++i)
@@ -62,7 +63,7 @@ void World::updateFighter(int id, const Command& cmd) {
 
     f.yaw = wrapAngle(cmd.yaw);
     f.pitch = std::clamp(cmd.pitch, radians(-89), radians(89));
-    updateMovement(f.body, cmd, solids, tuning, kStep);
+    updateMovement(f.body, cmd, solids, ramps, tuning, kStep);
     updateShieldRecharge(f.health, kStep);
 
     if (cmd.selectWeapon >= 0 && cmd.selectWeapon < static_cast<int>(f.guns.size()) &&
@@ -73,11 +74,17 @@ void World::updateFighter(int id, const Command& cmd) {
     }
     f.swapTimer = std::max(0.0f, f.swapTimer - kStep);
 
-    const float recoilKeep = std::exp(-7.0f * kStep);
-    f.recoilYaw *= recoilKeep;
-    f.recoilPitch *= recoilKeep;
+    // Recoil only drifts back once you stop shooting. While the trigger is held nothing
+    // pulls the view back, so the n-th shot of a spray always lands at the same place
+    // relative to where you aimed (see patternPoint).
+    if (f.gun().sinceShot > f.weapon().recoveryDelay) {
+        const float keep = std::exp(-f.weapon().recoveryRate * kStep);
+        f.recoilYaw *= keep;
+        f.recoilPitch *= keep;
+    }
 
-    const TriggerInput trigger{cmd.fire && f.swapTimer <= 0, cmd.reload};
+    // No shooting with your hands on a ledge.
+    const TriggerInput trigger{cmd.fire && f.swapTimer <= 0 && !f.body.mantling, cmd.reload};
     const int shots = updateWeapon(f.gun(), f.weapon(), trigger, kStep);
     for (int i = 0; i < shots; ++i) fireShot(id, cmd.ads);
 }
@@ -86,8 +93,12 @@ void World::fireShot(int id, bool ads) {
     Fighter& f = fighters[static_cast<std::size_t>(id)];
     const WeaponDef& def = f.weapon();
 
+    // Hip fire is a random cone: tighter for the first shot of a burst, wider in the air.
     // sqrt() spreads shots evenly over the circle; without it they bunch in the middle.
-    const float radius = radians(ads ? def.adsSpread : def.hipSpread) * std::sqrt(rng_.unit());
+    float spread = ads ? def.adsSpread : def.hipSpread;
+    if (!ads && f.gun().burstIndex == 0) spread *= def.firstShotHipScale;
+    if (!f.body.grounded) spread *= def.airborneSpreadScale;
+    const float radius = radians(spread) * std::sqrt(rng_.unit());
     const float angle = rng_.range(0, 2 * kPi);
 
     Projectile p;
@@ -123,6 +134,8 @@ bool World::advance(Projectile& p) {
     bool headshot = false;
     for (const Box& s : solids)
         if (const auto t = segmentHit(p.position, next, s); t && *t < nearest) nearest = *t;
+    for (const Ramp& r : ramps)
+        if (const auto t = segmentHit(p.position, next, r); t && *t < nearest) nearest = *t;
     for (std::size_t i = 0; i < fighters.size(); ++i) {
         const Fighter& f = fighters[i];
         if (!f.health.alive() || f.team == fighters[static_cast<std::size_t>(p.owner)].team) continue;
@@ -151,6 +164,8 @@ bool World::advance(Projectile& p) {
             attacker.kills += killed ? 1 : 0;
             target.stats.deaths += killed ? 1 : 0;
             hits.push_back({p.owner, victim, lerp(p.position, next, nearest), damage, headshot, killed});
+        } else {
+            impacts.push_back({p.owner, lerp(p.position, next, nearest)});
         }
         return false;
     }

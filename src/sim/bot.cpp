@@ -54,7 +54,7 @@ Command Bot::think(const World& world, int self) {
     const Fighter* target = nearestEnemy(world, me);
     if (!me.health.alive() || !target) return cmd;
 
-    const bool visible = lineOfSight(world.solids, me.body.eye(), target->body.eye());
+    const bool visible = lineOfSight(world.solids, world.ramps, me.body.eye(), target->body.eye());
     visibleFor_ = visible ? visibleFor_ + kStep : 0;
     if (visible || !lastSeen_) lastSeen_ = target->body.position;
 

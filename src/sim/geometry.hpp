@@ -26,4 +26,28 @@ std::optional<float> segmentHit(Vec3 from, Vec3 to, const Box& box);
 // True if nothing solid lies between the two points.
 bool lineOfSight(const std::vector<Box>& boxes, Vec3 from, Vec3 to);
 
+// A wedge: a rectangle on the ground whose top surface slopes up in one direction.
+// Boxes can't slope, and sliding down a slope is half of what makes Apex-style movement
+// fun, so ramps are their own shape. The top is the plane through the low edge
+// (height `base`) and the high edge (height `base + rise`).
+struct Ramp {
+    Vec3 min, max;          // footprint; min.y is the base, max.y the top of the high end
+    int axis = 2;           // 0 = slopes along X, 2 = slopes along Z
+    bool upTowardsMax = true;
+
+    float rise() const { return max.y - min.y; }
+    float run() const { return axis == 0 ? max.x - min.x : max.z - min.z; }
+    bool inside(Vec3 p) const {  // over the footprint, ignoring height
+        return p.x >= min.x && p.x <= max.x && p.z >= min.z && p.z <= max.z;
+    }
+    float surfaceAt(Vec3 p) const;  // height of the slope above point p
+    Vec3 normal() const;            // unit vector, pointing up and away from the slope
+};
+
+// Where the segment first enters the solid part of the ramp (under the slope), as a
+// fraction from 0 to 1. Empty if it misses.
+std::optional<float> segmentHit(Vec3 from, Vec3 to, const Ramp& ramp);
+
+bool lineOfSight(const std::vector<Box>& boxes, const std::vector<Ramp>& ramps, Vec3 from, Vec3 to);
+
 }  // namespace sim
