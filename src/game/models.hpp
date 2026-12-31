@@ -2,6 +2,7 @@
 // The monkeys and their guns, built from lit shapes. Nothing here changes the rules: the
 // hit boxes stay where src/sim puts them and the models are drawn to fill them.
 #include "gfx.hpp"
+#include "viewmodel.hpp"
 
 namespace models {
 
@@ -24,6 +25,7 @@ struct Pose {
     int gun = 0;
     float kick = 0;           // 0 to 1, just fired
     float lower = 0;          // 0 to 1, gun lowered while reloading or swapping
+    viewmodel::Hold hold;     // the pump and the banana's spin
     bool flash = false;       // just hit: drawn white
 };
 
@@ -31,16 +33,23 @@ struct Hands {
     sim::Vec3 trigger, support, muzzle;
 };
 
-// A gun with its grip at `grip`, pointing along `forward`. Returns where hands go.
-// `aimed` leaves out the optic's tube and glass, so you look through its ring.
+// A weapon with its grip at `grip`, pointing along `forward`. Returns where hands go. Its
+// sight line is viewmodel::sightOf(weapon).height above the grip. `pump` is 0 to 1.
 Hands drawGun(gfx::Kit& kit, int gun, sim::Vec3 grip, sim::Vec3 forward, sim::Vec3 up, float flash = 0,
-              bool white = false, bool aimed = false);
+              bool white = false, float pump = 0);
 
 void drawMonkey(gfx::Kit& kit, const Look& look, const Pose& pose, float muzzleFlash = 0);
 
-// The player's own arms and gun in front of the camera.
-// `ads` from 0 (hip) to 1 (sights at the eye).
-void drawViewModel(gfx::Kit& kit, const Look& look, sim::Vec3 eye, float yaw, float pitch, int gun, float kick,
-                   float lower, float bob, float flash, float ads);
+// The player's own arms and weapon in front of the camera.
+struct ViewModel {
+    int gun = 0;
+    float kick = 0;       // 0 to 1, just fired
+    float lower = 0;      // 0 to 1, lowered while reloading
+    float bob = 0;        // radians, from distance walked
+    float flash = 0;
+    float ads = 0;        // 0 at the hip, 1 with the sight at the eye
+    viewmodel::Hold hold; // animations; fades out while aiming
+};
+void drawViewModel(gfx::Kit& kit, const Look& look, sim::Vec3 eye, float yaw, float pitch, const ViewModel& v);
 
 }  // namespace models

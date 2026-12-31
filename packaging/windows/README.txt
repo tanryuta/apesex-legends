@@ -9,8 +9,8 @@ The game is not signed with a paid certificate, so SmartScreen does not know it 
 Your graphics driver needs OpenGL 3.3, which any PC from the last ten years has.
 
 Controls: WASD move, mouse look, Shift sprint, Ctrl or C slide, Space jump,
-E doors and ropes, left mouse fire, right mouse aim, R reload, 1 2 3 4 Q guns,
-Esc pause (quit from the pause screen with Backspace).
+E doors and ropes, left mouse fire, right mouse aim, R reload, 1 and 2 guns,
+3 banana, 4 Longshot, Q last weapon, Esc pause and settings.
 
 Other modes: make a shortcut to ApesexLegends.exe, open its Properties and add
 one of these after the path in Target:

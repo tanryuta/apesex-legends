@@ -2,6 +2,8 @@
 
 #include <raylib.h>
 
+#include "../sim/weapon.hpp"
+
 namespace {
 constexpr int kRowHeight = 46, kWidth = 520, kSize = 26;
 }
@@ -82,6 +84,22 @@ bool settingsPage(MenuList& list, Settings& s, int centreX, int top) {
         applyToDevice(s);
     }
     return r.back || r.pressed == 6;
+}
+
+bool loadoutPage(MenuList& list, Settings& s, int centreX, int top) {
+    const auto name = [](int gun) { return sim::weapons()[static_cast<std::size_t>(gun)].name; };
+    const MenuResult r = list.run({{"Main  [1]", name(s.mainWeapon)}, {"Secondary  [2]", name(s.secondaryWeapon)}, {"Back", ""}},
+                                  centreX, top);
+    DrawText("Melee [3] is always the banana. Changes apply from the next round.", centreX - 330, top + 150, 20,
+             Color{226, 232, 240, 255});
+    if (r.adjusted == 0 || r.adjusted == 1) {
+        int& changed = r.adjusted == 0 ? s.mainWeapon : s.secondaryWeapon;
+        int& other = r.adjusted == 0 ? s.secondaryWeapon : s.mainWeapon;
+        const int before = changed;
+        changed = (changed + r.direction + 3) % 3;
+        if (changed == other) other = before;  // picking the gun in the other slot swaps them
+    }
+    return r.back || r.pressed == 2;
 }
 
 void applyToDevice(const Settings& s) {

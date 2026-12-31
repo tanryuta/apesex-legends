@@ -11,6 +11,9 @@ Settings clamped(Settings s) {
     s.fov = std::clamp(s.fov, 80.0f, 110.0f);
     s.volume = std::clamp(s.volume, 0.0f, 1.0f);
     s.difficulty = std::clamp(s.difficulty, 0, 2);
+    s.mainWeapon = std::clamp(s.mainWeapon, 0, 2);
+    s.secondaryWeapon = std::clamp(s.secondaryWeapon, 0, 2);
+    if (s.secondaryWeapon == s.mainWeapon) s.secondaryWeapon = (s.mainWeapon + 1) % 3;
     return s;
 }
 
@@ -18,7 +21,7 @@ std::string toText(const Settings& s) {
     std::ostringstream out;
     out.imbue(std::locale::classic());  // always 1.5, never 1,5
     out << "sensitivity = " << s.sensitivity << "\nfov = " << s.fov << "\nvolume = " << s.volume
-        << "\ndifficulty = " << s.difficulty << "\nfullscreen = " << s.fullscreen << "\nhelp = " << s.help << "\n";
+        << "\nmain = " << s.mainWeapon << "\nsecondary = " << s.secondaryWeapon << "\ndifficulty = " << s.difficulty << "\nfullscreen = " << s.fullscreen << "\nhelp = " << s.help << "\n";
     return out.str();
 }
 
@@ -37,6 +40,8 @@ Settings fromText(const std::string& text) {
         else if (name == "fov") s.fov = value;
         else if (name == "volume") s.volume = value;
         else if (name == "difficulty") s.difficulty = static_cast<int>(value);
+        else if (name == "main") s.mainWeapon = static_cast<int>(value);
+        else if (name == "secondary") s.secondaryWeapon = static_cast<int>(value);
         else if (name == "fullscreen") s.fullscreen = value != 0;
         else if (name == "help") s.help = value != 0;
     }

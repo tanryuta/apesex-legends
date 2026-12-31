@@ -10,7 +10,7 @@
 #include "../sim/math.hpp"
 
 enum class Sfx {
-    Carbine, Smg, Scatter, Longshot, Hit, Headshot, Kill, Step, Jump, Land, Door, Rope, Tech, RoundStart, RoundWon, RoundLost, Count
+    Carbine, Smg, Scatter, Longshot, Hit, Headshot, Kill, Step, Jump, Land, Door, Rope, Tech, RoundStart, RoundWon, RoundLost, Equip, Rack, Spin, Swing, Splat, Count
 };
 
 class Sounds {

@@ -116,13 +116,13 @@ void World::resetDoors() {
 int World::addFighter(int team, Vec3 position, float yaw, int gun) {
     Fighter f;
     f.team = team;
-    f.activeGun = gun;
+    if (gun < kLongshot) f.loadout = {gun, gun == 1 ? 0 : 1};
     fighters.push_back(f);
     const int id = static_cast<int>(fighters.size()) - 1;
     respawn(id, position, yaw);
     if (gun == kLongshot) {  // for tests: start already holding it
-        fighters.back().activeGun = kLongshot;
         fighters.back().carryingLongshot = true;
+        fighters.back().activeGun = kLongshot;
     }
     return id;
 }
@@ -136,12 +136,17 @@ void World::respawn(int id, Vec3 position, float yaw) {
     f.pitch = f.recoilYaw = f.recoilPitch = f.swapTimer = 0;
     for (std::size_t i = 0; i < f.guns.size(); ++i) {
         f.guns[i] = WeaponState{};
-        f.guns[i].ammo = weapons()[i].magazine;
+        f.guns[i].ammo = weaponAt(static_cast<int>(i)).magazine;
     }
-    // Nobody comes back holding the power weapon.
+    // Everyone starts with their main weapon out. Nobody comes back holding the power weapon.
     f.carryingLongshot = false;
-    if (f.lastGun == kLongshot) f.lastGun = 1;
-    if (f.activeGun == kLongshot) f.activeGun = f.lastGun;
+    f.activeGun = f.loadout.main;
+    f.lastGun = f.loadout.secondary;
+    f.equippedFrom = -1;
+    f.sinceEquip = 0;
+    f.sinceSwing = 1000;
+    f.swingLanded = true;
+    ++f.equips;
 }
 
 void World::step(const std::vector<Command>& commands) {
@@ -157,7 +162,68 @@ void World::step(const std::vector<Command>& commands) {
     // list gives no advantage. The balance simulator depends on this.
     for (std::size_t i = 0; i < fighters.size(); ++i)
         updateFighter(static_cast<int>(i), commands[i]);
+    updateMelee();
     updateProjectiles();
+}
+
+void World::equip(Fighter& f, int weapon) {
+    f.gun().reloadTimer = 0;  // putting a gun away cancels its reload
+    f.equippedFrom = f.lastGun = f.activeGun;
+    f.activeGun = weapon;
+    f.swapTimer = kSwapSeconds;
+    f.sinceEquip = 0;
+    f.sinceSwing = 1000;
+    f.swingLanded = true;
+    ++f.equips;
+}
+
+// Swings land after everyone has moved, and all at once, so two fighters can trade blows
+// and being first in the list is no advantage.
+void World::updateMelee() {
+    std::vector<std::pair<int, int>> landed;  // attacker, victim
+    for (std::size_t i = 0; i < fighters.size(); ++i) {
+        Fighter& f = fighters[i];
+        if (!f.health.alive() || f.swingLanded || f.sinceSwing < kMelee.windup) continue;
+        f.swingLanded = true;
+        const Vec3 eye = f.body.eye(), look = f.viewDirection();
+        int victim = -1;
+        float nearest = kMelee.range;
+        for (std::size_t j = 0; j < fighters.size(); ++j) {
+            const Fighter& other = fighters[j];
+            if (other.team == f.team || !other.health.alive()) continue;
+            const Box b = other.body.bounds();
+            const Vec3 closest{std::clamp(eye.x, b.min.x, b.max.x), std::clamp(eye.y, b.min.y, b.max.y),
+                               std::clamp(eye.z, b.min.z, b.max.z)};
+            const float distance = length(closest - eye);
+            const Vec3 middle = (b.min + b.max) * 0.5f;
+            const Vec3 towards = normalize(Vec3{middle.x, closest.y, middle.z} - eye);
+            if (distance > nearest || dot(towards, look) < std::cos(radians(kMelee.halfAngle))) continue;
+            if (!canSee(eye, {middle.x, closest.y, middle.z})) continue;
+            nearest = distance;
+            victim = static_cast<int>(j);
+        }
+        if (victim >= 0) {
+            landed.push_back({static_cast<int>(i), victim});
+            continue;
+        }
+        for (Door& d : doors)  // nobody there: a door takes the blow
+            if (!d.broken() && segmentHit(eye, eye + look * kMelee.range, d.box())) {
+                d.health -= kMelee.damage;
+                if (d.broken()) blockersDirty_ = true;
+                break;
+            }
+    }
+    for (const auto& [attacker, victim] : landed) {
+        Fighter& target = fighters[static_cast<std::size_t>(victim)];
+        FighterStats& stats = fighters[static_cast<std::size_t>(attacker)].stats;
+        const float damage = applyDamage(target.health, kMelee.damage);
+        if (damage <= 0) continue;  // someone else's swing got there first
+        const bool killed = !target.health.alive();
+        stats.damageDealt += damage;
+        stats.kills += killed ? 1 : 0;
+        target.stats.deaths += killed ? 1 : 0;
+        hits.push_back({attacker, victim, target.body.position + Vec3{0, 1.2f, 0}, damage, false, killed, kBanana});
+    }
 }
 
 void World::updateFighter(int id, const Command& cmd) {
@@ -180,13 +246,9 @@ void World::updateFighter(int id, const Command& cmd) {
     updateMovement(f.body, move, blockers(), ramps, ropes, tuning, kStep);
     updateShieldRecharge(f.health, kStep);
 
-    if (cmd.selectWeapon >= 0 && cmd.selectWeapon < static_cast<int>(f.guns.size()) &&
-        cmd.selectWeapon != f.activeGun && (cmd.selectWeapon != kLongshot || f.carryingLongshot)) {
-        f.gun().reloadTimer = 0;  // putting a gun away cancels its reload
-        f.lastGun = f.activeGun;
-        f.activeGun = cmd.selectWeapon;
-        f.swapTimer = kSwapSeconds;
-    }
+    f.sinceEquip += kStep;
+    f.sinceSwing += kStep;
+    if (cmd.selectWeapon >= 0 && cmd.selectWeapon != f.activeGun && f.owns(cmd.selectWeapon)) equip(f, cmd.selectWeapon);
     f.swapTimer = std::max(0.0f, f.swapTimer - kStep);
 
     // Recoil only drifts back once you stop shooting. While the trigger is held nothing
@@ -198,17 +260,24 @@ void World::updateFighter(int id, const Command& cmd) {
         f.recoilPitch *= keep;
     }
 
+    if (f.activeGun == kBanana) {
+        if (cmd.fire && f.swapTimer <= 0 && !f.body.mantling && f.sinceSwing >= kMelee.interval) {
+            f.sinceSwing = 0;
+            f.swingLanded = false;
+            ++f.swings;
+        }
+        return;
+    }
+
     // No shooting with your hands on a ledge.
     const TriggerInput trigger{cmd.fire && f.swapTimer <= 0 && !f.body.mantling, cmd.reload};
     const int shots = updateWeapon(f.gun(), f.weapon(), trigger, kStep);
     for (int i = 0; i < shots; ++i) fireShot(id, cmd.ads);
     // A power weapon is thrown away when it runs dry.
     if (f.weapon().pickup && f.gun().ammo == 0) {
-        f.gun().reloadTimer = 0;
         f.carryingLongshot = false;
-        f.activeGun = f.lastGun == kLongshot ? 0 : f.lastGun;
-        f.lastGun = f.activeGun == 0 ? 1 : 0;
-        f.swapTimer = kSwapSeconds;
+        equip(f, f.owns(f.lastGun) ? f.lastGun : f.loadout.main);
+        f.lastGun = f.activeGun == f.loadout.main ? f.loadout.secondary : f.loadout.main;
     }
 }
 
@@ -217,12 +286,7 @@ void World::giveLongshot(int id) {
     f.carryingLongshot = true;
     f.guns[static_cast<std::size_t>(kLongshot)] = WeaponState{};
     f.guns[static_cast<std::size_t>(kLongshot)].ammo = weapons()[static_cast<std::size_t>(kLongshot)].magazine;
-    if (f.activeGun != kLongshot) {
-        f.gun().reloadTimer = 0;
-        f.lastGun = f.activeGun;
-        f.activeGun = kLongshot;
-        f.swapTimer = kSwapSeconds;
-    }
+    if (f.activeGun != kLongshot) equip(f, kLongshot);
 }
 
 void World::fireShot(int id, bool ads) {
@@ -246,6 +310,7 @@ void World::fireShot(int id, bool ads) {
                      def.projectileSpeed;
         p.owner = id;
         p.weapon = &def;
+        p.weaponIndex = f.activeGun;
         p.pellet = pellet;
         projectiles.push_back(p);
     }
@@ -311,7 +376,7 @@ bool World::advance(Projectile& p) {
             attacker.headshots += headshot ? 1 : 0;
             attacker.kills += killed ? 1 : 0;
             target.stats.deaths += killed ? 1 : 0;
-            hits.push_back({p.owner, victim, lerp(p.position, next, nearest), damage, headshot, killed});
+            hits.push_back({p.owner, victim, lerp(p.position, next, nearest), damage, headshot, killed, p.weaponIndex});
         } else {
             impacts.push_back({p.owner, lerp(p.position, next, nearest)});
             if (door >= 0) {

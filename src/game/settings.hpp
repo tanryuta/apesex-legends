@@ -7,6 +7,7 @@ struct Settings {
     float sensitivity = 1.0f;  // times the base mouse speed
     float fov = 95;            // degrees, side to side
     float volume = 0.8f;       // 0 to 1
+    int mainWeapon = 0, secondaryWeapon = 1;  // 0 Carbine, 1 SMG, 2 Scattergun; never the same
     int difficulty = 1;        // 0 easy, 1 normal, 2 hard
     bool fullscreen = false;
     bool help = true;          // the key list at the bottom of the screen

@@ -60,7 +60,10 @@ both sides. The other columns are 100 matches with seeds from 1000, the same bot
 | 20 s | 52.9% +/- 2.3 | 5 of 595 | 19 of 598 |
 | 12 s | 55.9% +/- 2.3 | 23 of 583 | 99 of 580 |
 
-So the new bots are **no stronger when the zone opens at 40 s**, because half of rounds are
+These were measured when every bot carried all three guns. With loadouts (two guns each) and
+the zone at 40 s, `--versus 100 80000` gives the new bots 55.4% +/- 2.9.
+
+So in that first test the new bots were **no stronger when the zone opened at 40 s**, because half of rounds are
 over in 12 s and most of the new behaviour is about the zone. The earlier it opens, the more
 it shows. At 12 s, though, the Scattergun takes 48% of kills (26% at 40 s).
 

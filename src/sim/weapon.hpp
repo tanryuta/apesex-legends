@@ -61,6 +61,27 @@ struct WeaponDef {
 
 const std::vector<WeaponDef>& weapons();
 inline constexpr int kLongshot = 3;  // the index of the power weapon in weapons()
+inline constexpr int kBanana = 4;    // the melee weapon, which is not a gun and not in weapons()
+inline constexpr int kWeaponSlots = 5;
+// Any weapon a fighter can hold, the banana included.
+const WeaponDef& weaponAt(int index);
+
+// What a fighter brings to a round: two different guns from the first three. Everyone also
+// has the banana, and can pick up the Longshot.
+struct Loadout {
+    int main = 0, secondary = 1;
+    bool operator==(const Loadout&) const = default;
+};
+
+// The banana. Three hits from full health and shield, so it finishes fights, not starts them.
+struct MeleeDef {
+    float damage = 60;
+    float range = 2.1f;       // metres from the eye to the nearest part of the target
+    float halfAngle = 40;     // degrees either side of where you look
+    float windup = 0.12f;     // seconds from the press to the hit
+    float interval = 0.6f;    // seconds between swings
+};
+inline constexpr MeleeDef kMelee{};
 
 struct WeaponState {
     int ammo = 0;

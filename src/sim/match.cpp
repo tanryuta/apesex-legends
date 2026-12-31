@@ -17,6 +17,12 @@ Vec3 lane(int slot, int team, bool late) {
     return team == 0 ? p : turned(p);
 }
 
+// What each bot in a team of three carries, so the team covers every range between them.
+Loadout botLoadout(int slot) {
+    static const Loadout loadouts[] = {{0, 2}, {1, 2}, {0, 1}};
+    return loadouts[slot % 3];
+}
+
 }  // namespace
 
 Match::Match(const ArenaMap& m, std::shared_ptr<const NavGraph> n, MatchConfig c, std::uint64_t seed,
@@ -26,9 +32,7 @@ Match::Match(const ArenaMap& m, std::shared_ptr<const NavGraph> n, MatchConfig c
     bots.resize(static_cast<std::size_t>(total), true);
     for (int i = 0; i < total; ++i) {
         const int team = i < config.teamSize ? 0 : 1;
-        // The middle of each three starts with the SMG, the others with the Carbine.
-        world.addFighter(team, map.spawns[static_cast<std::size_t>(team)][0], map.spawnYaw[static_cast<std::size_t>(team)],
-                         (i % config.teamSize) == 1 ? 1 : 0);
+        world.addFighter(team, map.spawns[static_cast<std::size_t>(team)][0], map.spawnYaw[static_cast<std::size_t>(team)]);
         BotConfig bc;
         const auto slot = static_cast<float>(i % config.teamSize);
         bc.reactionSeconds = config.botReaction + 0.04f * slot;
@@ -66,6 +70,8 @@ void Match::startRound() {
         const int team = world.fighters[i].team;
         const auto& spawns = map.spawns[static_cast<std::size_t>(team)];
         const Vec3 p = spawns[static_cast<std::size_t>(slot[team]++) % spawns.size()];
+        world.fighters[i].loadout =
+            bots_[i] ? botLoadout(static_cast<int>(i) % config.teamSize) : config.playerLoadout;
         world.respawn(static_cast<int>(i), p, map.spawnYaw[static_cast<std::size_t>(team)]);
         if (bots_[i]) bots_[i]->reset();
     }
@@ -188,8 +194,7 @@ void Match::step(const std::vector<Command>& human) {
     phaseTime += kStep;
     for (const HitEvent& hit : world.hits)
         if (hit.killed)
-            feed.push_back({hit.attacker, hit.victim, hit.headshot, matchTime,
-                            world.fighters[static_cast<std::size_t>(hit.attacker)].activeGun});
+            feed.push_back({hit.attacker, hit.victim, hit.headshot, matchTime, hit.weapon});
 
     switch (phase) {
     case Phase::Countdown:

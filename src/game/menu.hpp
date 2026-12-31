@@ -32,5 +32,8 @@ private:
 // heard at once. Returns true when the player goes back.
 bool settingsPage(MenuList& list, Settings& s, int centreX, int top);
 
+// Picks the main and secondary weapon. Returns true when the player goes back.
+bool loadoutPage(MenuList& list, Settings& s, int centreX, int top);
+
 // Applies the settings that belong to the window and the sound device.
 void applyToDevice(const Settings& s);

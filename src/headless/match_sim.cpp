@@ -147,7 +147,7 @@ int main(int argc, char** argv) {
                 }
                 ++kills;
                 ++where[place(match.world.fighters[static_cast<std::size_t>(match.feed[fed].victim)].body.position)];
-                ++byGun[weapons()[static_cast<std::size_t>(match.feed[fed].gun)].name];
+                ++byGun[weaponAt(match.feed[fed].gun).name];
             }
             for (std::size_t i = 0; i < match.world.fighters.size(); ++i) {
                 const ArenaBot& bot = *match.bot(static_cast<int>(i));

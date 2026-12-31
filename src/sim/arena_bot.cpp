@@ -195,14 +195,27 @@ int ArenaBot::chooseTarget(const World& world, const Fighter& me) const {
 }
 
 void ArenaBot::chooseGun(const Fighter& me, float distance) {
+    if (!me.owns(preferredGun_)) preferredGun_ = me.activeGun;
+    // Caught reloading a few steps from someone: the banana is quicker than the magazine.
+    if (preferredGun_ == kBanana ? distance < 5.0f : distance < 3.5f && me.gun().reloadTimer > 0.9f) {
+        preferredGun_ = kBanana;
+        return;
+    }
     // The Scattergun point blank, the SMG up close, the Carbine further out, with gaps and
     // a pause between changes so it doesn't flip-flop between enemies at different ranges.
     int want = distance < 5 ? 2 : distance > 7.5f && distance < 11 ? 1 : distance > 16 ? 0
                : preferredGun_ == 2 && distance > 7.5f ? 1 : preferredGun_;
     if (me.carryingLongshot && distance > 6) want = kLongshot;
-    if (preferredGun_ == kLongshot && !me.carryingLongshot) preferredGun_ = me.activeGun;
-    if (want == kLongshot && preferredGun_ != kLongshot) {
-        preferredGun_ = kLongshot;  // always worth pulling out
+    if (!me.owns(want) || want == kBanana) {
+        // Not carrying the ideal gun: of the two it has, the one made for the nearer range.
+        const auto mismatch = [&](int gun) {
+            const float best = gun == 2 ? 4.0f : gun == 1 ? 10.0f : 20.0f;
+            return std::fabs(distance - best);
+        };
+        want = mismatch(me.loadout.main) <= mismatch(me.loadout.secondary) ? me.loadout.main : me.loadout.secondary;
+    }
+    if (preferredGun_ == kBanana || (want == kLongshot && preferredGun_ != kLongshot)) {
+        preferredGun_ = want;  // no reason to wait
     } else if (want != preferredGun_ && swapWait_ <= 0) {
         preferredGun_ = want;
         swapWait_ = 2.5f;
@@ -332,6 +345,7 @@ Vec3 ArenaBot::carryOut(const World& world, int self, const NavGraph& nav, const
         if (!enemy) return goTo(lastKnown.value_or(orders.push), 1.5f);
         shoot();
         Vec3 move = dodge(me, enemy->body.position, cmd) * 0.8f;
+        if (me.activeGun == kBanana) return normalize(move * 0.3f + normalize(horizontal(enemy->body.position - feet)));
         if (orders.inZone && orders.zoneOpensIn <= 0) {
             // Fighting in the open zone: dodge round your spot, don't chase out of it.
             const Vec3 back = horizontal(orders.zoneSpot - feet);
@@ -425,6 +439,8 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
 
     // Holding the Longshot between fights: keep it out for the next one.
     if (target < 0 && me.carryingLongshot) preferredGun_ = kLongshot;
+    // Nobody near: put the banana away. This also covers a new round with another loadout.
+    if ((target < 0 && preferredGun_ == kBanana) || !me.owns(preferredGun_)) preferredGun_ = me.loadout.main;
     // Swap only with a full enough magazine to be worth it, never mid-spray.
     if (preferredGun_ != me.activeGun && !cmd.fire && me.gun().burstIndex == 0) cmd.selectWeapon = preferredGun_;
 
