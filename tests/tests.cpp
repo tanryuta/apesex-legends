@@ -1281,8 +1281,19 @@ TEST_CASE("settings: saving and loading gives the same settings back") {
     s.volume = 0.25f;
     s.difficulty = 2;
     s.fullscreen = true;
-    s.help = false;
+    s.help = true;
+    s.effectsVolume = 0.4f;
+    s.interfaceVolume = 0.65f;
+    s.keys[static_cast<std::size_t>(Action::Jump)] = 70;  // F
+    s.keys[static_cast<std::size_t>(Action::BuyMenu)] = 0;  // unbound
     CHECK(fromText(toText(s)) == s);
+}
+
+TEST_CASE("settings: an older file without key bindings keeps the default keys") {
+    const Settings s = fromText("sensitivity = 1.5\nvolume = 0.5\n");
+    CHECK(s.keys == defaultKeys());
+    CHECK(s.effectsVolume == 1);
+    CHECK(fromText("key_jump = 99999\n").key(Action::Jump) == 0);  // nonsense is unbound, not a crash
 }
 
 TEST_CASE("settings: a damaged file falls back to safe values") {

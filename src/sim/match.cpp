@@ -125,6 +125,26 @@ bool Match::buy(int id, int gun) {
     return true;
 }
 
+int Match::netCost(int id, int gun) const {
+    if (!canBuy() || gun < 0 || gun >= kWeaponCount) return -1;
+    const Slot kind = weapons()[static_cast<std::size_t>(gun)].slot;
+    if (kind != Slot::Primary && kind != Slot::Secondary) return -1;
+    const auto s = static_cast<std::size_t>(kind == Slot::Primary ? 0 : 1);
+    const Fighter& f = world.fighters[static_cast<std::size_t>(id)];
+    const int held = kind == Slot::Primary ? f.primary : f.secondary;
+    const int paid = paid_[static_cast<std::size_t>(id)][s];
+    if (held == gun) return -paid;
+    return (gun == heldBefore_[static_cast<std::size_t>(id)][s] ? 0 : priceOf(gun)) - paid;
+}
+
+bool Match::boughtThisPhase(int id, int gun) const {
+    const Fighter& f = world.fighters[static_cast<std::size_t>(id)];
+    const Slot kind = weapons()[static_cast<std::size_t>(gun)].slot;
+    const int held = kind == Slot::Primary ? f.primary : kind == Slot::Secondary ? f.secondary : -1;
+    const auto s = static_cast<std::size_t>(kind == Slot::Primary ? 0 : 1);
+    return held == gun && kind != Slot::Melee && kind != Slot::Power && paid_[static_cast<std::size_t>(id)][s] > 0;
+}
+
 void Match::botsBuy() {
     // Each slot has a favourite primary, as the starting guns used to be: Carbine, SMG,
     // Scattergun. A bot that can't afford its favourite takes the SMG if it can, and saves

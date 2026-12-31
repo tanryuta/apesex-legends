@@ -68,6 +68,11 @@ public:
     bool buy(int fighter, int gun);
     bool canBuy() const { return config.buyAnytime || phase == Phase::Countdown; }
     int priceOf(int gun) const;
+    // What buying `gun` would cost `fighter` right now after any refund, or -1 if it can't
+    // be bought (not for sale, or not the time). 0 or less for something you can sell back.
+    int netCost(int fighter, int gun) const;
+    // Credits this fighter has paid in this buy phase for the weapon in this slot.
+    bool boughtThisPhase(int fighter, int gun) const;
     int teamOf(int fighter) const { return world.fighters[static_cast<std::size_t>(fighter)].team; }
     bool isBot(int fighter) const { return bots_[static_cast<std::size_t>(fighter)] != nullptr; }
     const ArenaBot* bot(int fighter) const { return bots_[static_cast<std::size_t>(fighter)].get(); }
