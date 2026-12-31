@@ -198,13 +198,13 @@ void drawScore(const Session& session) {
     // The Longshot: when it comes, and who has it.
     if (m.phase != sim::Phase::Live) return;
     if (m.longshot == sim::Match::Longshot::Ready) {
-        ui::text("Longshot on the roof", cx, y + 72, 22, ui::kGold, Align::Centre);
+        ui::label("Longshot on the roof", cx, y + 74, 20, ui::kGold);
     } else if (m.longshot == sim::Match::Longshot::Taken) {
         const sim::Fighter& f = session.fighter(m.longshotTakenBy);
         if (!f.carryingLongshot || !f.health.alive()) return;
         const bool you = m.longshotTakenBy == session.me() && !session.watching();
-        ui::text(std::string(you ? "You have" : std::string(fighterName(m.longshotTakenBy)) + " has") + " the Longshot", cx, y + 72,
-                 20, models::teamColour(f.team), Align::Centre);
+        ui::label(std::string(you ? "You have" : std::string(fighterName(m.longshotTakenBy)) + " has") + " the Longshot", cx, y + 74,
+                  20, models::teamColour(f.team));
     }
 }
 
@@ -266,8 +266,7 @@ void drawRoundBanner(const Session& session, bool shopping) {
     const sim::Match& m = *session.match();
     const float cx = ui::width() / 2;
     if (m.phase == sim::Phase::Countdown && !shopping && !session.freeRoam())
-        ui::text(TextFormat("First team to %d rounds. Out of time, more health wins.", m.config.roundsToWin), cx, 92, 22, ui::kDim,
-                 Align::Centre);
+        ui::label(TextFormat("First team to %d rounds. Out of time, more health wins.", m.config.roundsToWin), cx, 88, 20);
     if (m.phase != sim::Phase::RoundOver && m.phase != sim::Phase::MatchOver) return;
 
     const int mine = session.fighter(session.me()).team;
@@ -339,9 +338,11 @@ void drawKeyHints(const Settings& s) {
         "Air strafe: hold left or right and turn the mouse the same way.   Tap strafe: tap forward (or wheel up) in the air and turn.",
         "Wall bounce: jump just after hitting a wall in the air.   Mantle jump: jump near the top of a climb.",
         "Tab scores    P spray pattern    H hide this    F3 debug    Esc pause"};
-    float y = ui::height() - 210;
+    float y = ui::height() - 210, w = 0;
+    for (const std::string& l : lines) w = std::max(w, ui::textWidth(l, 18));
+    ui::panel(kMargin, y - 8, w + 24, 4 * 22 + 12);
     for (const std::string& l : lines) {
-        ui::text(l, kMargin, y, 18, ui::kInk);
+        ui::text(l, kMargin + 12, y, 18);
         y += 22;
     }
 }
@@ -371,13 +372,13 @@ void drawHud(const Session& session, const Feedback& fb, const Scene& scene, con
     if (fb.techAge < 1.1f && !frame.shopping)
         ui::text(fb.tech, cx, ui::height() / 2 + 66, 32 + 50 * std::max(0.0f, 0.15f - fb.techAge), ui::fade(ui::kGood, 1.3f - fb.techAge),
                  Align::Centre);
-    if (!frame.prompt.empty()) ui::text(frame.prompt, cx, ui::height() / 2 + 36, 24, ui::kInk, Align::Centre);
+    if (!frame.prompt.empty()) ui::label(frame.prompt, cx, ui::height() / 2 + 40, 22);
 
     if (!session.fighter(session.me()).health.alive() && !session.watching()) {
         const float y = ui::height() - 150;
-        if (!fb.deathNote.empty()) ui::text(fb.deathNote, cx, y, 28, ui::kBad, Align::Centre);
-        if (spectating) ui::text(TextFormat("Watching %s    Click to switch", fighterName(frame.viewer)), cx, y + 32, 22, ui::kDim, Align::Centre);
-        else if (!match) ui::text("Respawning...", cx, y + 32, 22, ui::kDim, Align::Centre);
+        if (!fb.deathNote.empty()) ui::label(fb.deathNote, cx, y, 26, ui::kBad);
+        if (spectating) ui::label(TextFormat("Watching %s    Click to switch", fighterName(frame.viewer)), cx, y + 38, 20);
+        else if (!match) ui::label("Respawning...", cx, y + 38, 20);
     }
     if (frame.scoreboard && match) drawScoreboard(session);
 }
@@ -430,7 +431,7 @@ int drawBuyMenu(const Session& session, const Scene& scene, const Settings& sett
             scene.drawIcon(gun, {card.x + 12, card.y + 8, 150, 64}, ui::fade(WHITE, strength));
             ui::text(def.name, card.x + 176, card.y + 12, 28, ui::fade(ui::kInk, strength));
             const std::string price = sellable ? "OWNED  click to sell" : owned ? "OWNED" : def.price == 0 ? "FREE" : "$" + std::to_string(def.price);
-            ui::text(price, card.x + 176, card.y + 42, 22, owned ? ui::kGood : affordable ? ui::kGold : ui::kBad);
+            ui::text(price, card.x + 176, card.y + 42, 22, owned ? ui::kGood : affordable ? ui::kGold : def.price == 0 ? ui::kDim : ui::kBad);
             ui::text(blurb(gun), card.x + 14, card.y + 80, 20, ui::fade(ui::kDim, strength));
             if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) clicked = gun;
         }

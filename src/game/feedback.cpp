@@ -91,7 +91,7 @@ void Feedback::update(const Session& session) {
     // The red part of the health bar waits a moment, then catches up.
     const float health = std::max(0.0f, self.health.health);
     if (health > shownHealth) shownHealth = health;
-    else if (self.health.sinceDamage > 0.5f) shownHealth = std::max(health, shownHealth - 120 * sim::kStep);
+    else if (self.health.sinceDamage > 0.5f || !self.health.alive()) shownHealth = std::max(health, shownHealth - 120 * sim::kStep);
 
     if (self.body.techCount != techSeen_) {
         techSeen_ = self.body.techCount;

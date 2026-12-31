@@ -46,6 +46,13 @@ void panel(float x, float y, float w, float h, Color c) {
     DrawRectangleRounded({x, y, w, h}, std::min(1.0f, 12 / std::min(w, h)), 6, c);
 }
 
+void label(const std::string& s, float x, float y, float size, Color c, Align align) {
+    const float w = textWidth(s, size), pad = size * 0.45f;
+    const float left = align == Align::Left ? x : align == Align::Centre ? x - w / 2 : x - w;
+    panel(left - pad, y - size * 0.1f, w + 2 * pad, size * 1.25f, fade(kPanel, static_cast<float>(c.a) / 255));
+    text(s, left, y, size, c);
+}
+
 void bar(float x, float y, float w, float h, float fraction, Color c) {
     DrawRectangleRec({x, y, w * std::clamp(fraction, 0.0f, 1.0f), h}, c);
 }

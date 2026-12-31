@@ -66,7 +66,6 @@ public:
     // Credits this fighter has paid in this buy phase for the weapon in this slot.
     bool boughtThisPhase(int fighter, int gun) const;
     int teamOf(int fighter) const { return world.fighters[static_cast<std::size_t>(fighter)].team; }
-    bool isBot(int fighter) const { return bots_[static_cast<std::size_t>(fighter)] != nullptr; }
     const ArenaBot* bot(int fighter) const { return bots_[static_cast<std::size_t>(fighter)].get(); }
 
     const ArenaMap& map;

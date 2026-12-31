@@ -109,7 +109,7 @@ void bananaSign(Baker& k, Vec3 centre, Vec3 along, Vec3 out, float size) {
 
 }  // namespace
 
-void LevelView::build(const gfx::Kit& kit, const std::vector<sim::Box>& solids, const std::vector<sim::Surface>& surfaces,
+void LevelView::build(gfx::Kit& kit, const std::vector<sim::Box>& solids, const std::vector<sim::Surface>& surfaces,
                       const std::vector<int>& tints, const std::vector<sim::Ramp>& ramps, bool scenery) {
     Baker k(kit);
     for (std::size_t i = 0; i < solids.size(); ++i) {
@@ -159,6 +159,9 @@ void LevelView::build(const gfx::Kit& kit, const std::vector<sim::Box>& solids, 
     }
     for (const auto& g : k.groups_) baked_.push_back({g.batch.build(), g.colour, g.finish});
     for (const sim::Ramp& r : ramps) baked_.push_back({rampMesh(r), Color{204, 192, 162, 255}, {0.7f, 0.05f, 0, 0}});
+    kit.bakeShadows([&] {
+        for (const Baked& b : baked_) kit.mesh(b.mesh, b.colour);
+    });
 }
 
 void LevelView::unload() {
@@ -166,8 +169,7 @@ void LevelView::unload() {
     baked_.clear();
 }
 
-void LevelView::draw(gfx::Kit& k, const sim::World& world, float time) const {
-    (void)time;
+void LevelView::draw(gfx::Kit& k, const sim::World& world) const {
     for (const Baked& b : baked_) k.mesh(b.mesh, b.colour, b.finish);
 
     // Doors swing about their hinges; a broken one is gone.
@@ -200,7 +202,6 @@ void LevelView::draw(gfx::Kit& k, const sim::World& world, float time) const {
         for (float t = 0.1f; t < 1; t += 1 / r.length())
             k.sphere({{0.06f, 0, 0}, {0, 0.05f, 0}, {0, 0, 0.06f}, r.at(t)}, Color{186, 150, 96, 255}, {0, 0.1f, 0, 0.3f});
     }
-
 }
 
 void LevelView::drawShadow(gfx::Kit& k, const sim::World& world, Vec3 feet) const {

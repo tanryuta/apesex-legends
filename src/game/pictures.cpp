@@ -48,7 +48,7 @@ void saveCharacters(Scene& s, const std::string& file) {
         BeginMode3D(lookingAt(eye, {0, 1.15f, 0}, 38));
         s.kit.sky(eye);
         s.kit.begin(eye, kHorizon, 0.004f);
-        floor.draw(s.kit, world, 0);
+        floor.draw(s.kit, world);
         for (int i = 0; i < 3; ++i) {
             const sim::Fighter& f = world.fighters[static_cast<std::size_t>(i)];
             floor.drawShadow(s.kit, world, f.body.position);

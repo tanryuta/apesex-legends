@@ -146,6 +146,17 @@ bool overRamp(const Box& me, const Ramp& r) {
     return me.min.x < r.max.x && me.max.x > r.min.x && me.min.z < r.max.z && me.max.z > r.min.z;
 }
 
+// The side of a ramp is a wall where it is taller than a step.
+bool besideTallRamp(const Body& b, const Ramp& r, const MoveTuning& t) {
+    return overRamp(b.bounds(), r) && b.position.y < r.max.y &&
+           rampHeightUnder(b, r) - b.position.y > t.maxStepUp + kSkin;
+}
+
+// How far outside the ramp the middle of the body is, along one axis. 0 if it isn't.
+float outside(const Body& b, const Ramp& r, float Vec3::*axis) {
+    return b.position.*axis - std::clamp(b.position.*axis, r.min.*axis, r.max.*axis);
+}
+
 // Remembers a hard hit on a wall, for wall bounces. Running along a wall barely pushes
 // into it, so it doesn't count.
 void noteWallHit(Body& b, float Vec3::*axis, float motion) {
@@ -187,14 +198,32 @@ void moveAxis(Body& b, float Vec3::*axis, const std::vector<Box>& solids,
         b.velocity.*axis = 0;
     }
     if (vertical) return;
-    // The side of a ramp is a wall where it is tall and a step where it is low.
     for (const Ramp& r : ramps) {
-        if (!overRamp(b.bounds(), r) || b.position.y >= r.max.y) continue;
-        if (rampHeightUnder(b, r) - b.position.y > t.maxStepUp + kSkin) {
-            if (!canStep) noteWallHit(b, axis, motion);
-            b.position = start;
-            b.velocity.*axis = 0;
-            return;
+        if (!besideTallRamp(b, r, t)) continue;
+        // Dropping off the side leaves you overlapping it. You may still move away or along
+        // it, or it would hold on to you; slipOffRamps does the rest.
+        Body before = b;
+        before.position = start;
+        if (besideTallRamp(before, r, t) && motion * outside(b, r, axis) >= 0) continue;
+        if (!canStep) noteWallHit(b, axis, motion);
+        b.position = start;
+        b.velocity.*axis = 0;
+        return;
+    }
+}
+
+// Having dropped off the side of a ramp, ease out of it, away from its middle.
+void slipOffRamps(Body& b, const std::vector<Box>& solids, const std::vector<Ramp>& ramps, const MoveTuning& t, float dt) {
+    constexpr float kSpeed = 4;
+    for (const Ramp& r : ramps) {
+        if (!besideTallRamp(b, r, t)) continue;
+        for (float Vec3::*axis : {&Vec3::x, &Vec3::z}) {
+            const float out = outside(b, r, axis);
+            if (out == 0) continue;
+            const float left = Body::kHalfWidth + kSkin - std::fabs(out);
+            Body moved = b;
+            moved.position.*axis += std::copysign(std::min(left, kSpeed * dt), out);
+            if (!blocked(moved.bounds(), solids)) b.position = moved.position;
         }
     }
 }
@@ -522,6 +551,7 @@ void move(Body& b, const Command& cmd, const std::vector<Box>& solids,
     moveAxis(b, &Vec3::z, solids, ramps, t, canStep, dt);
     moveAxis(b, &Vec3::y, solids, ramps, t, false, dt);
     landOnRamps(b, ramps, t, wasGrounded && !b.jumpedSinceGround);
+    slipOffRamps(b, solids, ramps, t, dt);
     if (b.grounded) b.jumpedSinceGround = false;
 
     tryStartMantle(b, cmd, solids, t);

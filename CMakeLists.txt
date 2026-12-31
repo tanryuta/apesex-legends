@@ -44,7 +44,11 @@ add_executable(match_sim src/headless/match_sim.cpp)
 target_link_libraries(match_sim PRIVATE sim warnings)
 
 enable_testing()
-add_executable(tests tests/tests.cpp src/game/settings.cpp src/game/viewmodel.cpp)
+add_executable(tests
+  tests/main.cpp tests/test_arena.cpp tests/test_exercises.cpp tests/test_gunplay.cpp tests/test_map.cpp
+  tests/test_movement.cpp tests/test_settings.cpp tests/test_tactics.cpp tests/test_weapons_in_hand.cpp
+  tests/test_world.cpp
+  src/game/settings.cpp src/game/viewmodel.cpp)
 target_include_directories(tests SYSTEM PRIVATE third_party/doctest)
 target_link_libraries(tests PRIVATE sim warnings)
 add_test(NAME tests COMMAND tests)
@@ -81,6 +85,7 @@ if(BUILD_GAME)
       COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:apesex_legends>" "${PACKAGE_DIR}/"
       COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_SOURCE_DIR}/packaging/windows/README.txt" "${PACKAGE_DIR}/"
       COMMAND ${CMAKE_COMMAND} -E copy "${raylib_SOURCE_DIR}/LICENSE" "${PACKAGE_DIR}/licences/raylib.txt"
+      COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_SOURCE_DIR}/third_party/barlow/OFL.txt" "${PACKAGE_DIR}/licences/barlow.txt"
       COMMAND ${CMAKE_COMMAND} -E chdir "${CMAKE_BINARY_DIR}/package"
         ${CMAKE_COMMAND} -E tar cf "${CMAKE_BINARY_DIR}/ApesexLegends-windows-x64.zip" --format=zip ApesexLegends
       DEPENDS apesex_legends

@@ -34,6 +34,8 @@ Vector2 fromScreen(Vector2 pixels);     // for things pinned to the 3D world
 
 enum class Align { Left, Centre, Right };
 void text(const std::string& s, float x, float y, float size, Color c = kInk, Align align = Align::Left);
+// Text on its own small panel, for things that sit on top of the world.
+void label(const std::string& s, float x, float y, float size, Color c = kInk, Align align = Align::Centre);
 float textWidth(const std::string& s, float size);
 
 void panel(float x, float y, float w, float h, Color c = kPanel);

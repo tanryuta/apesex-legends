@@ -82,7 +82,7 @@ void Scene::drawWorld(const Session& session, const Feedback& feedback, const Ca
     BeginMode3D(camera);
     kit.sky(eye);
     kit.begin(eye, kHorizon, fog);
-    level.draw(kit, w, seconds);
+    level.draw(kit, w);
 
     const sim::Match* m = session.match();
     if (m && m->phase == sim::Phase::Countdown && !session.freeRoam()) {
@@ -100,7 +100,7 @@ void Scene::drawWorld(const Session& session, const Feedback& feedback, const Ca
         const Vec3 spot = session.map().longshotSpot, f = sim::forwardFrom(seconds * 1.2f, 0);
         models::drawGun(kit, sim::kLongshot, spot + Vec3{0, 1.0f + 0.08f * std::sin(seconds * 2.5f), 0} - f * 0.3f, f, {0, 1, 0});
         kit.ring(spot + Vec3{0, 0.04f, 0}, {0, 1, 0}, 0.9f, 0.05f, gold, kGlow);
-        kit.rod(spot, spot + Vec3{0, 6, 0}, 0.04f, gold, kGlow);
+        kit.rod(spot, spot + Vec3{0, 6, 0}, 0.02f, gold, kGlow);
     }
 
     for (std::size_t i = 0; i < w.fighters.size(); ++i) {

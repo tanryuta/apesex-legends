@@ -137,6 +137,23 @@ Vec3 ArenaBot::follow(const World& world, const Fighter& me, const NavGraph& nav
         }
     }
 
+    // An open door in the way: go round its free end.
+    for (const Door& door : world.doors) {
+        if (door.broken() || door.open == 0 || length(horizontal(door.centre() - feet)) > 2.5f) continue;
+        constexpr float kRoom = Body::kHalfWidth - 0.02f;
+        Box leaf = door.box();
+        leaf.min = leaf.min - Vec3{kRoom, 0, kRoom};
+        leaf.max += Vec3{kRoom, 0, kRoom};
+        if (!segmentHit(feet + Vec3{0, 1.0f, 0}, wp + Vec3{0, 1.0f, 0}, leaf)) continue;
+        // `out` points along the open leaf, `latch` from the hinge across the doorway.
+        Vec3 out, latch;
+        (door.along == 0 ? out.z : out.x) = static_cast<float>(door.open);
+        (door.along == 0 ? latch.x : latch.z) = door.width > 0 ? 1.0f : -1.0f;
+        const Vec3 from = feet - door.hinge;
+        if (dot(from, latch) > 0 || dot(from, out) < 0) dir = normalize(dir + latch);  // brushing it on the way through
+        else dir = normalize(horizontal(door.hinge + out * (std::fabs(door.width) + 0.7f) + latch * 0.7f - feet));
+    }
+
     // Slide-hop down a long, flat, straight run, like a player would.
     const float speed = length(horizontal(body.velocity));
     if (next_ + 4 < route_.size() && speed > 6.5f) {
@@ -391,7 +408,10 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
     // A semi-automatic needs the trigger let go between shots.
     if (me.weapon().semiAuto && me.gun().triggerHeld) cmd.fire = false;
     // A gun that is only accurate standing still: plant your feet to shoot.
-    if (me.weapon().moveSpread > 0 && target >= 0 && visibleFor_ > config_.reactionSeconds * 0.7f) move = Vec3{};
+    if (me.weapon().moveSpread > 0 && target >= 0 && visibleFor_ > config_.reactionSeconds * 0.7f) {
+        move = Vec3{};
+        progressTimer_ = 0;  // standing still on purpose isn't being stuck
+    }
     // Swap only with a full enough magazine to be worth it, never mid-spray.
     if (preferredGun_ != me.activeGun && !cmd.fire && me.gun().burstIndex == 0) cmd.selectWeapon = preferredGun_;
 

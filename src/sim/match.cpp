@@ -217,16 +217,22 @@ void Match::updateIntel() {
 void Match::updateLongshot() {
     if (longshot == Longshot::Waiting && roundClock >= config.longshotAt) longshot = Longshot::Ready;
     if (longshot != Longshot::Ready) return;
+    // The closest wins if two arrive together. Taking the first in the list would favour the
+    // west team, whose fighters come first.
+    int taker = -1;
+    float closest = 1.0f;
     for (std::size_t i = 0; i < world.fighters.size(); ++i) {
         const Fighter& f = world.fighters[i];
         const Vec3 d = f.body.position - map.longshotSpot;
-        if (!f.health.alive() || length(horizontal(d)) > 1.0f || std::fabs(d.y) > 1.2f) continue;
-        world.give(static_cast<int>(i), kLongshot);
-        longshot = Longshot::Taken;
-        longshotTakenBy = static_cast<int>(i);
-        feed.push_back({static_cast<int>(i), -1, false, matchTime, kLongshot});
-        return;
+        if (!f.health.alive() || length(horizontal(d)) > closest || std::fabs(d.y) > 1.2f) continue;
+        closest = length(horizontal(d));
+        taker = static_cast<int>(i);
     }
+    if (taker < 0) return;
+    world.give(taker, kLongshot);
+    longshot = Longshot::Taken;
+    longshotTakenBy = taker;
+    feed.push_back({taker, -1, false, matchTime, kLongshot});
 }
 
 void Match::step(const std::vector<Command>& human) {

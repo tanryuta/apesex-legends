@@ -216,12 +216,12 @@ bool play(Stage& stage, const Options& options) {
         hud.showPattern = pattern;
         hud.scoreboard = IsKeyDown(KEY_TAB) && !paused;
         hud.shopping = shopping && !paused;
-        drawHud(session, feedback, stage.scene, settings, hud);
+        if (!paused) drawHud(session, feedback, stage.scene, settings, hud);
         if (hud.shopping)
             if (const int gun = drawBuyMenu(session, stage.scene, settings); gun >= 0) input.buy(gun);
         if (noticeAge < 1.5f)
-            ui::text(TextFormat("Mouse speed %.2f", static_cast<double>(settings.sensitivity)), ui::width() / 2, 440, 26, ui::kInk, ui::Align::Centre);
-        if (debug) drawDebug(session, viewer, timing);
+            ui::label(TextFormat("Mouse speed %.2f", static_cast<double>(settings.sensitivity)), ui::width() / 2, 460, 22);
+        if (debug && !paused) drawDebug(session, viewer, timing);
         if (paused) {
             const PauseMenu::Choice choice = pause.run(settings);
             if (choice == PauseMenu::Choice::Resume) {

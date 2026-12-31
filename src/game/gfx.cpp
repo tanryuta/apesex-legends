@@ -34,12 +34,34 @@ uniform float grid;
 uniform float shine;
 uniform float glow;
 uniform float rim;
+uniform sampler2D shadowMap;   // how far the sun's light gets, seen from the sun
+uniform mat4 sunView, sunProjection;  // from the world to that picture
+uniform float shadows;         // 0 until there is one
 out vec4 finalColor;
 
 const vec3 sun = normalize(vec3(-0.45, 0.8, 0.35));
 const vec3 sunColour = vec3(1.0, 0.94, 0.82);
 const vec3 sky = vec3(0.62, 0.72, 0.86);
 const vec3 bounce = vec3(0.36, 0.32, 0.28);
+
+// 0 in the sun, 1 in shade, in between at the edges.
+float shade(vec3 n) {
+    vec4 p = sunProjection * sunView * vec4(fragPosition + n * 0.06, 1.0);  // off the surface, so it doesn't shade itself
+    vec3 at = p.xyz * 0.5 + 0.5;
+    if (any(lessThan(at, vec3(0.0))) || any(greaterThan(at, vec3(1.0)))) return 0.0;
+    vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
+    float dark = 0.0;
+    for (int x = -1; x <= 1; ++x)
+        for (int y = -1; y <= 1; ++y) dark += at.z - 0.0002 > texture(shadowMap, at.xy + vec2(x, y) * texel).r ? 1.0 : 0.0;
+    return dark / 9.0;
+}
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
 
 void main() {
     vec3 n = normalize(fragNormal);
@@ -55,10 +77,12 @@ void main() {
         float line = smoothstep(0.465, 0.5, max(g.x, g.y));
         float check = mod(floor(uv.x * 0.5) + floor(uv.y * 0.5), 2.0);
         base *= 1.0 - grid * (0.35 * line + 0.05 * check);
+        base *= 0.93 + 0.1 * noise(uv * 0.45) + 0.04 * noise(uv * 3.0);  // weathering, so big walls aren't one flat colour
     }
 
     vec3 v = normalize(viewPos - fragPosition);
     float diffuse = max(dot(n, sun), 0.0);
+    if (grid > 0.0 && shadows > 0.0) diffuse *= 1.0 - 0.6 * shade(n);
     vec3 ambient = mix(bounce, sky, 0.5 + 0.5 * n.y) * 0.62;
     vec3 colour = base * (ambient + sunColour * diffuse * 0.78);
     vec3 h = normalize(sun + v);
@@ -152,6 +176,10 @@ void Kit::load() {
     viewLoc_ = GetShaderLocation(shader, "viewPos");
     fogLoc_ = GetShaderLocation(shader, "fogColor");
     fogDensityLoc_ = GetShaderLocation(shader, "fogDensity");
+    shadowMapLoc_ = GetShaderLocation(shader, "shadowMap");
+    sunViewLoc_ = GetShaderLocation(shader, "sunView");
+    sunProjectionLoc_ = GetShaderLocation(shader, "sunProjection");
+    shadowsLoc_ = GetShaderLocation(shader, "shadows");
     cube_ = GenMeshCube(1, 1, 1);
     sphere_ = GenMeshSphere(1, 14, 20);
     sphereLow_ = GenMeshSphere(1, 8, 12);
@@ -170,6 +198,7 @@ void Kit::unload() {
     UnloadMesh(sphereLow_);
     UnloadMesh(cylinder_);
     UnloadMesh(torus_);
+    if (shadowMap_ != 0) rlUnloadFramebuffer(shadowBuffer_);  // takes the texture with it
     UnloadShader(shader);
     UnloadShader(skyShader_);
 }
@@ -188,6 +217,45 @@ void Kit::begin(sim::Vec3 eye, Color fog, float fogDensity) {
     SetShaderValue(shader, fogLoc_, f, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader, fogDensityLoc_, &fogDensity, SHADER_UNIFORM_FLOAT);
     last_ = {-1, -1, -1, -1};
+    const float shadows = shadowMap_ != 0 ? 1.0f : 0.0f;
+    SetShaderValue(shader, shadowsLoc_, &shadows, SHADER_UNIFORM_FLOAT);
+    if (shadowMap_ == 0) return;
+    const int slot = 10;  // raylib uses the first few for its own textures
+    rlEnableShader(shader.id);
+    rlActiveTextureSlot(slot);
+    rlEnableTexture(shadowMap_);
+    rlSetUniform(shadowMapLoc_, &slot, RL_SHADER_UNIFORM_INT, 1);
+    rlActiveTextureSlot(0);
+}
+
+void Kit::bakeShadows(const std::function<void()>& drawLevel) {
+    constexpr int kSize = 4096;
+    constexpr float kAcross = 96;  // metres: the whole arena, corner to corner
+    if (shadowMap_ == 0) {
+        shadowBuffer_ = rlLoadFramebuffer();
+        shadowMap_ = rlLoadTextureDepth(kSize, kSize, false);
+        rlFramebufferAttach(shadowBuffer_, shadowMap_, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+    }
+    RenderTexture2D target{};
+    target.id = shadowBuffer_;
+    target.texture.width = target.texture.height = kSize;
+
+    Camera3D sun{};  // looking along the light in kFragment, from outside the arena
+    sun.position = {-0.45f * 80, 0.8f * 80, 0.35f * 80};
+    sun.up = {0, 1, 0};
+    sun.fovy = kAcross;
+    sun.projection = CAMERA_ORTHOGRAPHIC;
+    BeginTextureMode(target);
+    rlClearScreenBuffers();
+    BeginMode3D(sun);
+    const Matrix view = rlGetMatrixModelview(), projection = rlGetMatrixProjection();
+    const float off = 0;
+    SetShaderValue(shader, shadowsLoc_, &off, SHADER_UNIFORM_FLOAT);
+    drawLevel();
+    EndMode3D();
+    EndTextureMode();
+    SetShaderValueMatrix(shader, sunViewLoc_, view);
+    SetShaderValueMatrix(shader, sunProjectionLoc_, projection);
 }
 
 void Kit::draw(const Mesh& m, const Frame& f, Color c, const Finish& finish) {
