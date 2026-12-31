@@ -132,7 +132,8 @@ NavGraph NavGraph::build(const ArenaMap& map) {
     for (std::size_t i = 0; i < g.nodes.size(); ++i) {
         const Vec3 a = g.nodes[i].position;
         const int c = g.nodes[i].cell % g.columns_, r = g.nodes[i].cell / g.columns_;
-        for (const auto& [dc, dr] : {std::pair{2, 0}, {-2, 0}, {0, 2}, {0, -2}}) {
+        static const std::pair<int, int> kJumps[] = {{2, 0}, {-2, 0}, {0, 2}, {0, -2}};
+        for (const auto& [dc, dr] : kJumps) {
             if (r + dr < 0 || r + dr >= g.rows_ || c + dc < 0 || c + dc >= g.columns_) continue;
             for (const int j : g.cells_[static_cast<std::size_t>((r + dr) * g.columns_ + c + dc)]) {
                 const Vec3 b = g.nodes[static_cast<std::size_t>(j)].position;
