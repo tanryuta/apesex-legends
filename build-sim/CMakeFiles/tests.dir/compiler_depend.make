@@ -6,8 +6,10 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
   /home/claude/apesex-legends/src/sim/bot.hpp \
   /home/claude/apesex-legends/src/sim/geometry.hpp \
   /home/claude/apesex-legends/src/sim/health.hpp \
+  /home/claude/apesex-legends/src/sim/map.hpp \
   /home/claude/apesex-legends/src/sim/math.hpp \
   /home/claude/apesex-legends/src/sim/movement.hpp \
+  /home/claude/apesex-legends/src/sim/nav.hpp \
   /home/claude/apesex-legends/src/sim/weapon.hpp \
   /home/claude/apesex-legends/src/sim/world.hpp \
   /home/claude/apesex-legends/third_party/doctest/doctest.h \
@@ -492,15 +494,9 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
 
 /usr/include/x86_64-linux-gnu/bits/sigstack.h:
 
-/usr/include/c++/13/cstdio:
+/usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h:
 
-/usr/include/x86_64-linux-gnu/bits/types/__sigset_t.h:
-
-/usr/include/c++/13/bits/charconv.h:
-
-/usr/include/c++/13/fstream:
-
-/usr/include/x86_64-linux-gnu/bits/sigevent-consts.h:
+/usr/include/x86_64-linux-gnu/bits/siginfo-consts.h:
 
 /usr/include/c++/13/concepts:
 
@@ -518,9 +514,9 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
 
 /usr/include/c++/13/bits/uses_allocator.h:
 
-/usr/include/c++/13/bits/stl_multiset.h:
-
 /usr/include/c++/13/bits/postypes.h:
+
+/usr/include/c++/13/bits/stl_multiset.h:
 
 /usr/include/x86_64-linux-gnu/bits/mathcalls-narrow.h:
 
@@ -612,6 +608,8 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
 
 /usr/include/c++/13/cerrno:
 
+/usr/include/c++/13/bits/locale_facets_nonio.tcc:
+
 /usr/include/c++/13/bits/ranges_algo.h:
 
 /usr/include/c++/13/bits/invoke.h:
@@ -652,10 +650,6 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
 
 /usr/include/c++/13/bits/basic_ios.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h:
-
-/usr/include/x86_64-linux-gnu/bits/siginfo-consts.h:
-
 /usr/include/c++/13/bits/stringfwd.h:
 
 /usr/include/c++/13/bits/iterator_concepts.h:
@@ -665,6 +659,8 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
 /usr/include/c++/13/bits/specfun.h:
 
 /usr/include/c++/13/bits/basic_string.h:
+
+/home/claude/apesex-legends/src/sim/nav.hpp:
 
 /usr/include/c++/13/tr1/poly_laguerre.tcc:
 
@@ -688,17 +684,25 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
 
 /usr/include/c++/13/bits/basic_string.tcc:
 
+/usr/include/x86_64-linux-gnu/bits/types/__sigset_t.h:
+
+/usr/include/c++/13/bits/charconv.h:
+
+/usr/include/c++/13/cstdio:
+
+/usr/include/c++/13/fstream:
+
+/usr/include/x86_64-linux-gnu/bits/sigevent-consts.h:
+
 /usr/include/c++/13/bits/stl_bvector.h:
 
 /usr/include/c++/13/bits/allocator.h:
 
-/usr/include/alloca.h:
-
-/usr/include/c++/13/bits/refwrap.h:
-
-/usr/include/c++/13/bits/fstream.tcc:
-
 /usr/include/c++/13/algorithm:
+
+/home/claude/apesex-legends/src/sim/map.hpp:
+
+/usr/include/x86_64-linux-gnu/bits/pthreadtypes.h:
 
 /usr/include/c++/13/bits/memoryfwd.h:
 
@@ -758,10 +762,6 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
 
 /home/claude/apesex-legends/src/sim/movement.hpp:
 
-/usr/include/c++/13/cstdint:
-
-/usr/include/c++/13/cstdlib:
-
 /usr/include/c++/13/cctype:
 
 /usr/include/x86_64-linux-gnu/bits/types/struct_tm.h:
@@ -775,6 +775,10 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
 /home/claude/apesex-legends/src/sim/weapon.hpp:
 
 /usr/include/c++/13/tr1/legendre_function.tcc:
+
+/usr/include/c++/13/utility:
+
+/usr/include/c++/13/bits/stl_heap.h:
 
 /usr/include/c++/13/bits/std_abs.h:
 
@@ -795,6 +799,12 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
 /home/claude/apesex-legends/third_party/doctest/doctest.h:
 
 /usr/include/x86_64-linux-gnu/bits/getopt_core.h:
+
+/usr/include/alloca.h:
+
+/usr/include/c++/13/bits/refwrap.h:
+
+/usr/include/c++/13/bits/fstream.tcc:
 
 /usr/include/x86_64-linux-gnu/bits/endianness.h:
 
@@ -862,11 +872,9 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
 
 /usr/include/c++/13/bits/locale_facets_nonio.h:
 
-/usr/include/c++/13/bits/locale_facets_nonio.tcc:
+/usr/include/c++/13/cstdint:
 
-/usr/include/c++/13/bits/stl_heap.h:
-
-/usr/include/c++/13/utility:
+/usr/include/c++/13/cstdlib:
 
 /usr/include/c++/13/cstring:
 
@@ -1061,8 +1069,6 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: /home/claude/apesex-legends/tests/tests.
 /usr/include/c++/13/climits:
 
 /usr/include/x86_64-linux-gnu/bits/posix_opt.h:
-
-/usr/include/x86_64-linux-gnu/bits/pthreadtypes.h:
 
 /usr/include/x86_64-linux-gnu/bits/sched.h:
 

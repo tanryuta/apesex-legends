@@ -23,7 +23,7 @@ endif()
 # The rules of the game. It must never link to raylib.
 add_library(sim STATIC
   src/sim/bot.cpp src/sim/geometry.cpp src/sim/health.cpp
-  src/sim/movement.cpp src/sim/weapon.cpp src/sim/world.cpp)
+  src/sim/map.cpp src/sim/movement.cpp src/sim/nav.cpp src/sim/weapon.cpp src/sim/world.cpp)
 target_link_libraries(sim PRIVATE warnings)
 
 add_executable(balance_sim src/headless/main.cpp)

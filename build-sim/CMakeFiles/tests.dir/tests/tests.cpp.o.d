@@ -293,4 +293,6 @@ CMakeFiles/tests.dir/tests/tests.cpp.o: \
  /usr/include/c++/13/array \
  /home/claude/apesex-legends/tests/../src/sim/health.hpp \
  /home/claude/apesex-legends/tests/../src/sim/movement.hpp \
- /home/claude/apesex-legends/tests/../src/sim/weapon.hpp
+ /home/claude/apesex-legends/tests/../src/sim/weapon.hpp \
+ /home/claude/apesex-legends/tests/../src/sim/nav.hpp \
+ /home/claude/apesex-legends/tests/../src/sim/map.hpp

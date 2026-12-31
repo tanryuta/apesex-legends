@@ -7,8 +7,10 @@ CMakeFiles/tests.dir/tests/tests.cpp.o
  /home/claude/apesex-legends/src/sim/bot.hpp
  /home/claude/apesex-legends/src/sim/geometry.hpp
  /home/claude/apesex-legends/src/sim/health.hpp
+ /home/claude/apesex-legends/src/sim/map.hpp
  /home/claude/apesex-legends/src/sim/math.hpp
  /home/claude/apesex-legends/src/sim/movement.hpp
+ /home/claude/apesex-legends/src/sim/nav.hpp
  /home/claude/apesex-legends/src/sim/weapon.hpp
  /home/claude/apesex-legends/src/sim/world.hpp
  /home/claude/apesex-legends/third_party/doctest/doctest.h

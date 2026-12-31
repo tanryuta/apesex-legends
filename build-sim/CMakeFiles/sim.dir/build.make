@@ -111,10 +111,24 @@ CMakeFiles/sim.dir/src/sim/health.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/sim.dir/src/sim/health.cpp.s"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/claude/apesex-legends/src/sim/health.cpp -o CMakeFiles/sim.dir/src/sim/health.cpp.s
 
+CMakeFiles/sim.dir/src/sim/map.cpp.o: CMakeFiles/sim.dir/flags.make
+CMakeFiles/sim.dir/src/sim/map.cpp.o: /home/claude/apesex-legends/src/sim/map.cpp
+CMakeFiles/sim.dir/src/sim/map.cpp.o: CMakeFiles/sim.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/claude/apesex-legends/build-sim/CMakeFiles --progress-num=$(CMAKE_PROGRESS_4) "Building CXX object CMakeFiles/sim.dir/src/sim/map.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/sim.dir/src/sim/map.cpp.o -MF CMakeFiles/sim.dir/src/sim/map.cpp.o.d -o CMakeFiles/sim.dir/src/sim/map.cpp.o -c /home/claude/apesex-legends/src/sim/map.cpp
+
+CMakeFiles/sim.dir/src/sim/map.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/sim.dir/src/sim/map.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/claude/apesex-legends/src/sim/map.cpp > CMakeFiles/sim.dir/src/sim/map.cpp.i
+
+CMakeFiles/sim.dir/src/sim/map.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/sim.dir/src/sim/map.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/claude/apesex-legends/src/sim/map.cpp -o CMakeFiles/sim.dir/src/sim/map.cpp.s
+
 CMakeFiles/sim.dir/src/sim/movement.cpp.o: CMakeFiles/sim.dir/flags.make
 CMakeFiles/sim.dir/src/sim/movement.cpp.o: /home/claude/apesex-legends/src/sim/movement.cpp
 CMakeFiles/sim.dir/src/sim/movement.cpp.o: CMakeFiles/sim.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/claude/apesex-legends/build-sim/CMakeFiles --progress-num=$(CMAKE_PROGRESS_4) "Building CXX object CMakeFiles/sim.dir/src/sim/movement.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/claude/apesex-legends/build-sim/CMakeFiles --progress-num=$(CMAKE_PROGRESS_5) "Building CXX object CMakeFiles/sim.dir/src/sim/movement.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/sim.dir/src/sim/movement.cpp.o -MF CMakeFiles/sim.dir/src/sim/movement.cpp.o.d -o CMakeFiles/sim.dir/src/sim/movement.cpp.o -c /home/claude/apesex-legends/src/sim/movement.cpp
 
 CMakeFiles/sim.dir/src/sim/movement.cpp.i: cmake_force
@@ -125,10 +139,24 @@ CMakeFiles/sim.dir/src/sim/movement.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/sim.dir/src/sim/movement.cpp.s"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/claude/apesex-legends/src/sim/movement.cpp -o CMakeFiles/sim.dir/src/sim/movement.cpp.s
 
+CMakeFiles/sim.dir/src/sim/nav.cpp.o: CMakeFiles/sim.dir/flags.make
+CMakeFiles/sim.dir/src/sim/nav.cpp.o: /home/claude/apesex-legends/src/sim/nav.cpp
+CMakeFiles/sim.dir/src/sim/nav.cpp.o: CMakeFiles/sim.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/claude/apesex-legends/build-sim/CMakeFiles --progress-num=$(CMAKE_PROGRESS_6) "Building CXX object CMakeFiles/sim.dir/src/sim/nav.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/sim.dir/src/sim/nav.cpp.o -MF CMakeFiles/sim.dir/src/sim/nav.cpp.o.d -o CMakeFiles/sim.dir/src/sim/nav.cpp.o -c /home/claude/apesex-legends/src/sim/nav.cpp
+
+CMakeFiles/sim.dir/src/sim/nav.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/sim.dir/src/sim/nav.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/claude/apesex-legends/src/sim/nav.cpp > CMakeFiles/sim.dir/src/sim/nav.cpp.i
+
+CMakeFiles/sim.dir/src/sim/nav.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/sim.dir/src/sim/nav.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/claude/apesex-legends/src/sim/nav.cpp -o CMakeFiles/sim.dir/src/sim/nav.cpp.s
+
 CMakeFiles/sim.dir/src/sim/weapon.cpp.o: CMakeFiles/sim.dir/flags.make
 CMakeFiles/sim.dir/src/sim/weapon.cpp.o: /home/claude/apesex-legends/src/sim/weapon.cpp
 CMakeFiles/sim.dir/src/sim/weapon.cpp.o: CMakeFiles/sim.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/claude/apesex-legends/build-sim/CMakeFiles --progress-num=$(CMAKE_PROGRESS_5) "Building CXX object CMakeFiles/sim.dir/src/sim/weapon.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/claude/apesex-legends/build-sim/CMakeFiles --progress-num=$(CMAKE_PROGRESS_7) "Building CXX object CMakeFiles/sim.dir/src/sim/weapon.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/sim.dir/src/sim/weapon.cpp.o -MF CMakeFiles/sim.dir/src/sim/weapon.cpp.o.d -o CMakeFiles/sim.dir/src/sim/weapon.cpp.o -c /home/claude/apesex-legends/src/sim/weapon.cpp
 
 CMakeFiles/sim.dir/src/sim/weapon.cpp.i: cmake_force
@@ -142,7 +170,7 @@ CMakeFiles/sim.dir/src/sim/weapon.cpp.s: cmake_force
 CMakeFiles/sim.dir/src/sim/world.cpp.o: CMakeFiles/sim.dir/flags.make
 CMakeFiles/sim.dir/src/sim/world.cpp.o: /home/claude/apesex-legends/src/sim/world.cpp
 CMakeFiles/sim.dir/src/sim/world.cpp.o: CMakeFiles/sim.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/claude/apesex-legends/build-sim/CMakeFiles --progress-num=$(CMAKE_PROGRESS_6) "Building CXX object CMakeFiles/sim.dir/src/sim/world.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/claude/apesex-legends/build-sim/CMakeFiles --progress-num=$(CMAKE_PROGRESS_8) "Building CXX object CMakeFiles/sim.dir/src/sim/world.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/sim.dir/src/sim/world.cpp.o -MF CMakeFiles/sim.dir/src/sim/world.cpp.o.d -o CMakeFiles/sim.dir/src/sim/world.cpp.o -c /home/claude/apesex-legends/src/sim/world.cpp
 
 CMakeFiles/sim.dir/src/sim/world.cpp.i: cmake_force
@@ -158,7 +186,9 @@ sim_OBJECTS = \
 "CMakeFiles/sim.dir/src/sim/bot.cpp.o" \
 "CMakeFiles/sim.dir/src/sim/geometry.cpp.o" \
 "CMakeFiles/sim.dir/src/sim/health.cpp.o" \
+"CMakeFiles/sim.dir/src/sim/map.cpp.o" \
 "CMakeFiles/sim.dir/src/sim/movement.cpp.o" \
+"CMakeFiles/sim.dir/src/sim/nav.cpp.o" \
 "CMakeFiles/sim.dir/src/sim/weapon.cpp.o" \
 "CMakeFiles/sim.dir/src/sim/world.cpp.o"
 
@@ -168,12 +198,14 @@ sim_EXTERNAL_OBJECTS =
 libsim.a: CMakeFiles/sim.dir/src/sim/bot.cpp.o
 libsim.a: CMakeFiles/sim.dir/src/sim/geometry.cpp.o
 libsim.a: CMakeFiles/sim.dir/src/sim/health.cpp.o
+libsim.a: CMakeFiles/sim.dir/src/sim/map.cpp.o
 libsim.a: CMakeFiles/sim.dir/src/sim/movement.cpp.o
+libsim.a: CMakeFiles/sim.dir/src/sim/nav.cpp.o
 libsim.a: CMakeFiles/sim.dir/src/sim/weapon.cpp.o
 libsim.a: CMakeFiles/sim.dir/src/sim/world.cpp.o
 libsim.a: CMakeFiles/sim.dir/build.make
 libsim.a: CMakeFiles/sim.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/claude/apesex-legends/build-sim/CMakeFiles --progress-num=$(CMAKE_PROGRESS_7) "Linking CXX static library libsim.a"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/claude/apesex-legends/build-sim/CMakeFiles --progress-num=$(CMAKE_PROGRESS_9) "Linking CXX static library libsim.a"
 	$(CMAKE_COMMAND) -P CMakeFiles/sim.dir/cmake_clean_target.cmake
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/sim.dir/link.txt --verbose=$(VERBOSE)
 

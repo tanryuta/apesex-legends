@@ -261,6 +261,30 @@ src/sim/health.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/health.cpp.s
 .PHONY : src/sim/health.cpp.s
 
+src/sim/map.o: src/sim/map.cpp.o
+.PHONY : src/sim/map.o
+
+# target to build an object file
+src/sim/map.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/map.cpp.o
+.PHONY : src/sim/map.cpp.o
+
+src/sim/map.i: src/sim/map.cpp.i
+.PHONY : src/sim/map.i
+
+# target to preprocess a source file
+src/sim/map.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/map.cpp.i
+.PHONY : src/sim/map.cpp.i
+
+src/sim/map.s: src/sim/map.cpp.s
+.PHONY : src/sim/map.s
+
+# target to generate assembly for a file
+src/sim/map.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/map.cpp.s
+.PHONY : src/sim/map.cpp.s
+
 src/sim/movement.o: src/sim/movement.cpp.o
 .PHONY : src/sim/movement.o
 
@@ -284,6 +308,30 @@ src/sim/movement.s: src/sim/movement.cpp.s
 src/sim/movement.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/movement.cpp.s
 .PHONY : src/sim/movement.cpp.s
+
+src/sim/nav.o: src/sim/nav.cpp.o
+.PHONY : src/sim/nav.o
+
+# target to build an object file
+src/sim/nav.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/nav.cpp.o
+.PHONY : src/sim/nav.cpp.o
+
+src/sim/nav.i: src/sim/nav.cpp.i
+.PHONY : src/sim/nav.i
+
+# target to preprocess a source file
+src/sim/nav.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/nav.cpp.i
+.PHONY : src/sim/nav.cpp.i
+
+src/sim/nav.s: src/sim/nav.cpp.s
+.PHONY : src/sim/nav.s
+
+# target to generate assembly for a file
+src/sim/nav.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/sim/nav.cpp.s
+.PHONY : src/sim/nav.cpp.s
 
 src/sim/weapon.o: src/sim/weapon.cpp.o
 .PHONY : src/sim/weapon.o
@@ -381,9 +429,15 @@ help:
 	@echo "... src/sim/health.o"
 	@echo "... src/sim/health.i"
 	@echo "... src/sim/health.s"
+	@echo "... src/sim/map.o"
+	@echo "... src/sim/map.i"
+	@echo "... src/sim/map.s"
 	@echo "... src/sim/movement.o"
 	@echo "... src/sim/movement.i"
 	@echo "... src/sim/movement.s"
+	@echo "... src/sim/nav.o"
+	@echo "... src/sim/nav.i"
+	@echo "... src/sim/nav.s"
 	@echo "... src/sim/weapon.o"
 	@echo "... src/sim/weapon.i"
 	@echo "... src/sim/weapon.s"
