@@ -459,6 +459,105 @@ TEST_CASE("movement: a zipline carries you towards the end you face") {
     CHECK(rideFacing(-kPi / 2).position.x < -4);  // facing -X
 }
 
+#include "../src/sim/map.hpp"
+
+namespace {
+
+// How far your eyes are from a vertical rope's line, across.
+float eyeFromRope(const Body& b, const Rope& r) { return length(horizontal(b.eye() - r.a)); }
+
+bool inSolids(const Body& b, const std::vector<Box>& solids) {
+    for (const Box& s : solids)
+        if (overlaps(b.bounds(), s)) return true;
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("movement: on a climbing rope you hang beside it, so the camera is never inside it") {
+    Rope rope{{0, 0.3f, 0}, {0, 20, 0}, false, {}};
+    Body b = standingAt({0, 0.01f, 0.6f});  // reaching it from +Z
+    Command c;
+    c.use = true;
+    updateMovement(b, c, makeDuelField(), {}, {rope}, MoveTuning{}, kStep);
+    REQUIRE(b.rope == 0);
+    CHECK(b.ropeSide.z == Approx(1.0f));  // the side you came from
+    // Turn all the way round and look up and down while climbing: the eyes stay clear of the
+    // rope (and its knots, 6 cm across) the whole way, so every direction can be seen.
+    c.use = false;
+    for (int i = 0; i < 120; ++i) {
+        c.yaw = static_cast<float>(i) * 0.1f;
+        c.pitch = std::sin(static_cast<float>(i) * 0.2f) * 1.4f;
+        updateMovement(b, c, makeDuelField(), {}, {rope}, MoveTuning{}, kStep);
+        REQUIRE(b.rope == 0);
+        CHECK(eyeFromRope(b, rope) > 0.3f);
+    }
+    CHECK(b.position.y > 5);  // and it still climbs
+}
+
+TEST_CASE("movement: a wall on your side of a rope moves you round it, not into the wall") {
+    auto solids = makeDuelField();
+    solids.push_back(Box{{-5, 0, -4}, {5, 10, -0.5f}});  // wall face 0.5 m behind the rope
+    Rope rope{{0, 0.3f, 0}, {0, 8, 0}, false, {}};
+    Body b = standingAt({0, 0.01f, 0});  // right under it, so you hang where you face away from
+    Command c;
+    c.use = true;
+    c.yaw = kPi;  // facing +Z, which would put you against the wall
+    updateMovement(b, c, solids, {}, {rope}, MoveTuning{}, kStep);
+    REQUIRE(b.rope == 0);
+    CHECK(std::fabs(b.ropeSide.x) == Approx(1.0f));
+    c.use = false;
+    for (int i = 0; i < 60; ++i) {
+        updateMovement(b, c, solids, {}, {rope}, MoveTuning{}, kStep);
+        CHECK_FALSE(inSolids(b, solids));
+        CHECK(eyeFromRope(b, rope) > 0.3f);
+    }
+}
+
+TEST_CASE("movement: the Packhouse ropes keep your view clear and still reach the roof") {
+    static const ArenaMap map = makeBananaworks();
+    const Rope& rope = map.ropes[0];  // the north wall's rope
+    REQUIRE(rope.climbing());
+    // From the yard straight out from the wall, and from either side along it.
+    for (const Vec3 from : {Vec3{0, 0, 0.7f}, Vec3{0.7f, 0, 0.1f}, Vec3{-0.7f, 0, 0.1f}}) {
+        CAPTURE(from.x);
+        Body b = standingAt(Vec3{rope.a.x, 0.01f, rope.a.z} + from);
+        int rode = 0;
+        for (int step = 0; step < 60 * 4; ++step) {
+            Command c;
+            c.use = step == 0;
+            c.yaw = static_cast<float>(step) * 0.05f;  // looking round as you go
+            updateMovement(b, c, map.solids, map.ramps, map.ropes, MoveTuning{}, kStep);
+            if (b.rope < 0) continue;
+            ++rode;
+            CHECK(eyeFromRope(b, rope) > 0.3f);
+            CHECK_FALSE(inSolids(b, map.solids));
+        }
+        CHECK(rode > 60);
+        CHECK(b.rope == -1);
+        CHECK(b.position.y == Approx(7.3f).epsilon(0.01));  // on the roof
+        CHECK(b.position.z < 7);
+    }
+}
+
+TEST_CASE("world: you can shoot while riding a rope") {
+    std::vector<Box> solids = makeDuelField();
+    World w(solids, 3);
+    w.ropes = {Rope{{0, 0.3f, -0.6f}, {0, 20, -0.6f}, false, {}}};
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    w.addFighter(1, {500, 0.01f, 0}, 0);
+    std::vector<Command> commands(2);
+    commands[0].use = true;
+    w.step(commands);
+    REQUIRE(w.fighters[0].body.rope == 0);
+    commands[0].use = false;
+    commands[0].fire = true;
+    commands[0].yaw = kPi / 2;  // turned away from the rope
+    for (int i = 0; i < 30; ++i) w.step(commands);
+    CHECK(w.fighters[0].body.rope == 0);
+    CHECK(w.fighters[0].stats.shotsFired > 3);
+}
+
 TEST_CASE("movement: landing fast keeps the speed for a moment instead of stopping dead") {
     Body b = standingAt({});
     b.velocity = {0, 0, -11};

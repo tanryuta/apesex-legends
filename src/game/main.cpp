@@ -910,7 +910,7 @@ int main(int argc, char** argv) {
             scene.kit.sphere({{r, 0, 0}, {0, r, 0}, {0, 0, r}, m.position},
                              Color{255, 226, 150, static_cast<unsigned char>(255 * (1 - m.age / 0.15f))}, {0, 0, 1, 0});
         }
-        if (!overview && !options.chase && view.health.alive() && view.body.rope < 0 && !(hud.scoped && ads > 0.8f)) {
+        if (!overview && !options.chase && view.health.alive() && !(hud.scoped && ads > 0.8f)) {  // on ropes too
             rlDrawRenderBatchActive();
             glClear(kDepthBufferBit);
             const Look& l = looks[static_cast<std::size_t>(viewer)];
