@@ -967,10 +967,10 @@ TEST_CASE("gunplay: the Scattergun's pellets go out in the same ring every time"
 }
 
 TEST_CASE("gunplay: the Scattergun wins up close and fades with range") {
-    const float close = scatterBlast(2.5f, true), far = scatterBlast(22, true);
+    const float close = scatterBlast(2.5f, true), distant = scatterBlast(22, true);  // "far" is a macro on Windows
     CHECK(close >= 90);     // most of the 108 lands point blank
     CHECK(close < 175);     // but one blast never kills from full health and shield
-    CHECK(far < close * 0.45f);
+    CHECK(distant < close * 0.45f);
 }
 
 namespace {
