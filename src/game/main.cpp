@@ -396,7 +396,7 @@ void saveShowcase(Scene& s, const std::string& file) {
     for (int i = 0; i < 3; ++i)
         world.addFighter(i == 1 ? 1 : 0, {static_cast<float>(i - 1) * 1.15f, 0, 0}, yaws[i], i == 1 ? 1 : 0);
     LevelView floor;
-    floor.build(world.solids, {sim::Surface::Ground}, {0}, {}, false);
+    floor.build(s.kit, world.solids, {sim::Surface::Ground}, {0}, {}, false);
     const Vec3 eye{0.5f, 1.6f, 3.1f};
     for (int frame = 0; frame < 3; ++frame) {
         Camera3D camera{};
@@ -496,11 +496,11 @@ int main(int argc, char** argv) {
             }
             practiceBots.emplace_back(config, 100 + i);
         }
-        scene.level.build(practice->solids, {}, {}, practice->ramps, false);
+        scene.level.build(scene.kit, practice->solids, {}, {}, practice->ramps, false);
     } else {
         nav = std::make_shared<const sim::NavGraph>(sim::NavGraph::build(map));
         newMatch();
-        scene.level.build(map.solids, map.surfaces, map.tints, map.ramps, true);
+        scene.level.build(scene.kit, map.solids, map.surfaces, map.tints, map.ramps, true);
     }
     const auto world = [&]() -> sim::World& { return practice ? *practice : match->world; };
     const int fighters = static_cast<int>(world().fighters.size());

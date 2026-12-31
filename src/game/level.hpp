@@ -9,7 +9,8 @@
 class LevelView {
 public:
     // `surfaces` and `tints` may be empty (the practice arena), which draws plain concrete.
-    void build(const std::vector<sim::Box>& solids, const std::vector<sim::Surface>& surfaces,
+    // Bakes everything that never moves into a few meshes, one per colour.
+    void build(const gfx::Kit& kit, const std::vector<sim::Box>& solids, const std::vector<sim::Surface>& surfaces,
                const std::vector<int>& tints, const std::vector<sim::Ramp>& ramps, bool scenery);
     void unload();
     void draw(gfx::Kit& kit, const sim::World& world, float time) const;
@@ -19,9 +20,10 @@ public:
     void drawShadow(gfx::Kit& kit, const sim::World& world, sim::Vec3 feet) const;
 
 private:
-    std::vector<sim::Box> solids_;
-    std::vector<sim::Surface> surfaces_;
-    std::vector<int> tints_;
-    std::vector<Mesh> ramps_;
-    bool scenery_ = false;
+    struct Baked {
+        Mesh mesh;
+        Color colour;
+        gfx::Finish finish;
+    };
+    std::vector<Baked> baked_;
 };

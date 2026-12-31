@@ -103,6 +103,7 @@ void Kit::load() {
     fogDensityLoc_ = GetShaderLocation(shader, "fogDensity");
     cube_ = GenMeshCube(1, 1, 1);
     sphere_ = GenMeshSphere(1, 14, 20);
+    sphereLow_ = GenMeshSphere(1, 8, 12);
     cylinder_ = GenMeshCylinder(1, 1, 18);
     torus_ = GenMeshTorus(0.16f, 2.0f, 12, 40);
     material_ = LoadMaterialDefault();
@@ -112,6 +113,7 @@ void Kit::load() {
 void Kit::unload() {
     UnloadMesh(cube_);
     UnloadMesh(sphere_);
+    UnloadMesh(sphereLow_);
     UnloadMesh(cylinder_);
     UnloadMesh(torus_);
     UnloadShader(shader);
@@ -169,14 +171,17 @@ void Kit::limb(sim::Vec3 a, sim::Vec3 b, float radius, Color c, Finish finish) {
     sphere({{r, 0, 0}, {0, r, 0}, {0, 0, r}, b}, c, finish);
 }
 
-void Kit::capsule(sim::Vec3 a, sim::Vec3 b, float radius, Color c, Finish finish) {
+Frame capsuleFrame(sim::Vec3 a, sim::Vec3 b, float radius) {
     const sim::Vec3 d = b - a;
-    const float len = sim::length(d);
-    if (len < 1e-5f) return;
+    const float len = std::max(1e-5f, sim::length(d));
     sim::Vec3 p, q;
     const sim::Vec3 axis = d * (1 / len);
     perpendiculars(axis, p, q);
-    sphere({p * radius, axis * (len / 2 + radius * 0.75f), q * radius, (a + b) * 0.5f}, c, finish);
+    return {p * radius, axis * (len / 2 + radius * 0.75f), q * radius, (a + b) * 0.5f};
+}
+
+void Kit::capsule(sim::Vec3 a, sim::Vec3 b, float radius, Color c, Finish finish) {
+    sphere(capsuleFrame(a, b, radius), c, finish);
 }
 
 void Kit::ring(sim::Vec3 centre, sim::Vec3 axis, float radius, float thickness, Color c, Finish finish) {
@@ -212,6 +217,54 @@ Mesh triangles(const float* xyz, int vertexCount) {
             m.normals[t * 9 + k * 3 + 2] = n.z;
         }
     }
+    UploadMesh(&m, false);
+    return m;
+}
+
+}  // namespace gfx
+
+namespace gfx {
+
+void Batch::add(const Mesh& unit, const Frame& f) {
+    // Normals go through the inverse transpose, which for right-angled axes is each axis
+    // divided by its squared length.
+    const auto inv = [](sim::Vec3 a) { return a * (1 / std::max(1e-12f, sim::dot(a, a))); };
+    const sim::Vec3 nx = inv(f.x), ny = inv(f.y), nz = inv(f.z);
+    const int count = unit.indices ? unit.triangleCount * 3 : unit.vertexCount;
+    for (int k = 0; k < count; ++k) {
+        const int v = unit.indices ? unit.indices[k] : k;
+        const float* p = unit.vertices + v * 3;
+        const float* n = unit.normals + v * 3;
+        const sim::Vec3 at = f.at + f.x * p[0] + f.y * p[1] + f.z * p[2];
+        const sim::Vec3 normal = sim::normalize(nx * n[0] + ny * n[1] + nz * n[2]);
+        positions_.insert(positions_.end(), {at.x, at.y, at.z});
+        normals_.insert(normals_.end(), {normal.x, normal.y, normal.z});
+    }
+}
+
+void Batch::box(sim::Vec3 min, sim::Vec3 max) {
+    // Built by hand rather than from the cube mesh, whose faces share corners.
+    const sim::Vec3 c[8] = {{min.x, min.y, min.z}, {max.x, min.y, min.z}, {max.x, max.y, min.z}, {min.x, max.y, min.z},
+                            {min.x, min.y, max.z}, {max.x, min.y, max.z}, {max.x, max.y, max.z}, {min.x, max.y, max.z}};
+    const int faces[6][4] = {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 4, 7, 3}, {1, 2, 6, 5}, {3, 7, 6, 2}, {0, 1, 5, 4}};
+    const sim::Vec3 normals[6] = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+    for (int f = 0; f < 6; ++f)
+        for (const int k : {0, 1, 2, 0, 2, 3}) {
+            const sim::Vec3 p = c[faces[f][k]];
+            positions_.insert(positions_.end(), {p.x, p.y, p.z});
+            normals_.insert(normals_.end(), {normals[f].x, normals[f].y, normals[f].z});
+        }
+}
+
+Mesh Batch::build() const {
+    Mesh m{};
+    m.vertexCount = static_cast<int>(positions_.size() / 3);
+    m.triangleCount = m.vertexCount / 3;
+    const auto bytes = static_cast<unsigned>(positions_.size() * sizeof(float));
+    m.vertices = static_cast<float*>(MemAlloc(bytes));
+    m.normals = static_cast<float*>(MemAlloc(bytes));
+    std::memcpy(m.vertices, positions_.data(), bytes);
+    std::memcpy(m.normals, normals_.data(), bytes);
     UploadMesh(&m, false);
     return m;
 }

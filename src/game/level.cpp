@@ -49,13 +49,42 @@ Mesh rampMesh(const sim::Ramp& r) {
     return gfx::triangles(v.data(), static_cast<int>(v.size() / 3));
 }
 
-void palm(gfx::Kit& k, Vec3 base, float lean, float height) {
+// Collects static shapes by colour and finish, to bake into one mesh each.
+class Baker {
+public:
+    explicit Baker(const gfx::Kit& kit) : kit_(kit) {}
+    gfx::Batch& in(Color c, gfx::Finish f) {
+        for (auto& g : groups_)
+            if (g.colour.r == c.r && g.colour.g == c.g && g.colour.b == c.b && g.colour.a == c.a && g.finish.grid == f.grid &&
+                g.finish.shine == f.shine && g.finish.glow == f.glow && g.finish.rim == f.rim)
+                return g.batch;
+        groups_.push_back({c, f, {}});
+        return groups_.back().batch;
+    }
+    void box(Vec3 min, Vec3 max, Color c, gfx::Finish f) { in(c, f).box(min, max); }
+    void ellipsoid(Vec3 centre, Vec3 right, Vec3 up, Vec3 forward, Vec3 radii, Color c, gfx::Finish f) {
+        in(c, f).add(kit_.unitSphereLow(), {right * radii.x, up * radii.y, forward * radii.z, centre});
+    }
+    void capsule(Vec3 a, Vec3 b, float r, Color c, gfx::Finish f) { in(c, f).add(kit_.unitSphereLow(), gfx::capsuleFrame(a, b, r)); }
+
+    struct Group {
+        Color colour;
+        gfx::Finish finish;
+        gfx::Batch batch;
+    };
+    std::vector<Group> groups_;
+
+private:
+    const gfx::Kit& kit_;
+};
+
+void palm(Baker& k, Vec3 base, float lean, float height) {
     const Color trunk{132, 104, 72, 255}, leaf{62, 132, 68, 255};
     Vec3 p = base;
     for (int i = 1; i <= 6; ++i) {
         const float t = static_cast<float>(i) / 6.0f;
         const Vec3 next = base + Vec3{lean * t * t, height * t, lean * 0.3f * t * t};
-        k.limb(p, next, 0.22f - 0.08f * t, trunk, {0, 0.05f, 0, 0.1f});
+        k.capsule(p, next, 0.22f - 0.08f * t, trunk, {0, 0.05f, 0, 0.1f});
         p = next;
     }
     for (int i = 0; i < 7; ++i) {
@@ -67,7 +96,7 @@ void palm(gfx::Kit& k, Vec3 base, float lean, float height) {
 }
 
 // A banana, as a curve of ellipsoids, flat against a wall facing `out`.
-void bananaSign(gfx::Kit& k, Vec3 centre, Vec3 along, Vec3 out, float size) {
+void bananaSign(Baker& k, Vec3 centre, Vec3 along, Vec3 out, float size) {
     const Color yellow{248, 210, 60, 255}, tip{96, 70, 36, 255};
     const Vec3 up{0, 1, 0};
     for (int i = 0; i <= 6; ++i) {
@@ -80,27 +109,15 @@ void bananaSign(gfx::Kit& k, Vec3 centre, Vec3 along, Vec3 out, float size) {
 
 }  // namespace
 
-void LevelView::build(const std::vector<sim::Box>& solids, const std::vector<sim::Surface>& surfaces,
+void LevelView::build(const gfx::Kit& kit, const std::vector<sim::Box>& solids, const std::vector<sim::Surface>& surfaces,
                       const std::vector<int>& tints, const std::vector<sim::Ramp>& ramps, bool scenery) {
-    solids_ = solids;
-    surfaces_ = surfaces;
-    tints_ = tints;
-    scenery_ = scenery;
-    for (const sim::Ramp& r : ramps) ramps_.push_back(rampMesh(r));
-}
-
-void LevelView::unload() {
-    for (Mesh& m : ramps_) UnloadMesh(m);
-    ramps_.clear();
-}
-
-void LevelView::draw(gfx::Kit& k, const sim::World& world, float time) const {
-    for (std::size_t i = 0; i < solids_.size(); ++i) {
-        Paint p = surfaces_.empty() ? Paint{i == 0 ? Color{170, 164, 150, 255} : Color{196, 188, 170, 255}, {0.6f, 0.05f, 0, 0}}
-                                    : paintFor(surfaces_[i], tints_[i]);
-        const sim::Box& b = solids_[i];
+    Baker k(kit);
+    for (std::size_t i = 0; i < solids.size(); ++i) {
+        const Paint p = surfaces.empty() ? Paint{i == 0 ? Color{170, 164, 150, 255} : Color{196, 188, 170, 255}, {0.6f, 0.05f, 0, 0}}
+                                         : paintFor(surfaces[i], tints[i]);
+        const sim::Box& b = solids[i];
         k.box(b.min, b.max, p.colour, p.finish);
-        if (!surfaces_.empty() && surfaces_[i] == sim::Surface::Container) {
+        if (!surfaces.empty() && surfaces[i] == sim::Surface::Container) {
             // Ribs along the long sides and a darker frame round the top.
             const Color rib = ColorBrightness(p.colour, -0.25f);
             const bool alongX = b.max.x - b.min.x > b.max.z - b.min.z;
@@ -113,7 +130,7 @@ void LevelView::draw(gfx::Kit& k, const sim::World& world, float time) const {
             k.box({b.min.x - 0.04f, b.max.y - 0.12f, b.min.z - 0.04f}, {b.max.x + 0.04f, b.max.y + 0.01f, b.max.z + 0.04f},
                   rib, p.finish);
         }
-        if (!surfaces_.empty() && surfaces_[i] == sim::Surface::Crate) {
+        if (!surfaces.empty() && surfaces[i] == sim::Surface::Crate) {
             // Dark edges, so a crate reads as a crate and its height is easy to judge.
             const Color edge = ColorBrightness(p.colour, -0.35f);
             const float e = 0.05f;
@@ -125,7 +142,33 @@ void LevelView::draw(gfx::Kit& k, const sim::World& world, float time) const {
             k.box({b.max.x - e, b.max.y - e, b.min.z}, {b.max.x, b.max.y + 0.005f, b.max.z}, edge, p.finish);
         }
     }
-    for (const Mesh& m : ramps_) k.mesh(m, Color{204, 192, 162, 255}, {0.7f, 0.05f, 0, 0});
+    if (scenery) {
+        // Banana signs on the Packhouse, palms beyond the fence.
+        bananaSign(k, {3, 5.7f, 7.0f}, {1, 0, 0}, {0, 0, 1}, 1.7f);
+        bananaSign(k, {-3, 5.7f, -7.0f}, {-1, 0, 0}, {0, 0, -1}, 1.7f);
+        for (int i = 0; i < 9; ++i) {
+            const float x = -36 + 9.0f * static_cast<float>(i);
+            palm(k, {x, 0, 30.0f + static_cast<float>(i % 3)}, 1.2f, 8 + static_cast<float>(i % 3));
+            palm(k, {-x, 0, -30.0f - static_cast<float>(i % 3)}, -1.2f, 8 + static_cast<float>(i % 3));
+        }
+        for (int i = 0; i < 5; ++i) {
+            const float z = -20 + 10.0f * static_cast<float>(i);
+            palm(k, {42, 0, z}, 1.0f, 9);
+            palm(k, {-42, 0, -z}, -1.0f, 9);
+        }
+    }
+    for (const auto& g : k.groups_) baked_.push_back({g.batch.build(), g.colour, g.finish});
+    for (const sim::Ramp& r : ramps) baked_.push_back({rampMesh(r), Color{204, 192, 162, 255}, {0.7f, 0.05f, 0, 0}});
+}
+
+void LevelView::unload() {
+    for (Baked& b : baked_) UnloadMesh(b.mesh);
+    baked_.clear();
+}
+
+void LevelView::draw(gfx::Kit& k, const sim::World& world, float time) const {
+    (void)time;
+    for (const Baked& b : baked_) k.mesh(b.mesh, b.colour, b.finish);
 
     // Doors swing about their hinges; a broken one is gone.
     for (const sim::Door& d : world.doors) {
@@ -158,22 +201,6 @@ void LevelView::draw(gfx::Kit& k, const sim::World& world, float time) const {
             k.sphere({{0.06f, 0, 0}, {0, 0.05f, 0}, {0, 0, 0.06f}, r.at(t)}, Color{186, 150, 96, 255}, {0, 0.1f, 0, 0.3f});
     }
 
-    if (scenery_) {
-        // Banana signs on the Packhouse, palms beyond the fence.
-        bananaSign(k, {3, 5.7f, 7.0f}, {1, 0, 0}, {0, 0, 1}, 1.7f);
-        bananaSign(k, {-3, 5.7f, -7.0f}, {-1, 0, 0}, {0, 0, -1}, 1.7f);
-        for (int i = 0; i < 9; ++i) {
-            const float x = -36 + 9.0f * static_cast<float>(i);
-            const float sway = std::sin(time * 0.6f + static_cast<float>(i)) * 0.15f;
-            palm(k, {x, 0, 30.0f + static_cast<float>(i % 3)}, 1.2f + sway, 8 + static_cast<float>(i % 3));
-            palm(k, {-x, 0, -30.0f - static_cast<float>(i % 3)}, -1.2f - sway, 8 + static_cast<float>(i % 3));
-        }
-        for (int i = 0; i < 5; ++i) {
-            const float z = -20 + 10.0f * static_cast<float>(i);
-            palm(k, {42, 0, z}, 1.0f, 9);
-            palm(k, {-42, 0, -z}, -1.0f, 9);
-        }
-    }
 }
 
 void LevelView::drawZone(gfx::Kit& k, Vec3 centre, float radius, int holder, float time) const {

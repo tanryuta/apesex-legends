@@ -5,6 +5,8 @@
 // sphere with axes of different lengths.
 #include <raylib.h>
 
+#include <vector>
+
 #include "../sim/math.hpp"
 
 namespace gfx {
@@ -53,16 +55,36 @@ public:
                Finish finish = {});
 
     Shader shader{};
+    const Mesh& unitCube() const { return cube_; }
+    const Mesh& unitSphere() const { return sphere_; }
+    const Mesh& unitSphereLow() const { return sphereLow_; }  // for scenery baked by the thousand
+    const Mesh& unitCylinder() const { return cylinder_; }
 
 private:
     void draw(const Mesh& m, const Frame& f, Color c, const Finish& finish);
-    Mesh cube_{}, sphere_{}, cylinder_{}, torus_{};
+    Mesh cube_{}, sphere_{}, sphereLow_{}, cylinder_{}, torus_{};
     Material material_{};
     int gridLoc_ = -1, shineLoc_ = -1, glowLoc_ = -1, rimLoc_ = -1, viewLoc_ = -1, fogLoc_ = -1, fogDensityLoc_ = -1;
     Finish last_{-1, -1, -1, -1};
 };
 
+// The frame Kit::capsule uses for a stretched sphere from a to b.
+Frame capsuleFrame(sim::Vec3 a, sim::Vec3 b, float radius);
+
 // A mesh built from triangles, with flat normals. For ramps and other one-off shapes.
 Mesh triangles(const float* xyz, int vertexCount);
+
+// Many shapes of one colour merged into a single mesh, so a whole level draws in a few
+// calls instead of a thousand. Frames must have axes at right angles (they always do here).
+class Batch {
+public:
+    void add(const Mesh& unit, const Frame& f);
+    void box(sim::Vec3 min, sim::Vec3 max);
+    bool empty() const { return positions_.empty(); }
+    Mesh build() const;
+
+private:
+    std::vector<float> positions_, normals_;
+};
 
 }  // namespace gfx
