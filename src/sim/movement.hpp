@@ -85,6 +85,8 @@ struct MoveTuning {
     float ziplineSpeed = 11;
     float ropeReach = 1.1f;         // how close your chest must be to grab it
     float ropeHang = 1.05f;         // feet hang this far below the rope
+    float ropeSideOffset = 0.35f;   // you hang beside a climbing rope, not inside it, so your
+                                    // eyes are clear of it and you can look and shoot all round
     float ropeJumpUp = 5.0f;
     float ropeJumpOut = 5.5f;       // along where you look, when you jump off
     float ropeRegrab = 0.5f;        // seconds before you can grab a rope again
@@ -130,6 +132,7 @@ struct Body {
     float ropeT = 0;             // 0 at its first end, 1 at its second
     float ropeDirection = 1;     // +1 rides towards the second end
     float ropeCooldown = 0;
+    Vec3 ropeSide;               // which side of a climbing rope you hang on (flat, unit), or zero
     bool useHeldBefore = false;
 
     // The latest skill move and a count, so the game can notice a new one.

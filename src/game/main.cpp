@@ -889,7 +889,7 @@ bool play(Scene& scene, const Options& options, Settings& settings) {
         const bool live = viewer == me && !watching && self.health.alive();
         hud.ads = ((live && !paused && input.aiming(self)) ||
                    (!live && match && match->isBot(viewer) && match->commands[static_cast<std::size_t>(viewer)].ads)) &&
-                  view.activeGun != sim::kBanana && view.body.rope < 0;
+                  view.activeGun != sim::kBanana;
         ads += ((hud.ads ? 1.0f : 0.0f) - ads) * std::min(1.0f, 16.0f * frameTime);
 
         // What E would do here.
@@ -990,7 +990,7 @@ bool play(Scene& scene, const Options& options, Settings& settings) {
             scene.kit.sphere({{r, 0, 0}, {0, r, 0}, {0, 0, r}, m.position},
                              Color{255, 226, 150, static_cast<unsigned char>(255 * (1 - m.age / 0.15f))}, {0, 0, 1, 0});
         }
-        if (!overview && !options.chase && view.health.alive() && view.body.rope < 0 && !hud.scoped) {
+        if (!overview && !options.chase && view.health.alive() && !hud.scoped) {
             rlDrawRenderBatchActive();
             glClear(kDepthBufferBit);
             const Look& l = looks[static_cast<std::size_t>(viewer)];
