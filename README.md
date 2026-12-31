@@ -79,6 +79,7 @@ number is what it is, is in [docs/MOVEMENT_AND_GUNPLAY.md](docs/MOVEMENT_AND_GUN
 
 ### Other ways to run it
 
+    apesex_legends --freeroam              Bananaworks with nobody fighting back: learn the routes and tech
     apesex_legends --practice              the old open arena, free for all with respawns
     apesex_legends --demo                  bots play every slot; you watch through fighter 0
     apesex_legends --watch 3               the same, through fighter 3

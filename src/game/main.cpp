@@ -47,8 +47,12 @@ const Color kSky{164, 196, 224, 255};
 
 using sim::Vec3;
 
+// --freeroam: Bananaworks with no bots and no clock. The other five stand still as targets,
+// so you can learn the routes and the movement tech, and try the guns on someone.
+bool gFreeRoam = false;
+
 struct Options {
-    bool demo = false, practice = false, pattern = false, chase = false;
+    bool demo = false, practice = false, pattern = false, chase = false, freeRoam = false;
     int watch = 0;
     std::uint64_t seed = 7;
     sim::MatchConfig config;
@@ -64,6 +68,12 @@ Options parse(int argc, char** argv) {
         const bool more = i + 1 < argc;
         if (is("--demo")) o.demo = true;
         if (is("--practice")) o.practice = true;
+        if (is("--freeroam")) {
+            o.freeRoam = true;
+            o.config.roundSeconds = o.config.zoneOpensAt = 1e6f;
+            o.config.roundsToWin = 99;
+            o.config.countdownSeconds = 1;
+        }
         if (is("--pattern")) o.pattern = true;
         if (is("--watch") && more) {
             o.demo = true;
@@ -339,6 +349,10 @@ void drawScoreboard(const sim::Match& m, int myTeam) {
     const float left =
         m.phase == sim::Phase::Live ? std::max(0.0f, m.config.roundSeconds - m.roundClock) : m.config.roundSeconds;
     const int secs = static_cast<int>(std::ceil(left));
+    if (gFreeRoam) {
+        text("FREE ROAM", cx, 22, 24, RAYWHITE, true);
+        return;
+    }
     text(TextFormat("%d:%02d", secs / 60, secs % 60), cx, 18, 30, left < 10 ? Color{255, 120, 100, 255} : RAYWHITE, true);
     text(TextFormat("ROUND %d", m.round), cx, 52, 14, Color{190, 196, 204, 255}, true);
 
@@ -380,6 +394,12 @@ void drawBanner(const sim::Match& m, int myTeam) {
     const int w = GetScreenWidth(), h = GetScreenHeight(), cx = w / 2;
     if (m.phase == sim::Phase::Countdown) {
         const int n = static_cast<int>(std::ceil(m.config.countdownSeconds - m.phaseTime));
+        if (gFreeRoam) {
+            text("FREE ROAM", cx, h / 2 - 150, 54, RAYWHITE, true);
+            text("Nobody fights back. Learn the routes, practise the tech, try the guns on the dummies.", cx,
+                 h / 2 - 90, 20, Color{226, 232, 240, 255}, true);
+            return;
+        }
         text(TextFormat("ROUND %d", m.round), cx, h / 2 - 150, 54, RAYWHITE, true);
         text(TextFormat("%d", n), cx, h / 2 - 90, 46, Color{255, 214, 90, 255}, true);
         text(TextFormat("First to %d. The zone on the upper floor opens at 0:%02d.", m.config.roundsToWin,
@@ -490,6 +510,7 @@ void saveGuns(Scene& s, const std::string& file) {
 
 int main(int argc, char** argv) {
     const Options options = parse(argc, argv);
+    gFreeRoam = options.freeRoam;
     for (int i = 1; i + 1 < argc; ++i)
         if (!std::strcmp(argv[i], "--sounds")) {
             Sounds::exportAll(argv[i + 1]);
@@ -526,7 +547,7 @@ int main(int argc, char** argv) {
     std::vector<sim::Bot> practiceBots;
     std::uint64_t seed = options.seed;
     const auto newMatch = [&] {
-        std::vector<bool> bots(6, true);
+        std::vector<bool> bots(6, !options.freeRoam);
         if (!watching) bots[kPlayer] = false;
         match = std::make_unique<sim::Match>(map, nav, options.config, seed++, bots);
     };
