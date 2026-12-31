@@ -22,12 +22,15 @@ endif()
 
 # The rules of the game. It must never link to raylib.
 add_library(sim STATIC
-  src/sim/bot.cpp src/sim/geometry.cpp src/sim/health.cpp
-  src/sim/movement.cpp src/sim/weapon.cpp src/sim/world.cpp)
+  src/sim/arena_bot.cpp src/sim/match.cpp src/sim/bot.cpp src/sim/geometry.cpp src/sim/health.cpp
+  src/sim/map.cpp src/sim/movement.cpp src/sim/nav.cpp src/sim/weapon.cpp src/sim/world.cpp)
 target_link_libraries(sim PRIVATE warnings)
 
 add_executable(balance_sim src/headless/main.cpp)
 target_link_libraries(balance_sim PRIVATE sim warnings)
+
+add_executable(match_sim src/headless/match_sim.cpp)
+target_link_libraries(match_sim PRIVATE sim warnings)
 
 enable_testing()
 add_executable(tests tests/tests.cpp)
@@ -43,6 +46,7 @@ if(BUILD_GAME)
     URL https://github.com/raysan5/raylib/archive/refs/tags/5.5.tar.gz
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
   FetchContent_MakeAvailable(raylib)
-  add_executable(apesex_legends src/game/main.cpp)
+  add_executable(apesex_legends src/game/main.cpp src/game/gfx.cpp src/game/level.cpp src/game/models.cpp
+    src/game/sound.cpp)
   target_link_libraries(apesex_legends PRIVATE sim raylib warnings)
 endif()

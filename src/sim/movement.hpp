@@ -12,6 +12,7 @@ struct Command {
     float yaw = 0, pitch = 0;       // where to aim, radians
     bool jump = false, crouch = false, sprint = false;  // held, not "just pressed"
     bool fire = false, ads = false, reload = false;
+    bool use = false;               // held: open doors, grab ropes
     int selectWeapon = -1;          // -1 keeps the current one
 };
 
@@ -32,10 +33,28 @@ struct MoveTuning {
     float coyoteTime = 0.10f;    // you can still jump this long after running off a ledge
     float jumpBuffer = 0.12f;    // a jump pressed this long before landing still happens
 
-    // In the air
-    float airAccel = 30;
-    float airSpeedCap = 2.0f;    // speed you can add along the direction you press
-    float airSpeedLimit = 7.2f;  // air control can turn you, but only push you up to this
+    // In the air: Source-engine air acceleration. You can only add speed along the direction
+    // you press up to airWishSpeed, which is small. Pressing to the side while turning the
+    // mouse the same way keeps that direction fresh, so speed builds: air strafing.
+    float airWishSpeed = 0.9f;   // like the "30 units" of Source, in metres per second
+    float airAccelerate = 12;    // like sv_airaccelerate: how fast that small budget fills
+    float airSoftCap = 11;       // above this, air strafing gains only airSoftCapScale as much
+    float airSoftCapScale = 0.25f;
+
+    // Tap strafing: a fresh press of forward in the air, at speed, lets you swing your
+    // momentum towards where you are now pressing for a moment. Each tap costs a
+    // little speed, so it redirects but never accelerates.
+    float tapStrafeWindow = 0.12f;  // seconds a tap keeps steering
+    float tapStrafeTurnRate = 12;   // radians per second, about 690 degrees
+    float tapStrafeMinSpeed = 5;    // slower than this and air strafing is enough
+    float tapStrafeCost = 0.04f;    // fraction of speed lost per tap
+
+    // Wall bounce: jump just after hitting a wall in the air and you bounce off it.
+    float wallBounceWindow = 0.15f; // seconds after the hit
+    float wallBounceMinImpact = 1.5f;  // m/s into the wall; brushing along it doesn't count
+    float wallBounceOut = 5.0f;     // at least this fast away from the wall
+    float wallBounceKeep = 0.85f;   // of the speed you hit it with
+    float wallBounceUp = 5.4f;
 
     // Sliding
     float slideMinSpeed = 5.5f;  // must be moving this fast to start a slide
@@ -55,9 +74,26 @@ struct MoveTuning {
     float mantleReach = 0.5f;    // how far ahead of you a ledge can be
     float mantleClimbSpeed = 4.5f;  // m/s up
     float mantleExitSpeed = 4.0f;   // m/s forward when the climb ends
+    // Mantle jump: jump near the top of a climb, holding forward, to launch over the ledge.
+    // Let go of forward and jump early in a climb instead, and you wall bounce off it.
+    float mantleJumpWindow = 0.45f; // metres below the top where it works
+    float mantleJumpForward = 7.5f;
+    float mantleJumpUp = 4.6f;
 
-    float absoluteMaxSpeed = 13;
+    // Ropes and ziplines
+    float ropeClimbSpeed = 6.5f;    // vertical ropes always carry you up
+    float ziplineSpeed = 11;
+    float ropeReach = 1.1f;         // how close your chest must be to grab it
+    float ropeHang = 1.05f;         // feet hang this far below the rope
+    float ropeJumpUp = 5.0f;
+    float ropeJumpOut = 5.5f;       // along where you look, when you jump off
+    float ropeRegrab = 0.5f;        // seconds before you can grab a rope again
+
+    float absoluteMaxSpeed = 16;
 };
+
+// A move that only skilled play triggers. The game flashes its name on screen.
+enum class Tech { None, SlideHop, TapStrafe, WallBounce, MantleJump, RopeJump };
 
 struct Body {
     Vec3 position;  // centre of the feet
@@ -68,6 +104,7 @@ struct Body {
     float sinceGrounded = 1000;  // seconds; 0 while standing on something
     float jumpQueued = 0;        // seconds left on a buffered jump press
     bool jumpedSinceGround = false;
+    float slideTime = 0;         // seconds into the current slide
     int rampUnder = -1;          // index of the ramp you stand on, or -1
 
     // Mantling: a short scripted climb that ignores input and gravity.
@@ -75,6 +112,29 @@ struct Body {
     float mantleTopY = 0;
     Vec3 mantleDirection;
     float mantleForwardLeft = 0;
+    float mantleEntrySpeed = 0;  // how fast you were going when the climb started
+
+    // Wall contact, for wall bounces
+    Vec3 wallNormal;             // points out of the wall you last hit hard
+    float sinceWallHit = 1000;
+    float wallImpact = 0;
+    Vec3 lastBounceNormal;       // the same wall twice in a row doesn't bounce
+    bool bouncedSinceGround = false;
+
+    // Tap strafing
+    int moveKeysBefore = 0;      // bit mask of the movement keys held last step
+    float tapStrafeLeft = 0;
+
+    // Ropes
+    int rope = -1;               // index of the rope you are riding, or -1
+    float ropeT = 0;             // 0 at its first end, 1 at its second
+    float ropeDirection = 1;     // +1 rides towards the second end
+    float ropeCooldown = 0;
+    bool useHeldBefore = false;
+
+    // The latest skill move and a count, so the game can notice a new one.
+    Tech lastTech = Tech::None;
+    int techCount = 0;
 
     static constexpr float kHalfWidth = 0.4f;
     static constexpr float kStandHeight = 1.8f;
@@ -89,7 +149,13 @@ struct Body {
 };
 
 void updateMovement(Body& body, const Command& cmd, const std::vector<Box>& solids,
-                    const std::vector<Ramp>& ramps, const MoveTuning& tuning, float dt);
+                    const std::vector<Ramp>& ramps, const std::vector<Rope>& ropes,
+                    const MoveTuning& tuning, float dt);
+
+inline void updateMovement(Body& body, const Command& cmd, const std::vector<Box>& solids,
+                           const std::vector<Ramp>& ramps, const MoveTuning& tuning, float dt) {
+    updateMovement(body, cmd, solids, ramps, {}, tuning, dt);
+}
 
 // The same, for places with no ramps.
 inline void updateMovement(Body& body, const Command& cmd, const std::vector<Box>& solids,

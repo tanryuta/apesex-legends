@@ -50,4 +50,23 @@ std::optional<float> segmentHit(Vec3 from, Vec3 to, const Ramp& ramp);
 
 bool lineOfSight(const std::vector<Box>& boxes, const std::vector<Ramp>& ramps, Vec3 from, Vec3 to);
 
+// A rope or zipline from `a` to `b`. A steep one is a climbing rope: it always carries you
+// up, towards b. A shallow one is a zipline: it carries you towards whichever end you
+// face when you grab it. Reaching b with an exit set lifts you to the exit point, the way
+// a mantle does, so the top of a rope can drop you onto a roof.
+struct Rope {
+    Vec3 a, b;
+    bool hasExit = false;
+    Vec3 exit;
+
+    float length() const { return sim::length(b - a); }
+    bool climbing() const { return std::fabs(b.y - a.y) > 0.8f * length(); }
+    Vec3 at(float t) const { return lerp(a, b, t); }
+    // Fraction along the rope of the point nearest p, from 0 to 1.
+    float nearest(Vec3 p) const {
+        const Vec3 d = b - a;
+        return std::clamp(dot(p - a, d) / dot(d, d), 0.0f, 1.0f);
+    }
+};
+
 }  // namespace sim

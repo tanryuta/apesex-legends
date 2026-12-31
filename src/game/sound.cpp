@@ -1,0 +1,178 @@
+#include "sound.hpp"
+
+#include <cmath>
+#include <cstdint>
+#include <functional>
+
+namespace {
+
+constexpr int kRate = 44100;
+
+// A short sound, written one sample at a time by `f(t)` for t in seconds, from -1 to 1.
+Wave synth(float seconds, const std::function<float(float)>& f) {
+    const int n = static_cast<int>(seconds * kRate);
+    auto* data = static_cast<std::int16_t*>(MemAlloc(static_cast<unsigned>(n * 2)));
+    for (int i = 0; i < n; ++i) {
+        const float t = static_cast<float>(i) / kRate;
+        data[i] = static_cast<std::int16_t>(std::clamp(f(t), -1.0f, 1.0f) * 30000);
+    }
+    Wave w{};
+    w.frameCount = static_cast<unsigned>(n);
+    w.sampleRate = kRate;
+    w.sampleSize = 16;
+    w.channels = 1;
+    w.data = data;
+    return w;
+}
+
+// White noise from a fixed seed, so the sounds are the same every run.
+struct Noise {
+    sim::Rng rng{12345};
+    float last = 0;
+    float white() { return rng.unit() * 2 - 1; }
+    // Noise with the highs taken off: `k` near 0 is dull, near 1 is bright.
+    float dull(float k) { return last += (white() - last) * k; }
+};
+
+float sine(float hz, float t) { return std::sin(2 * sim::kPi * hz * t); }
+float decay(float t, float rate) { return std::exp(-t * rate); }
+
+Wave make(Sfx s) {
+    Noise n;
+    switch (s) {
+    case Sfx::Carbine:  // a crack, a thump and a short tail
+        return synth(0.32f, [n](float t) mutable {
+            return 0.7f * n.dull(0.55f) * decay(t, 26) + 0.55f * sine(85 - 60 * t, t) * decay(t, 18) +
+                   0.15f * n.dull(0.08f) * decay(t, 7);
+        });
+    case Sfx::Smg:  // suppressed: duller and shorter
+        return synth(0.14f, [n](float t) mutable {
+            return 0.75f * n.dull(0.22f) * decay(t, 45) + 0.45f * sine(140, t) * decay(t, 40);
+        });
+    case Sfx::Scatter:  // a wide boom, then the pump racking twice
+        return synth(0.62f, [n](float t) mutable {
+            float v = 0.85f * n.dull(0.7f) * decay(t, 14) + 0.6f * sine(60 - 30 * t, t) * decay(t, 10);
+            for (const float at : {0.4f, 0.48f})
+                if (t > at) v += 0.35f * n.dull(0.4f) * decay(t - at, 90);
+            return v;
+        });
+    case Sfx::Longshot:  // a hard crack and a long rolling echo
+        return synth(1.1f, [n](float t) mutable {
+            return 0.9f * n.dull(0.85f) * decay(t, 30) + 0.5f * sine(48 - 20 * t, t) * decay(t, 6) +
+                   0.22f * n.dull(0.05f) * decay(t, 3.2f) * (0.6f + 0.4f * sine(3, t));
+        });
+    case Sfx::Hit:
+        return synth(0.06f, [](float t) { return 0.5f * sine(1900, t) * decay(t, 70); });
+    case Sfx::Headshot:
+        return synth(0.18f, [](float t) {
+            return 0.45f * (sine(2400, t) + 0.6f * sine(3600, t)) * decay(t, 22);
+        });
+    case Sfx::Kill:
+        return synth(0.4f, [](float t) {
+            const float hz = t < 0.1f ? 880 : 1320;
+            return 0.4f * sine(hz, t) * decay(t < 0.1f ? t : t - 0.1f, 9);
+        });
+    case Sfx::Step:
+        return synth(0.07f, [n](float t) mutable { return 0.45f * n.dull(0.12f) * decay(t, 60); });
+    case Sfx::Jump:
+        return synth(0.12f, [n](float t) mutable { return 0.25f * n.dull(0.05f + t * 2) * decay(t, 20); });
+    case Sfx::Land:
+        return synth(0.18f, [n](float t) mutable {
+            return 0.6f * n.dull(0.06f) * decay(t, 25) + 0.4f * sine(70, t) * decay(t, 30);
+        });
+    case Sfx::Door:  // a creak rising, then a knock
+        return synth(0.38f, [](float t) {
+            const float creak = 0.22f * sine(260 + 400 * t, t) * (0.6f + 0.4f * sine(31, t)) * decay(t, 5);
+            const float knock = t > 0.28f ? 0.6f * sine(110, t) * decay(t - 0.28f, 40) : 0;
+            return creak + knock;
+        });
+    case Sfx::Rope:  // the zip of a pulley
+        return synth(0.45f, [n](float t) mutable {
+            return 0.3f * n.dull(0.3f) * sine(18, t) * (1 - t / 0.45f) + 0.15f * sine(500 + 900 * t, t) * decay(t, 6);
+        });
+    case Sfx::Tech:  // a rising swish
+        return synth(0.3f, [](float t) { return 0.3f * sine(500 + 1500 * t, t) * std::sin(sim::kPi * t / 0.3f); });
+    case Sfx::RoundStart:
+        return synth(0.7f, [](float t) {
+            const float hz = t < 0.25f ? 440 : 660;
+            return 0.35f * (sine(hz, t) + 0.3f * sine(hz * 2, t)) * decay(std::fmod(t, 0.25f), 3);
+        });
+    case Sfx::RoundWon:
+        return synth(0.9f, [](float t) {
+            const float notes[] = {523, 659, 784, 1047};
+            const int i = std::min(3, static_cast<int>(t / 0.15f));
+            return 0.35f * sine(notes[i], t) * decay(t - 0.15f * static_cast<float>(i), 4);
+        });
+    case Sfx::RoundLost:
+        return synth(0.9f, [](float t) {
+            const float notes[] = {392, 330, 262};
+            const int i = std::min(2, static_cast<int>(t / 0.2f));
+            return 0.35f * sine(notes[i], t) * decay(t - 0.2f * static_cast<float>(i), 4);
+        });
+    case Sfx::Count:
+        break;
+    }
+    return synth(0.01f, [](float) { return 0.0f; });
+}
+
+}  // namespace
+
+void Sounds::load() {
+    InitAudioDevice();
+    ready_ = IsAudioDeviceReady();
+    if (!ready_) return;
+    for (std::size_t i = 0; i < voices_.size(); ++i) {
+        Wave w = make(static_cast<Sfx>(i));
+        Sound first = LoadSoundFromWave(w);
+        UnloadWave(w);
+        voices_[i].push_back(first);
+        for (int k = 1; k < kVoices; ++k) voices_[i].push_back(LoadSoundAlias(first));
+    }
+}
+
+void Sounds::unload() {
+    if (!ready_) return;
+    for (auto& v : voices_) {
+        for (std::size_t k = 1; k < v.size(); ++k) UnloadSoundAlias(v[k]);
+        if (!v.empty()) UnloadSound(v[0]);
+        v.clear();
+    }
+    CloseAudioDevice();
+    ready_ = false;
+}
+
+void Sounds::play(Sfx s, float volume, float pitch) {
+    if (!ready_) return;
+    const auto i = static_cast<std::size_t>(s);
+    Sound& voice = voices_[i][static_cast<std::size_t>(next_[i]++ % kVoices)];
+    SetSoundVolume(voice, std::clamp(volume, 0.0f, 1.0f));
+    SetSoundPitch(voice, pitch);
+    SetSoundPan(voice, 0.5f);
+    PlaySound(voice);
+}
+
+void Sounds::playAt(Sfx s, sim::Vec3 where, sim::Vec3 listener, float listenerYaw, float volume) {
+    if (!ready_) return;
+    const sim::Vec3 to = where - listener;
+    const float distance = sim::length(to);
+    const float loud = volume / (1 + distance / 12);
+    if (loud < 0.02f) return;
+    // raylib's pan: 1 is fully left, 0 fully right.
+    const float side = sim::dot(sim::normalize(sim::horizontal(to)), sim::rightFrom(listenerYaw));
+    const auto i = static_cast<std::size_t>(s);
+    Sound& voice = voices_[i][static_cast<std::size_t>(next_[i]++ % kVoices)];
+    SetSoundVolume(voice, std::clamp(loud, 0.0f, 1.0f));
+    SetSoundPitch(voice, 1);
+    SetSoundPan(voice, 0.5f - 0.4f * side);
+    PlaySound(voice);
+}
+
+void Sounds::exportAll(const char* folder) {
+    static const char* names[] = {"carbine", "smg", "scattergun", "longshot", "hit", "headshot", "kill", "step", "jump", "land",
+                                  "door", "rope", "tech", "round_start", "round_won", "round_lost"};
+    for (std::size_t i = 0; i < static_cast<std::size_t>(Sfx::Count); ++i) {
+        Wave w = make(static_cast<Sfx>(i));
+        ExportWave(w, TextFormat("%s/%s.wav", folder, names[i]));
+        UnloadWave(w);
+    }
+}

@@ -1,13 +1,34 @@
 # Apesex Legends
 
-A small first-person shooter prototype in C++20, starring monkeys in glasses. Movement flows
-the way it does in a fast hero shooter (slides, slide-hops, mantling, sliding down slopes),
-every gun has a fixed spray pattern you can learn, and a balance simulator runs thousands of
-bot duels without a window.
+A three-against-three arena shooter in C++20, starring monkeys in glasses. Movement is
+Source-engine air strafing plus momentum tech from fast hero shooters (slide hops, tap
+strafes, wall bounces, mantle jumps, rope jumps), the map is built around a two-storey
+building with doors, ropes and climbing routes, every gun has a fixed spray pattern you can
+learn, and two simulators play thousands of bot duels and whole bot matches without a
+window.
 
-![Gameplay, with the spray pattern overlay on](docs/gameplay.png)
+![Two monkeys from the orange team by the Packhouse rope](docs/gameplay.png)
 
 ![The three characters](docs/characters.png)
+
+![First person, with the banana-magazine Carbine](docs/first_person.png)
+
+## The game
+
+**3v3 Arena on Bananaworks.** You and two bot teammates against three bots. Rounds are
+elimination with no respawns; 40 seconds in, a capture zone opens on the upper floor of the
+Packhouse, and holding it alone for 5 seconds wins the round. First to four rounds wins.
+Everyone carries a Carbine, an SMG and a Scattergun, and four seconds into each round a
+Longshot power weapon appears on the Packhouse roof for whoever gets there first.
+[docs/ARENA_DESIGN.md](docs/ARENA_DESIGN.md) explains the mode, the movement tuning and how
+the map plays, with a plan of every floor.
+
+![Bananaworks from above](docs/bananaworks.png)
+
+Bananaworks and its Packhouse are an original level. It was designed to deliver the
+gameplay of a famous battle royale combat building (vertical fights, a rope to the roof,
+many doors, lots of climbing) without copying its layout, look, names, characters, weapons
+or sounds. See "Original work" in the design notes.
 
 ## Build it on Windows
 
@@ -34,29 +55,67 @@ On Linux the commands are the same, after installing the packages listed in
 | WASD, mouse | Move, look |
 | Shift | Sprint |
 | Ctrl or C while sprinting | Slide (faster downhill, slower uphill) |
-| Space | Jump. Jump out of a slide to keep its speed; hold Ctrl as you land to slide again |
+| Space, or mouse wheel down | Jump. Jump on the step you land to keep your speed (bunny hop) |
 | Space at a ledge, holding W | Mantle onto it (ledges 0.5 to 1.7 m above your feet) |
+| E | Open or close the door in front of you, or grab a rope |
 | Left / right mouse | Fire / aim |
-| R, 1, 2 | Reload, Carbine, SMG |
+| R, 1, 2, 3, Q | Reload, Carbine, SMG, Scattergun, back to the last gun |
+| 4 | The Longshot, once you've taken it from the roof |
 | P | Show the spray pattern around the crosshair |
+| H | Hide the help lines |
+| [ and ] | Mouse sensitivity down and up |
+| Esc | Pause (quit from the pause screen with Backspace) |
 
-`apesex_legends --demo` lets a bot play, which is handy for recording.
-`apesex_legends --showcase characters.png` saves a close-up of the three monkeys.
+### Movement tech
 
-How the movement and the spray patterns work, and why each number is what it is, is in
-[docs/MOVEMENT_AND_GUNPLAY.md](docs/MOVEMENT_AND_GUNPLAY.md).
+| Move | How |
+|---|---|
+| Air strafe | In the air, hold A or D and turn the mouse the same way. Speed builds |
+| Slide hop | Sprint, slide, jump, and land holding Ctrl to slide again |
+| Tap strafe | In the air at speed, tap W (or scroll the wheel up) while turning: your momentum swings to where you look |
+| Wall bounce | Jump just after you hit a wall in the air, or let go of W and jump as a mantle starts |
+| Mantle jump | Hold W and jump near the top of a climb to launch over the ledge |
+| Rope jump | Jump off a rope: you keep some of its speed and fly where you look |
+
+The game flashes the move's name when you pull one off. How each one works, and why each
+number is what it is, is in [docs/MOVEMENT_AND_GUNPLAY.md](docs/MOVEMENT_AND_GUNPLAY.md).
+
+### Other ways to run it
+
+    apesex_legends --freeroam              Bananaworks with nobody fighting back: learn the routes and tech
+    apesex_legends --practice              the old open arena, free for all with respawns
+    apesex_legends --demo                  bots play every slot; you watch through fighter 0
+    apesex_legends --watch 3               the same, through fighter 3
+    apesex_legends --chase 3               the same, from behind fighter 3
+    apesex_legends --seed 12               a different match
+    apesex_legends --bots hard             easy, normal or hard bots
+    apesex_legends --showcase F.png        a close-up of the characters
+    apesex_legends --guns F.png            a close-up of the guns
+    apesex_legends --gun 2                 start holding the Scattergun
+    apesex_legends --overview F.png        the whole map from above
+    apesex_legends --demo --shot F.png 600 a picture after 600 frames
+    apesex_legends --sounds folder         write every sound effect out as a WAV file
+
+![The Carbine, the SMG, the Scattergun and the Longshot](docs/guns.png)
 
 ## Other programs
 
     build\bin\tests                          run the tests
+    build\bin\match_sim 100                  100 bot matches on Bananaworks: balance, round
+                                             endings, where kills happen, stuck bots
     build\bin\balance_sim 2000 results       2000 duels at each of 5 distances
     pip install pandas matplotlib
-    python tools\analyze.py results          make the charts
+    python tools\analyze.py results          make the duel charts
+    pip install pillow
+    build\bin\match_sim --map > map.csv
+    python tools\map_plan.py map.csv plan.png   a plan of the map
 
 ## How it fits together
 
-    src/sim/        The rules: movement, weapons, health, bots. No graphics code.
-    src/game/       Reads input, draws the world.
+    src/sim/        The rules: movement, weapons, health, doors, the map, the bots'
+                    navigation, the 3v3 match. No graphics code.
+    src/game/       Reads input, draws the world: gfx (lit shapes), models (monkeys and
+                    guns), level (the map), main (the loop and the HUD).
     src/headless/   Runs the same rules with no window, as fast as possible.
     tests/          Runs the same rules one piece at a time.
 
@@ -65,13 +124,19 @@ How the movement and the spray patterns work, and why each number is what it is,
 - **Commands.** People and bots both produce a `Command` each step, so both obey the same rules.
 - **Repeatable.** The same seed gives the same fight, so a balance change can be compared on
   identical fights.
+- **Models from shapes.** Every model is built from four lit unit meshes (cube, sphere,
+  cylinder, torus), so there are no model files to load and the hit boxes stay where the
+  rules put them. The level never moves, so it is baked into one mesh per colour.
+- **Sounds from code.** Every sound effect is synthesised when the game starts.
 
 ## What I built
 
 <!-- Fill this in as you go, and keep it accurate. For example:
 The project started from an AI-assisted scaffold (movement, collision, weapons, basic bots).
 The movement upgrade (mantling, ramps, jump buffering), the fixed spray patterns and the
-monkey characters were also AI-assisted.
+monkey characters were also AI-assisted. The 3v3 arena mode, the Bananaworks map, the bots'
+navigation, the Source-style air movement and movement tech, doors and ropes, and the lit
+models were AI-assisted too.
 I designed and wrote: shield recharge, damage falloff, cover search, ... -->
 
 ## Credits

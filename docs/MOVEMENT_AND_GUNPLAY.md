@@ -30,10 +30,15 @@ The order inside `updateMovement` matters, so here it is step by step:
      is a fixed amount rather than a fraction on purpose: a fraction grows with speed, so
      it would always win and no slope could ever speed you up. You can steer a little
      (`slideSteer`), but steering only turns you; it never adds speed.
-   - **In the air:** you can add up to `airSpeedCap` along the direction you press. On its
-     own that allows Quake-style air strafing, where turning while strafing gains speed
-     without limit. So the result is capped at `max(speed before, airSpeedLimit)`: you can
-     turn in the air and keep your speed, but you can't build speed there.
+   - **In the air:** Source-engine air acceleration (`PM_AirAccelerate` in Quake and
+     Half-Life). Only the part of your velocity *along the direction you press* counts, and
+     that part can only be raised to `airWishSpeed` (1.2 m/s, the "30 units" of Source).
+     Press straight ahead at speed and nothing happens, because you are already far past
+     1.2 m/s in that direction. Press to the side while turning the mouse the same way and
+     every step finds fresh room in a new direction: that is air strafing, and it builds
+     speed. Above `airSoftCap` (11 m/s) gains are scaled by `airSoftCapScale`, so a long
+     strafe chain tops out instead of running away. Section "Movement tech" below has the
+     tricks built on top of this.
    - **On the ground:** you accelerate towards your walk, sprint or crouch speed. If you are
      *faster* than that (you just landed from a slide-hop), the extra bleeds off at
      `overspeedDecay` instead of vanishing in one step. Momentum feels like momentum.
@@ -56,8 +61,31 @@ The order inside `updateMovement` matters, so here it is step by step:
 - Slide down one of the ramps to the centre platform and compare the speedometer with a
   slide on flat ground.
 - Jump at the crates or the low walls while holding W.
-- Set `airSpeedLimit` to 99 and try to gain speed by strafing in the air. That's the Quake
-  behaviour the cap removes. Which do you prefer, and why?
+- Jump off a ramp, hold D and turn the mouse smoothly right. Watch the speedometer climb.
+  Then set `airSoftCapScale` to 1 and see how far it goes without the soft cap.
+
+## Movement tech
+
+These are the moves strong players use in hero shooters and arena shooters. Each one is a
+rule in `updateMovement` with its own numbers in `MoveTuning`, and each one has a test in
+`tests/tests.cpp`. The game flashes the move's name when you pull one off.
+
+| Move | How | The rule |
+|---|---|---|
+| Bunny hop | Jump on the step you land | A buffered jump fires before ground acceleration, so you skip ground friction entirely and keep your air speed |
+| Air strafe | Hold A or D, turn the mouse the same way | Source air acceleration, above |
+| Slide hop | Sprint, slide, jump, land holding crouch | Landing with crouch held starts a new slide; the boost has a cooldown |
+| Tap strafe | In the air at speed, tap W (or scroll up) and turn | A fresh press of forward, at 5 m/s or more and 20 degrees or more off your flight path, swings your velocity towards where you now press for `tapStrafeWindow` (0.12 s) at `tapStrafeTurnRate` (690 degrees per second). It costs `tapStrafeCost` (4%) of your speed each tap, so it redirects and never accelerates. Only forward triggers it, so A and D stay free for air strafing |
+| Wall bounce | Jump within `wallBounceWindow` (0.15 s) of hitting a wall hard | Keeps your speed along the wall, replaces your speed into it with a push away (at least `wallBounceOut`, or 85% of the hit), and adds `wallBounceUp`. The same wall twice in a row doesn't bounce until you land, or you could climb any wall |
+| Mantle bounce | Jump at a ledge, then let go of W and jump as the climb starts | The same wall bounce, using the speed you had when the climb began |
+| Mantle jump | Hold W and jump in the last `mantleJumpWindow` (0.45 m) of a climb | Pops you over the ledge at `mantleJumpForward` (7.5 m/s) with a small hop, instead of the slow scripted finish |
+| Rope climb | Press E near a rope | Carries you up at 6.5 m/s and steps you off at the top like a mantle. Ziplines carry you towards the end you face |
+| Rope jump | Jump while on a rope | Keeps some of the ride's speed and throws you where you look: from the Packhouse rope you can jump straight into the upper window |
+
+Why tap strafing is a *designed* rule here: in the games it comes from, it fell out of
+quirks in how air acceleration was computed. A small game doesn't have those quirks, so it
+has to say exactly what a tap does, how much it costs and when it can't be used. That also
+makes it testable: the test turns 90 degrees with one tap and checks the 4% cost.
 
 ## Gunplay
 
@@ -72,6 +100,8 @@ describe it to a player in one sentence.
 |---|---|---|
 | Carbine | The hook | hard climb, drift right, swing back left past centre, gentle settle |
 | SMG | The zigzag | short climb, then left, right, left, right with less climb each time |
+| Longshot | The bolt | one hard kick per shot; four shots and it's gone |
+| Scattergun | The pump | one big kick per blast that settles before the next; 9 pellets in a fixed ring (`pelletOffset`) |
 
 `patternPoint(def, n)` is where shot `n` lands relative to the crosshair if you don't pull
 against it. Press **P** in game to draw it. The big dot is your next shot. Pull the mouse

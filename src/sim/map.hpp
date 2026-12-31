@@ -1,0 +1,53 @@
+#pragma once
+#include <array>
+#include <string>
+#include <vector>
+
+#include "world.hpp"
+
+namespace sim {
+
+// What a box is, so the game can draw it. The rules ignore it.
+enum class Surface { Ground, Boundary, Concrete, Slab, Roof, Container, Crate, Metal, Trim };
+
+// One playable arena: the level, its moving parts, where each team starts, and the
+// capture zone that opens late in a round.
+struct ArenaMap {
+    std::string name;
+    std::vector<Box> solids;
+    std::vector<Surface> surfaces;  // one per solid
+    std::vector<int> tints;         // one per solid; picks a colour for containers
+    std::vector<Ramp> ramps;
+    std::vector<Rope> ropes;
+    std::vector<Door> doors;
+    std::array<std::vector<Vec3>, 2> spawns;
+    std::array<float, 2> spawnYaw{};
+    Vec3 zoneCentre;
+    Vec3 longshotSpot;  // where the power weapon appears
+    float zoneRadius = 4.5f;
+    float zoneHeight = 2.4f;        // how far above zoneCentre still counts as inside
+    Box bounds;                     // the playable floor
+
+    bool inZone(Vec3 feet) const {
+        return length(horizontal(feet - zoneCentre)) <= zoneRadius && feet.y >= zoneCentre.y - 0.1f &&
+               feet.y <= zoneCentre.y + zoneHeight;
+    }
+    // A world with this map's level, ramps, ropes and doors, and nobody in it yet.
+    World makeWorld(std::uint64_t seed) const;
+};
+
+// Bananaworks: a banana packing plant. In the middle is the Packhouse, a two-storey
+// building with four outside doors, two inside, two climbing ropes up its walls, vault-
+// through windows, a stairwell each side, a hole in the middle floor you can climb
+// through and hatches onto the roof. docs/ARENA_DESIGN.md walks through it.
+// The map has point symmetry: turn it half a turn around the centre and it is the same,
+// so neither team has a better side.
+ArenaMap makeBananaworks();
+
+// A rectangle minus some holes, as a few rectangles. u and v are any two axes.
+struct Rect {
+    float u0, u1, v0, v1;
+};
+std::vector<Rect> subtractRects(Rect whole, const std::vector<Rect>& holes);
+
+}  // namespace sim

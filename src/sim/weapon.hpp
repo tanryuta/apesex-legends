@@ -45,6 +45,13 @@ struct WeaponDef {
     float recoveryRate = 9;         // per second; how fast it drifts back after that
     float patternReset = 0.3f;      // stop firing this long and the pattern starts again
 
+    // Pellet guns fire several projectiles per shot in a fixed ring, the same every time,
+    // so a close blast can be learned as well as a spray. damage is per pellet.
+    int pellets = 1;
+    // A power weapon is picked up, not carried: one magazine, no reload, dropped when empty.
+    bool pickup = false;
+    float pelletSpread = 0;  // degrees from the centre to the ring
+
     // Used by Exercise 2.
     float falloffStart = 1000, falloffEnd = 1000;  // metres
     float falloffMinimum = 1;                      // damage multiplier at falloffEnd
@@ -53,6 +60,7 @@ struct WeaponDef {
 };
 
 const std::vector<WeaponDef>& weapons();
+inline constexpr int kLongshot = 3;  // the index of the power weapon in weapons()
 
 struct WeaponState {
     int ammo = 0;
@@ -70,6 +78,10 @@ struct TriggerInput {
 int updateWeapon(WeaponState& state, const WeaponDef& def, TriggerInput input, float dt);
 
 RecoilKick recoilForShot(const WeaponDef& def, int shotIndex);
+
+// Where pellet `pellet` of a shot goes relative to the shot's aim, in degrees: pellet 0 in
+// the middle, the rest evenly round a ring that is turned a little for the inner half.
+RecoilKick pelletOffset(const WeaponDef& def, int pellet);
 
 // Where shot `shotIndex` (0 = first) lands relative to the crosshair, in degrees, if you
 // don't pull against the recoil: the sum of every kick before it. The first shot is at

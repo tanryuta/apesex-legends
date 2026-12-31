@@ -247,22 +247,216 @@ TEST_CASE("movement: you can still jump just after running off a ledge (coyote t
     CHECK(jumpAfterLeaving(0.05f) > jumpAfterLeaving(0.25f) + 0.3f);
 }
 
-TEST_CASE("movement: air strafing turns you but cannot speed you up") {
+TEST_CASE("movement: pressing forward in the air cannot speed you up (Source air control)") {
     Body b;
     b.position = {0, 50, 0};
     b.velocity = {0, 0, -9};  // flying forward faster than a sprint
-    Command c;
-    c.strafe = 1;
-    run(b, c, makeDuelField(), 0.6f);
-    CHECK(speedOf(b) <= 9.0f + 1e-3f);
-    CHECK(b.velocity.x > 1.5f);  // it did turn to the right
+    b.moveKeysBefore = 1;     // forward already held, so this is not a tap strafe
+    run(b, walk(), makeDuelField(), 0.5f);
+    CHECK(speedOf(b) == Approx(9.0f).epsilon(0.001));
 
     Body still;
     still.position = {0, 50, 0};
-    Command forward;
-    forward.forward = 1;
-    run(still, forward, makeDuelField(), 2);
-    CHECK(speedOf(still) <= MoveTuning{}.airSpeedLimit + 1e-3f);
+    run(still, walk(), makeDuelField(), 2);
+    CHECK(speedOf(still) <= MoveTuning{}.airWishSpeed + 1e-3f);
+}
+
+TEST_CASE("movement: strafing in the air without turning bends your path, barely adds speed") {
+    Body b;
+    b.position = {0, 50, 0};
+    b.velocity = {0, 0, -9};
+    b.moveKeysBefore = 4;  // strafe already held
+    Command c;
+    c.strafe = 1;
+    run(b, c, makeDuelField(), 0.6f);
+    CHECK(b.velocity.x > 0.5f);  // it did turn to the right
+    CHECK(speedOf(b) < 9.2f);
+}
+
+namespace {
+// Holds strafe right and turns the mouse right to keep the strafe key just ahead of
+// 90 degrees from the velocity: what a good air strafer does with their hand.
+float airStrafe(Body& b, float seconds, float wishAngle) {
+    b.moveKeysBefore = 4;  // strafe already held: no tap strafe
+    drive(b, makeDuelField(), {}, seconds, [&](const Body& body) {
+        Command c;
+        c.strafe = 1;
+        c.yaw = yawOf(body.velocity) + wishAngle - kPi / 2;  // the strafe key points at yaw + 90
+        return c;
+    });
+    return speedOf(b);
+}
+}  // namespace
+
+TEST_CASE("movement: air strafing with the mouse builds speed, with diminishing returns") {
+    Body b;
+    b.position = {0, 1000, 0};  // high enough not to land
+    b.velocity = {0, 0, -8};
+    const float afterOneJump = airStrafe(b, 0.75f, radians(87));
+    CHECK(afterOneJump > 9.5f);  // a jump's worth of air time gains real speed
+    const float later = airStrafe(b, 6, radians(88));
+    CHECK(later > MoveTuning{}.airSoftCap);
+    CHECK(later <= MoveTuning{}.absoluteMaxSpeed);
+
+    // Turning the wrong way (the key behind the velocity) gains nothing.
+    Body wrong;
+    wrong.position = {0, 200, 0};
+    wrong.velocity = {0, 0, -8};
+    CHECK(airStrafe(wrong, 0.75f, radians(120)) < 8.01f);
+}
+
+TEST_CASE("movement: a fresh key tap in the air swings your momentum where you look (tap strafe)") {
+    auto turnRight = [](bool tap) {
+        Body b;
+        b.position = {0, 50, 0};
+        b.velocity = {0, 0, -9};  // heading -Z, yaw 0
+        b.moveKeysBefore = tap ? 0 : 1;  // without a tap, forward was already held
+        Command c = walk();
+        c.yaw = kPi / 2;  // already looking right (+X)
+        run(b, c, makeDuelField(), 0.2f);
+        return b;
+    };
+    const Body tapped = turnRight(true);
+    CHECK(tapped.velocity.x > 8.0f);  // now heading mostly right
+    CHECK(speedOf(tapped) == Approx(9.0f * (1 - MoveTuning{}.tapStrafeCost)).epsilon(0.01));
+    CHECK(tapped.lastTech == Tech::TapStrafe);
+
+    const Body held = turnRight(false);
+    CHECK(held.velocity.x < 1.5f);  // plain air control barely turns you
+}
+
+namespace {
+// Flies at a wall 6 m high (too high to mantle), heading -Z, and jumps `delay` seconds
+// after the hit.
+Body flyAtWall(float speed, float delay, bool holdForward, int jumps = 1) {
+    auto solids = makeDuelField();
+    solids.push_back(boxAt({0, 0, -6}, 20, 6, 2));  // near face at z = -5
+    Body b;
+    b.position = {0, 2, -3};
+    b.velocity = {0, 0, -speed};
+    float since = -1;
+    int done = 0;
+    drive(b, solids, {}, 0.6f, [&](const Body& body) {
+        Command c;
+        c.forward = holdForward ? 1.0f : 0.0f;
+        if (since < 0 && body.sinceWallHit < 0.5f) since = 0;
+        else if (since >= 0) since += kStep;
+        c.jump = since >= delay && done < jumps && !body.jumpHeldBefore;
+        if (c.jump) ++done;
+        if (since >= delay + 0.1f) since = delay - 0.05f;  // ready to try a second jump
+        return c;
+    });
+    return b;
+}
+}  // namespace
+
+TEST_CASE("movement: jumping just after hitting a wall bounces you off it (wall bounce)") {
+    const Body bounced = flyAtWall(8, 0.05f, false);
+    CHECK(bounced.velocity.z > MoveTuning{}.wallBounceOut - 0.5f);  // away from the wall, +Z
+    CHECK(bounced.lastTech == Tech::WallBounce);
+    CHECK(bounced.position.y > 2.0f);
+
+    CHECK(flyAtWall(8, 0.4f, false).lastTech != Tech::WallBounce);  // too late
+    CHECK(flyAtWall(0.5f, 0.05f, false).lastTech != Tech::WallBounce);  // too gentle a hit
+    CHECK(flyAtWall(8, 0.05f, true).lastTech == Tech::WallBounce);  // holding W is fine too
+
+    // The same wall twice in a row doesn't bounce: you'd climb any wall otherwise.
+    Body twice = flyAtWall(8, 0.05f, false, 3);
+    CHECK(twice.techCount == 1);
+}
+
+namespace {
+// Runs at a 1.5 m ledge (near face at z = -3), jumps to mantle, then presses jump again
+// once the climb has gone on for `climbSeconds`, with or without forward held.
+Body mantleThenJump(float climbSeconds, bool holdForward) {
+    auto solids = makeDuelField();
+    solids.push_back(boxAt({0, 0, -8}, 6, 1.5f, 10));
+    Body b = standingAt({});
+    bool jumped = false, pressed = false;
+    float climbing = 0;
+    drive(b, solids, {}, 1.2f, [&](const Body& body) {
+        Command c = walk(true);
+        if (body.mantling) climbing += kStep;
+        c.jump = !jumped && body.position.z < -2.2f;
+        jumped = jumped || c.jump;
+        if (climbing >= climbSeconds && !pressed) {
+            pressed = true;
+            c.jump = true;
+            c.forward = holdForward ? 1.0f : 0.0f;
+        } else if (pressed) {
+            c.forward = holdForward ? 1.0f : 0.0f;
+        }
+        return c;
+    });
+    return b;
+}
+}  // namespace
+
+TEST_CASE("movement: jumping near the top of a mantle launches you over (mantle jump)") {
+    const Body launched = mantleThenJump(0.3f, true);
+    CHECK(launched.lastTech == Tech::MantleJump);
+    CHECK(launched.position.z < -6);  // carried well past the ledge
+    CHECK(launched.position.y >= 1.5f - 0.01f);
+}
+
+TEST_CASE("movement: letting go of forward and jumping early in a mantle wall bounces") {
+    const Body bounced = mantleThenJump(0.02f, false);
+    CHECK(bounced.lastTech == Tech::WallBounce);
+    CHECK(bounced.position.z > -2);  // pushed back off the ledge
+}
+
+TEST_CASE("movement: a climbing rope carries you up and steps you off at the top") {
+    auto solids = makeDuelField();
+    solids.push_back(boxAt({0, 0, -8}, 10, 7, 10));  // a 7 m block, near face at z = -3
+    Rope rope{{0, 0.3f, -2.4f}, {0, 8.1f, -2.4f}, true, {0, 7, -4}};
+    Body b = standingAt({0, 0.01f, -1.6f});
+    int steps = 0;
+    for (; steps < 60 * 4; ++steps) {
+        Command c;
+        c.use = steps == 0;
+        updateMovement(b, c, solids, {}, {rope}, MoveTuning{}, kStep);
+        if (steps == 30) CHECK(b.rope == 0);
+    }
+    CHECK(b.rope == -1);
+    CHECK(b.grounded);
+    CHECK(b.position.y == Approx(7.0f).epsilon(0.01));
+    CHECK(b.position.z < -3.3f);
+}
+
+TEST_CASE("movement: jumping off a rope pushes you where you look") {
+    Rope rope{{0, 0.3f, 0}, {0, 20, 0}, false, {}};
+    Body b = standingAt({0, 0.01f, 0.6f});
+    Command grab;
+    grab.use = true;
+    updateMovement(b, grab, makeDuelField(), {}, {rope}, MoveTuning{}, kStep);
+    REQUIRE(b.rope == 0);
+    for (int i = 0; i < 30; ++i) updateMovement(b, Command{}, makeDuelField(), {}, {rope}, MoveTuning{}, kStep);
+    Command jump;
+    jump.jump = true;
+    jump.yaw = kPi / 2;  // look +X
+    updateMovement(b, jump, makeDuelField(), {}, {rope}, MoveTuning{}, kStep);
+    CHECK(b.rope == -1);
+    CHECK(b.velocity.x > 5);
+    CHECK(b.velocity.y > 4);
+    CHECK(b.lastTech == Tech::RopeJump);
+}
+
+TEST_CASE("movement: a zipline carries you towards the end you face") {
+    Rope zip{{-10, 4, 0}, {10, 3, 0}, false, {}};
+    auto rideFacing = [&](float yaw) {
+        Body b;
+        b.position = {0, 3.5f - MoveTuning{}.ropeHang, 0};
+        Command c;
+        c.use = true;
+        c.yaw = yaw;
+        for (int i = 0; i < 30; ++i) {
+            updateMovement(b, c, makeDuelField(), {}, {zip}, MoveTuning{}, kStep);
+            c.use = false;
+        }
+        return b;
+    };
+    CHECK(rideFacing(kPi / 2).position.x > 4);   // facing +X
+    CHECK(rideFacing(-kPi / 2).position.x < -4);  // facing -X
 }
 
 TEST_CASE("movement: landing fast keeps the speed for a moment instead of stopping dead") {
@@ -397,7 +591,8 @@ std::vector<ShotAngle> spray(int gun, bool ads, std::uint64_t seed, int bursts =
         for (int i = 0; i < steps; ++i) {
             w.step(commands);
             for (const Projectile& p : w.projectiles) {
-                if (p.age != kStep || p.owner != 0) continue;  // only shots fired this step
+                if (p.age != kStep || p.owner != 0 || p.pellet != 0) continue;  // shots fired this step
+                if (p.weapon != &def) continue;  // a dropped Longshot hands over to another gun
                 const Vec3 dir = p.velocity + Vec3{0, p.weapon->projectileGravity * kStep, 0};
                 shots.push_back({yawOf(dir) * 180 / kPi, pitchOf(dir) * 180 / kPi});
             }
@@ -427,10 +622,13 @@ TEST_CASE("gunplay: aimed shots follow the pattern exactly, whatever the random 
         const auto a = spray(gun, true, 1), b = spray(gun, true, 987654321);
         REQUIRE(static_cast<int>(a.size()) == def.magazine);
         REQUIRE(a.size() == b.size());
+        // A pump gun is slow enough that the view settles between shots, so every aimed blast
+        // goes back on the crosshair instead of walking up a pattern.
+        const bool settles = def.shotInterval() > def.recoveryDelay + 0.5f;
         for (std::size_t i = 0; i < a.size(); ++i) {
-            const RecoilKick expected = patternPoint(def, static_cast<int>(i));
-            CHECK(a[i].yaw == Approx(expected.yaw).epsilon(1e-3).scale(1));
-            CHECK(a[i].pitch == Approx(expected.pitch).epsilon(1e-3).scale(1));
+            const RecoilKick expected = settles ? RecoilKick{} : patternPoint(def, static_cast<int>(i));
+            CHECK(a[i].yaw == Approx(expected.yaw).epsilon(1e-3).scale(settles ? 30 : 1));
+            CHECK(a[i].pitch == Approx(expected.pitch).epsilon(1e-3).scale(settles ? 30 : 1));
             CHECK(a[i].yaw == b[i].yaw);  // bit-for-bit the same with a different seed
             CHECK(a[i].pitch == b[i].pitch);
         }
@@ -534,4 +732,304 @@ TEST_CASE("Exercise 3: bots find cover" * doctest::skip()) {
     for (const Box& s : solids) CHECK_FALSE(overlaps(body, s));
 
     CHECK_FALSE(findCover(solids, {0, 0, 0}, threatEye, 2));  // all out of reach
+}
+
+// ---------------------------------------------------------------------------------------
+// Doors
+// ---------------------------------------------------------------------------------------
+
+namespace {
+// A wall across z = -4 with a doorway from x = -0.8 to 0.8, and its door.
+World doorWorld() {
+    auto solids = makeDuelField();
+    solids.push_back({{-20, 0, -4.2f}, {-0.8f, 3, -3.8f}});
+    solids.push_back({{0.8f, 0, -4.2f}, {20, 3, -3.8f}});
+    solids.push_back({{-0.8f, 2.4f, -4.2f}, {0.8f, 3, -3.8f}});
+    World w(solids, 1);
+    Door d;
+    d.hinge = {-0.8f, 0, -4};
+    d.along = 0;
+    d.width = 1.6f;
+    d.reset();
+    w.doors.push_back(d);
+    return w;
+}
+}  // namespace
+
+TEST_CASE("doors: a shut door blocks you and your shots; use swings it away from you") {
+    World w = doorWorld();
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    w.addFighter(1, {0, 0.01f, -9}, kPi);
+    CHECK_FALSE(w.canSee(w.fighters[0].body.eye(), w.fighters[1].body.eye()));
+
+    Command walkIn = walk();
+    for (int i = 0; i < 90; ++i) w.step({walkIn, Command{}});
+    CHECK(w.fighters[0].body.position.z > w.doors[0].shutBox().max.z + Body::kHalfWidth - 0.05f);  // stopped
+
+    REQUIRE(w.doorInReach(0) == 0);
+    Command use;
+    use.use = true;
+    w.step({use, Command{}});
+    CHECK(w.doors[0].open == -1);  // swung away from us, towards -Z
+    CHECK(w.canSee(w.fighters[0].body.eye(), w.fighters[1].body.eye()));
+    for (int i = 0; i < 90; ++i) w.step({walkIn, Command{}});
+    CHECK(w.fighters[0].body.position.z < -5);  // walked through
+}
+
+TEST_CASE("doors: a door won't swing or shut into someone standing in its way") {
+    World w = doorWorld();
+    w.addFighter(0, {0, 0.01f, -2.5f}, 0);
+    w.addFighter(1, {-0.5f, 0.01f, -5.0f}, 0);  // standing where it would swing
+    CHECK(w.toggleDoor(0, 0));
+    CHECK(w.doors[0].open == 1);  // so it swings towards us instead
+    w.fighters[1].body.position = {0, 0.01f, -4.0f};  // now in the doorway
+    w.doors[0].cooldown = 0;
+    CHECK_FALSE(w.toggleDoor(0, 0));
+}
+
+TEST_CASE("doors: enough shots break a door off its hinges") {
+    World w = doorWorld();
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    w.addFighter(1, {0, 0.01f, -9}, kPi);
+    Command fire;
+    fire.fire = true;
+    fire.ads = true;
+    fire.pitch = radians(-4);
+    for (int i = 0; i < 60 * 3 && !w.doors[0].broken(); ++i) w.step({fire, Command{}});
+    CHECK(w.doors[0].broken());
+    CHECK(w.canSee(w.fighters[0].body.eye(), w.fighters[1].body.eye()));
+    w.resetDoors();
+    CHECK_FALSE(w.doors[0].broken());
+}
+
+// ---------------------------------------------------------------------------------------
+// The arena map and the bots' map of it
+// ---------------------------------------------------------------------------------------
+
+#include "../src/sim/nav.hpp"
+
+namespace {
+const ArenaMap& bananaworks() {
+    static const ArenaMap map = makeBananaworks();
+    return map;
+}
+const NavGraph& bananaworksNav() {
+    static const NavGraph nav = NavGraph::build(bananaworks());
+    return nav;
+}
+bool sameBox(const Box& a, const Box& b) {
+    return length(a.min - b.min) < 1e-3f && length(a.max - b.max) < 1e-3f;
+}
+}  // namespace
+
+TEST_CASE("map: Bananaworks is the same for both teams (half-turn symmetry)") {
+    const ArenaMap& m = bananaworks();
+    for (const Box& b : m.solids) {
+        const Box twin{{-b.max.x, b.min.y, -b.max.z}, {-b.min.x, b.max.y, -b.min.z}};
+        bool found = false;
+        for (const Box& other : m.solids) found = found || sameBox(other, twin);
+        CHECK(found);
+    }
+    REQUIRE(m.spawns[0].size() == 3);
+    REQUIRE(m.spawns[1].size() == 3);
+}
+
+TEST_CASE("map: spawns are clear, and doors fit their doorways") {
+    const ArenaMap& m = bananaworks();
+    for (const auto& team : m.spawns)
+        for (const Vec3 p : team) {
+            Body b;
+            b.position = p;
+            for (const Box& s : m.solids) CHECK_FALSE(overlaps(b.bounds(), s));
+        }
+    for (const Door& d : m.doors) {
+        Box shut = d.shutBox();
+        shut.min = shut.min + Vec3{0.01f, 0.01f, 0.01f};
+        shut.max = shut.max - Vec3{0.01f, 0.01f, 0.01f};
+        for (const Box& s : m.solids) CHECK_FALSE(overlaps(shut, s));
+    }
+}
+
+TEST_CASE("nav: every floor, the roof and the zone can be reached from both spawns") {
+    const ArenaMap& m = bananaworks();
+    const NavGraph& nav = bananaworksNav();
+    for (int team = 0; team < 2; ++team) {
+        const int start = nav.nearest(m.spawns[static_cast<std::size_t>(team)][0]);
+        REQUIRE(start >= 0);
+        const auto seen = nav.reachable(start);
+        for (const Vec3 goal : {m.zoneCentre + Vec3{3, 0, 3}, Vec3{0, 7.3f, 4}, Vec3{-6, 3.7f, -4.5f},
+                                m.spawns[static_cast<std::size_t>(1 - team)][1], Vec3{6.5f, 3.7f, 4.5f}}) {
+            const int node = nav.nearest(goal);
+            REQUIRE(node >= 0);
+            CHECK(std::fabs(nav.nodes[static_cast<std::size_t>(node)].position.y - goal.y) < 0.5f);
+            CHECK(seen[static_cast<std::size_t>(node)]);
+        }
+    }
+}
+
+TEST_CASE("nav: paths use the ropes and the climbs when they are quicker") {
+    const ArenaMap& m = bananaworks();
+    const NavGraph& nav = bananaworksNav();
+    const auto route = nav.path(nav.nearest({-2.5f, 0, 9}), nav.nearest({-2.5f, 7.3f, 5}));
+    REQUIRE(route.size() >= 2);
+    bool roped = false;
+    for (std::size_t i = 0; i + 1 < route.size(); ++i)
+        if (const NavLink* l = nav.link(route[i], route[i + 1])) roped = roped || l->move == NavMove::Rope;
+    CHECK(roped);
+    (void)m;
+}
+
+// ---------------------------------------------------------------------------------------
+// 3v3 Arena
+// ---------------------------------------------------------------------------------------
+
+#include "../src/sim/match.hpp"
+
+namespace {
+std::shared_ptr<const NavGraph> sharedNav() {
+    static const auto nav = std::make_shared<const NavGraph>(bananaworksNav());
+    return nav;
+}
+}  // namespace
+
+TEST_CASE("arena: nobody moves during the countdown") {
+    Match m(bananaworks(), sharedNav(), MatchConfig{}, 1, std::vector<bool>(6, false));
+    std::vector<Command> run(6, walk(true));
+    for (int i = 0; i < 60; ++i) m.step(run);
+    CHECK(m.phase == Phase::Countdown);
+    CHECK(length(m.world.fighters[0].body.position - bananaworks().spawns[0][0]) < 0.05f);
+    for (int i = 0; i < 60 * 3; ++i) m.step(run);
+    CHECK(m.phase == Phase::Live);
+    CHECK(length(m.world.fighters[0].body.position - bananaworks().spawns[0][0]) > 1);
+}
+
+TEST_CASE("arena: holding the zone alone wins the round, and the next round starts fresh") {
+    MatchConfig config;
+    config.zoneOpensAt = 2;
+    Match m(bananaworks(), sharedNav(), config, 1, std::vector<bool>(6, false));
+    while (m.phase == Phase::Countdown) m.step({});
+    m.world.fighters[0].body.position = bananaworks().zoneCentre + Vec3{3, 0.01f, 0};
+    m.world.doors[0].open = 1;
+    for (int i = 0; i < 60 * 10 && m.phase == Phase::Live; ++i) m.step({});
+    CHECK(m.phase == Phase::RoundOver);
+    CHECK(m.lastEnd == RoundEnd::Zone);
+    CHECK(m.score[0] == 1);
+    while (m.phase == Phase::RoundOver) m.step({});
+    CHECK(m.round == 2);
+    CHECK(m.world.doors[0].open == 0);
+    CHECK(length(m.world.fighters[0].body.position - bananaworks().spawns[0][0]) < 0.05f);
+}
+
+TEST_CASE("arena: bots play a whole match through the building and someone wins") {
+    Match m(bananaworks(), sharedNav(), MatchConfig{}, 3, {});
+    int steps = 0;
+    for (; steps < 60 * 60 * 10 && m.phase != Phase::MatchOver; ++steps) m.step({});
+    REQUIRE(m.phase == Phase::MatchOver);
+    CHECK(std::max(m.score[0], m.score[1]) == MatchConfig{}.roundsToWin);
+    CHECK(m.feed.size() >= 4);
+}
+
+namespace {
+
+// One Scattergun blast at a target `distance` metres away, aimed at the chest.
+float scatterBlast(float distance, bool ads) {
+    World w(makeDuelField(), 5);
+    w.addFighter(0, {0, 0.01f, 0}, 0, 2);
+    w.addFighter(1, {0, 0.01f, distance}, kPi);
+    std::vector<Command> commands(2);
+    commands[0].ads = ads;
+    commands[1].yaw = kPi;
+    for (int i = 0; i < 6; ++i) w.step(commands);
+    const Vec3 eye = w.fighters[0].body.eye();
+    const Vec3 chest = w.fighters[1].body.position + Vec3{0, 1.1f, 0};
+    commands[0].yaw = yawOf(chest - eye);
+    commands[0].pitch = pitchOf(chest - eye);
+    commands[0].fire = true;
+    w.step(commands);
+    commands[0].fire = false;
+    for (int i = 0; i < 60; ++i) w.step(commands);
+    return 175 - w.fighters[1].health.total();
+}
+
+}  // namespace
+
+TEST_CASE("gunplay: the Scattergun's pellets go out in the same ring every time") {
+    const WeaponDef& def = weapons()[2];
+    REQUIRE(def.pellets > 1);
+    for (int i = 1; i < def.pellets; ++i) {
+        const RecoilKick o = pelletOffset(def, i);
+        const float r = std::hypot(o.pitch, o.yaw);
+        CHECK(r <= def.pelletSpread + 1e-4f);
+        CHECK(r >= def.pelletSpread * 0.5f);
+    }
+    CHECK(pelletOffset(def, 0).pitch == 0);
+    CHECK(pelletOffset(weapons()[0], 3).yaw == 0);  // single-shot guns have no ring
+}
+
+TEST_CASE("gunplay: the Scattergun wins up close and fades with range") {
+    const float close = scatterBlast(2.5f, true), far = scatterBlast(22, true);
+    CHECK(close >= 90);     // most of the 108 lands point blank
+    CHECK(close < 175);     // but one blast never kills from full health and shield
+    CHECK(far < close * 0.45f);
+}
+
+namespace {
+
+Match longshotMatch() {
+    static const ArenaMap map = makeBananaworks();
+    static const auto nav = std::make_shared<const NavGraph>(NavGraph::build(map));
+    MatchConfig config;
+    config.countdownSeconds = 0.1f;
+    return Match(map, nav, config, 3, std::vector<bool>(6, false));
+}
+
+}  // namespace
+
+TEST_CASE("arena: the Longshot appears on the roof, is picked up, and is dropped when empty") {
+    Match m = longshotMatch();
+    std::vector<Command> idle(6);
+    while (m.phase != Phase::Live) m.step(idle);
+    CHECK(m.longshot == Match::Longshot::Waiting);
+    // Nobody can pull it out before they have it.
+    std::vector<Command> pick(6);
+    pick[0].selectWeapon = kLongshot;
+    m.step(pick);
+    CHECK(m.world.fighters[0].activeGun != kLongshot);
+
+    while (m.roundClock < m.config.longshotAt + 0.1f) m.step(idle);
+    CHECK(m.longshot == Match::Longshot::Ready);
+    Fighter& f = m.world.fighters[0];
+    f.body.position = f.previousPosition = m.map.longshotSpot + Vec3{0.3f, 0.05f, 0};
+    m.step(idle);
+    REQUIRE(m.longshot == Match::Longshot::Taken);
+    CHECK(m.longshotTakenBy == 0);
+    CHECK(f.carryingLongshot);
+    CHECK(f.activeGun == kLongshot);
+    CHECK(m.feed.back().victim == -1);
+
+    // Four shots, then it is gone and you are back on your own gun.
+    std::vector<Command> fire(6);
+    fire[0].fire = true;
+    fire[0].pitch = radians(60);  // into the sky
+    for (int i = 0; i < 60 * 8; ++i) m.step(fire);
+    CHECK_FALSE(f.carryingLongshot);
+    CHECK(f.activeGun != kLongshot);
+    CHECK(f.stats.shotsFired > 4);  // kept shooting with the next gun
+
+    // Coming back for a new round, nobody holds it, even if they died with it out.
+    m.world.giveLongshot(1);
+    m.world.respawn(1, {0, 1, 30}, 0);
+    CHECK_FALSE(m.world.fighters[1].carryingLongshot);
+    CHECK(m.world.fighters[1].activeGun != kLongshot);
+}
+
+TEST_CASE("nav: the Longshot spot on the roof can be reached from both spawns") {
+    const ArenaMap map = makeBananaworks();
+    const NavGraph nav = NavGraph::build(map);
+    const int goal = nav.nearest(map.longshotSpot);
+    REQUIRE(goal >= 0);
+    for (int team = 0; team < 2; ++team) {
+        const int from = nav.nearest(map.spawns[static_cast<std::size_t>(team)][0]);
+        CHECK_FALSE(nav.path(from, goal).empty());
+    }
 }

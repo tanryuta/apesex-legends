@@ -17,6 +17,31 @@ struct FighterStats {
     float damageDealt = 0;
 };
 
+// A door that swings on a hinge. For collision it is one of three boxes: shut, or swung
+// fully open to either side. Opening is instant for the rules and animated for the eye.
+// Shots chip it, and enough damage breaks it off its hinges until the next round.
+struct Door {
+    Vec3 hinge;             // floor level, at the hinge edge, in the middle of the wall
+    int along = 2;          // the axis the doorway spans: 0 = X, 2 = Z
+    float width = 1.6f;     // signed: from the hinge towards the latch along `along`
+    float height = 2.4f;
+    float thickness = 0.12f;
+    float maxHealth = 160;
+
+    int open = 0;           // 0 shut, or +1 / -1: swung to that side
+    float health = 160;
+    float swing = 0;        // -1 to 1, follows `open` smoothly, for drawing
+    float cooldown = 0;
+
+    bool broken() const { return health <= 0; }
+    int across() const { return along == 0 ? 2 : 0; }
+    Box shutBox() const;
+    Box openBox(int side) const;
+    Box box() const { return open == 0 ? shutBox() : openBox(open); }
+    Vec3 centre() const;
+    void reset() { open = 0; health = maxHealth; swing = 0; cooldown = 0; }
+};
+
 struct Fighter {
     int team = 0;
     Body body;
@@ -24,9 +49,12 @@ struct Fighter {
     Health health;
     float yaw = 0, pitch = 0;
     float recoilYaw = 0, recoilPitch = 0;  // added on top of aim, fades away
-    std::array<WeaponState, 2> guns;
+    std::array<WeaponState, 4> guns;  // Carbine, SMG, Scattergun, Longshot
+    bool carryingLongshot = false;     // slot 3 only works while you hold the pickup
+    int lastGun = 1;                   // what Q swaps back to
     int activeGun = 0;
     float swapTimer = 0;
+    bool useHeldBefore = false;
     FighterStats stats;
 
     const WeaponDef& weapon() const { return weapons()[static_cast<std::size_t>(activeGun)]; }
@@ -42,6 +70,7 @@ struct Projectile {
     Vec3 position, previousPosition, velocity;
     int owner = 0;
     const WeaponDef* weapon = nullptr;
+    int pellet = 0;  // 0 for single-projectile guns and the centre pellet
     float travelled = 0, age = 0;
 };
 
@@ -67,14 +96,27 @@ public:
 
     int addFighter(int team, Vec3 position, float yaw, int gun = 0);
     void respawn(int id, Vec3 position, float yaw);
+    // Hands fighter `id` a full Longshot and switches to it.
+    void giveLongshot(int id);
 
     // commands[i] drives fighters[i].
     void step(const std::vector<Command>& commands);
+
+    // Everything solid right now: the level plus doors that are shut or swung open.
+    const std::vector<Box>& blockers() const;
+    // True if no wall, ramp or door is in the way.
+    bool canSee(Vec3 from, Vec3 to) const;
+    // The door a fighter would open or close by pressing use, or -1.
+    int doorInReach(int fighter) const;
+    bool toggleDoor(int door, int fighter);
+    void resetDoors();
 
     std::vector<Box> solids;
     std::vector<Fighter> fighters;
     std::vector<Projectile> projectiles;
     std::vector<Ramp> ramps;
+    std::vector<Rope> ropes;
+    std::vector<Door> doors;
     std::vector<HitEvent> hits;        // cleared at the start of each step
     std::vector<ImpactEvent> impacts;  // cleared at the start of each step
     MoveTuning tuning;
@@ -86,6 +128,8 @@ private:
     bool advance(Projectile& p);  // false when the projectile is finished
 
     Rng rng_;
+    mutable std::vector<Box> blockers_;
+    mutable bool blockersDirty_ = true;
 };
 
 }  // namespace sim
