@@ -3,12 +3,18 @@
 // they end, where do the fights happen, and does anyone get stuck?
 //
 //   match_sim [matches] [first seed]
+//   match_sim --versus [matches] [first seed]   new bots against the old ones, swapping sides
+//   match_sim --old [matches]   the old bots on both teams
+//   match_sim --zone S      open the zone S seconds into the round (before the other arguments)
 //   match_sim --map         print the map as CSV, for tools/map_plan.py
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <map>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "../sim/match.hpp"
 
@@ -61,7 +67,42 @@ void printMap(const ArenaMap& m) {
               << ",0,0\n";
 }
 
+// The tactical bots against the bots from before tactics.cpp. Every seed is played twice
+// with the sides swapped, so a good spawn or lucky seed helps both equally.
+int versus(int matches, std::uint64_t firstSeed, MatchConfig config) {
+    const ArenaMap map = makeBananaworks();
+    const auto nav = std::make_shared<const NavGraph>(NavGraph::build(map));
+    int won[2] = {0, 0}, rounds[2] = {0, 0};
+    for (int m = 0; m < matches; ++m)
+        for (int side = 0; side < 2; ++side) {
+            config.tactics = {side == 0, side == 1};
+            Match match(map, nav, config, firstSeed + static_cast<std::uint64_t>(m), {});
+            for (int step = 0; step < 60 * 60 * 15 && match.phase != Phase::MatchOver; ++step) match.step({});
+            const int mine = match.score[static_cast<std::size_t>(side)], theirs = match.score[static_cast<std::size_t>(1 - side)];
+            rounds[0] += mine;
+            rounds[1] += theirs;
+            if (mine != theirs) ++won[mine > theirs ? 0 : 1];
+        }
+    const double n = rounds[0] + rounds[1], p = rounds[0] / std::max(1.0, n);
+    std::cout << "New bots against old: " << won[0] << " matches to " << won[1] << ", " << rounds[0] << " rounds to "
+              << rounds[1] << " (" << 100 * p << "% +/- " << 196 * std::sqrt(p * (1 - p) / std::max(1.0, n)) << ")\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    MatchConfig config;
+    if (argc > 2 && std::string(argv[1]) == "--zone") {
+        config.zoneOpensAt = static_cast<float>(std::atof(argv[2]));
+        argc -= 2;
+        argv += 2;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--versus")
+        return versus(argc > 2 ? std::atoi(argv[2]) : 50, argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1, config);
+    if (argc > 1 && std::string(argv[1]) == "--old") {
+        config.tactics = {false, false};
+        --argc;
+        ++argv;
+    }
     if (argc > 1 && std::string(argv[1]) == "--map") {
         printMap(makeBananaworks());
         return 0;
@@ -79,11 +120,16 @@ int main(int argc, char** argv) {
     double roundSeconds = 0, liveSteps = 0;
     std::map<RoundEnd, int> ends;
     std::map<std::string, int> where, techs, byGun;
+    std::map<std::string, double> planSteps;
+    std::map<std::pair<int, int>, int> stuckAt;  // 2 m squares
+    std::vector<float> lengths;
+    int zoneReached = 0;
     const auto start = std::chrono::steady_clock::now();
     for (int m = 0; m < matches; ++m) {
-        Match match(map, nav, MatchConfig{}, firstSeed + static_cast<std::uint64_t>(m), {});
+        Match match(map, nav, config, firstSeed + static_cast<std::uint64_t>(m), {});
         std::vector<int> techSeen(match.world.fighters.size(), 0);
         std::vector<int> wasOnRope(match.world.fighters.size(), -1);
+        std::vector<int> stuckSeen(match.world.fighters.size(), 0);
         int round = 1;
         std::size_t fed = 0;
         for (int step = 0; step < 60 * 60 * 15 && match.phase != Phase::MatchOver; ++step) {
@@ -104,6 +150,13 @@ int main(int argc, char** argv) {
                 ++byGun[weapons()[static_cast<std::size_t>(match.feed[fed].gun)].name];
             }
             for (std::size_t i = 0; i < match.world.fighters.size(); ++i) {
+                const ArenaBot& bot = *match.bot(static_cast<int>(i));
+                if (match.phase == Phase::Live && match.world.fighters[i].health.alive()) ++planSteps[planName(bot.plan())];
+                if (bot.timesStuck() > stuckSeen[i]) {
+                    ++stuck;
+                    ++stuckAt[{static_cast<int>(std::floor(bot.lastStuckAt().x / 2)) * 2, static_cast<int>(std::floor(bot.lastStuckAt().z / 2)) * 2}];
+                }
+                stuckSeen[i] = bot.timesStuck();
                 const Body& b = match.world.fighters[i].body;
                 if (b.techCount != techSeen[i] && b.lastTech != Tech::None) {
                     techSeen[i] = b.techCount;
@@ -116,13 +169,14 @@ int main(int argc, char** argv) {
                 ++rounds;
                 ++ends[match.lastEnd];
                 roundSeconds += match.roundClock;
+                lengths.push_back(match.roundClock);
+                if (match.roundClock >= config.zoneOpensAt) ++zoneReached;
             }
             if (match.round != round) round = match.round;
         }
         if (match.phase == Phase::MatchOver) ++wins[match.score[0] > match.score[1] ? 0 : 1];
         roundWins[0] += match.score[0];
         roundWins[1] += match.score[1];
-        for (std::size_t i = 0; i < match.world.fighters.size(); ++i) stuck += match.bot(static_cast<int>(i))->timesStuck();
         std::cout << "match " << m + 1 << ": " << match.score[0] << " - " << match.score[1] << " in "
                   << match.round << " rounds\n";
     }
@@ -133,7 +187,15 @@ int main(int argc, char** argv) {
     std::cout << rounds << " rounds, " << roundSeconds / std::max(1, rounds) << " s of play each on average\n";
     std::cout << "Rounds ended by elimination " << ends[RoundEnd::Elimination] << ", zone " << ends[RoundEnd::Zone]
               << ", time " << ends[RoundEnd::Time] << ", draw " << ends[RoundEnd::Draw] << "\n";
-    std::cout << "Longshot taken in " << longshots << " of " << rounds << " rounds\n";
+    std::sort(lengths.begin(), lengths.end());
+    if (!lengths.empty())
+        std::cout << "Half of rounds last under " << lengths[lengths.size() / 2] << " s; the zone opened in "
+                  << 100.0 * zoneReached / rounds << "% of them\n";
+    double planTotal = 0;
+    for (const auto& [name, n] : planSteps) planTotal += n;
+    std::cout << "Time spent on each plan:";
+    for (const auto& [name, n] : planSteps) std::cout << "  " << name << " " << 100 * n / std::max(1.0, planTotal) << "%";
+    std::cout << "\nLongshot taken in " << longshots << " of " << rounds << " rounds\n";
     std::cout << "Kills by gun:";
     for (const auto& [name, n] : byGun) std::cout << "  " << name << " " << 100.0 * n / std::max(1, kills) << "%";
     std::cout << "\n" << kills << " kills. Where people died:\n";
@@ -142,5 +204,12 @@ int main(int argc, char** argv) {
     for (const auto& [name, n] : techs) std::cout << " " << name << " " << n;
     std::cout << "\nBots got stuck and replanned " << stuck << " times ("
               << stuck / std::max(1.0, liveSteps * kStep / 60) << " per minute of play, all bots)\n";
+    std::vector<std::pair<int, std::pair<int, int>>> worst;
+    for (const auto& [square, n] : stuckAt) worst.push_back({n, square});
+    std::sort(worst.rbegin(), worst.rend());
+    std::cout << "Worst spots (x, z):";
+    for (std::size_t i = 0; i < std::min<std::size_t>(6, worst.size()); ++i)
+        std::cout << "  (" << worst[i].second.first << ", " << worst[i].second.second << ") " << worst[i].first;
+    std::cout << "\n";
     std::cout << "Simulated " << liveSteps * kStep / 60 << " minutes of play in " << elapsed << " s\n";
 }

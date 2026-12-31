@@ -36,6 +36,7 @@ Match::Match(const ArenaMap& m, std::shared_ptr<const NavGraph> n, MatchConfig c
         bc.recoilControl = 0.55f;
         bc.turnRate = 6.5f;
         bc.preferredRange = 12;
+        bc.tactics = config.tactics[static_cast<std::size_t>(team)];
         bots_.push_back(bots[static_cast<std::size_t>(i)] ? std::make_unique<ArenaBot>(bc, seed * 7919 + static_cast<std::uint64_t>(i))
                                                           : nullptr);
     }
@@ -143,6 +144,12 @@ void Match::step(const std::vector<Command>& human) {
             commands[i] = i < human.size() ? human[i] : Command{};
             continue;
         }
+        // Nobody can move during the countdown, so a bot that tried would think it was stuck.
+        if (phase == Phase::Countdown) {
+            commands[i] = Command{};
+            commands[i].yaw = world.fighters[i].yaw;
+            continue;
+        }
         const int team = world.fighters[i].team;
         const int slot = static_cast<int>(i) % config.teamSize;
         BotOrders orders;
@@ -150,6 +157,15 @@ void Match::step(const std::vector<Command>& human) {
         orders.push = lane(slot, team, roundClock > 22);
         // The zone matters once it's open, unless this team already holds it alone.
         if (zoneOpen() && zoneHolder() != team) orders.zone = map.zoneCentre + Vec3{0, 0, slot == 1 ? 2.5f : -2.5f};
+        const int holder = zoneHolder();
+        orders.zoneOpensIn = phase == Phase::Live ? config.zoneOpensAt - roundClock : 100;
+        orders.zoneOurs = zoneOpen() && holder == team;
+        orders.zoneTheirs = zoneOpen() && holder == 1 - team;
+        orders.inZone = map.inZone(world.fighters[i].body.position);
+        // Three spots round the hole in the floor, so one spray can't hit all three bots.
+        static const Vec3 spots[] = {{-3.4f, 0, 0}, {3.4f, 0, 0}, {0, 0, -3.4f}};
+        const Vec3 spot = spots[slot % 3];
+        orders.zoneSpot = map.zoneCentre + (team == 0 ? spot : turned(spot));
         // One bot a team climbs for the Longshot a little before it appears.
         if (slot == 2 && longshot != Longshot::Taken && roundClock > config.longshotAt - 6) orders.pickup = map.longshotSpot;
         commands[i] = bots_[i]->think(world, static_cast<int>(i), *nav, orders);

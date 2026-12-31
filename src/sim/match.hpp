@@ -22,6 +22,7 @@ struct MatchConfig {
     // Bot skill: how far their aim wanders (degrees) and how long they take to react (s).
     float botAimError = 1.5f;
     float botReaction = 0.32f;
+    std::array<bool, 2> tactics{true, true};  // per team; false plays the old, simpler bots
 };
 
 enum class Phase { Countdown, Live, RoundOver, MatchOver };

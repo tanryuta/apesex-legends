@@ -15,7 +15,9 @@ void ArenaBot::reset() {
     goalNode_ = -1;
     replanTimer_ = progressTimer_ = 0;
     bestDistance_ = 1e9f;
-    stuckCount_ = 0;
+    plan_ = Plan::Hunt;
+    planAge_ = retreatCooldown_ = 0;
+    thinkTimer_ = rng_.range(0, 0.2f);  // so six bots don't all decide on the same step
 }
 
 void ArenaBot::aim(const Fighter& me, const Fighter& target, Command& cmd) {
@@ -160,6 +162,7 @@ Vec3 ArenaBot::follow(const World& world, const Fighter& me, const NavGraph& nav
     }
     if (progressTimer_ > 1.2f) {
         ++stuckCount_;
+        stuckAt_ = feet;
         route_.clear();
         cmd.jump = true;
         progressTimer_ = 0;
@@ -169,15 +172,7 @@ Vec3 ArenaBot::follow(const World& world, const Fighter& me, const NavGraph& nav
     return dir;
 }
 
-Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const BotOrders& orders) {
-    const Fighter& me = world.fighters[static_cast<std::size_t>(self)];
-    Command cmd;
-    cmd.yaw = me.yaw;
-    cmd.pitch = me.pitch;
-    if (!me.health.alive()) return cmd;
-    pulse_ += kStep;
-    swapWait_ = std::max(0.0f, swapWait_ - kStep);
-
+int ArenaBot::chooseTarget(const World& world, const Fighter& me) const {
     // The nearest enemy it can see, keeping the current one while it stays in view.
     int target = -1;
     float best = std::numeric_limits<float>::max();
@@ -189,64 +184,245 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
             continue;
         float d = length(f.body.position - me.body.position);
         if (static_cast<int>(i) == target_) d *= 0.7f;
+        // Finish what a teammate started: a broken shield counts as closer.
+        if (config_.tactics && f.health.shield <= 0) d *= 0.6f;
         if (d < best) {
             best = d;
             target = static_cast<int>(i);
         }
     }
+    return target;
+}
+
+void ArenaBot::chooseGun(const Fighter& me, float distance) {
+    // The Scattergun point blank, the SMG up close, the Carbine further out, with gaps and
+    // a pause between changes so it doesn't flip-flop between enemies at different ranges.
+    int want = distance < 5 ? 2 : distance > 7.5f && distance < 11 ? 1 : distance > 16 ? 0
+               : preferredGun_ == 2 && distance > 7.5f ? 1 : preferredGun_;
+    if (me.carryingLongshot && distance > 6) want = kLongshot;
+    if (preferredGun_ == kLongshot && !me.carryingLongshot) preferredGun_ = me.activeGun;
+    if (want == kLongshot && preferredGun_ != kLongshot) {
+        preferredGun_ = kLongshot;  // always worth pulling out
+    } else if (want != preferredGun_ && swapWait_ <= 0) {
+        preferredGun_ = want;
+        swapWait_ = 2.5f;
+    }
+}
+
+// Which way to strafe. Changing at random times is what makes it hard to track.
+Vec3 ArenaBot::dodge(const Fighter& me, Vec3 enemy, Command& cmd) {
+    strafeTimer_ -= kStep;
+    if (strafeTimer_ <= 0) {
+        strafeSign_ = rng_.unit() < 0.5f ? -1.0f : 1.0f;
+        strafeTimer_ = rng_.range(0.3f, 0.8f);
+        if (rng_.unit() < 0.15f) cmd.jump = true;
+    }
+    const Vec3 ahead = normalize(horizontal(enemy - me.body.position));
+    return Vec3{-ahead.z, 0, ahead.x} * strafeSign_;
+}
+
+bool ArenaBot::doneHiding(const Fighter& me) const {
+    // Breaking line of sight and reloading is the point. Waiting six seconds for a full
+    // shield would leave the team a player short for half of a typical round.
+    return me.gun().reloadTimer <= 0 && planAge_ > 1.2f && me.health.sinceDamage > 0.8f;
+}
+
+void ArenaBot::decide(const World& world, int self, const NavGraph& nav, const BotOrders& orders) {
+    const Fighter& me = world.fighters[static_cast<std::size_t>(self)];
+    Situation s;
+    s.health = me.health.health / me.health.maxHealth;
+    s.shield = me.health.shield / me.health.maxShield;
+    s.ammo = me.gun().reloadTimer > 0 ? 0.0f
+                                      : static_cast<float>(me.gun().ammo) / static_cast<float>(me.weapon().magazine);
+    s.sinceHurt = me.health.sinceDamage;
+    s.retreatReady = retreatCooldown_ <= 0;
+    s.zoneOpensIn = orders.zoneOpensIn;
+    s.zoneOurs = orders.zoneOurs;
+    s.zoneTheirs = orders.zoneTheirs;
+    s.pickupMine = orders.pickup.has_value();
+    s.aliveUs = s.aliveThem = 0;
+
+    std::vector<Vec3> threats;
+    for (std::size_t i = 0; i < world.fighters.size(); ++i) {
+        const Fighter& f = world.fighters[i];
+        if (!f.health.alive()) continue;
+        if (f.team == me.team) {
+            ++s.aliveUs;
+            if (static_cast<int>(i) != self && length(f.body.position - me.body.position) < kSupportRange) ++s.alliesClose;
+            continue;
+        }
+        ++s.aliveThem;
+        if (world.canSee(me.body.eye(), f.body.eye())) {
+            ++s.enemiesSeen;
+            threats.push_back(f.body.eye());
+        } else if (orders.intel && (*orders.intel)[i].age < 2) {
+            threats.push_back((*orders.intel)[i].position + Vec3{0, 1.65f, 0});  // called out a moment ago
+        }
+    }
+    if (target_ >= 0) {
+        const Fighter& enemy = world.fighters[static_cast<std::size_t>(target_)];
+        s.enemyVisible = true;
+        s.enemiesSeen = std::max(1, s.enemiesSeen);
+        s.enemyDistance = length(enemy.body.position - me.body.position);
+        s.enemyShieldBroken = enemy.health.shield <= 0;
+    }
+
+    if (plan_ == Plan::Retreat) {
+        // Stay with it until recovered, unless someone follows you in: then turn and fight.
+        const bool cornered = s.enemyVisible && s.enemyDistance < 6 && planAge_ > 0.5f;
+        // Don't hide while they win the round by standing in the zone.
+        if (!doneHiding(me) && !cornered && planAge_ < 5 && !s.zoneTheirs) {
+            // They moved and can see in: find somewhere else, if there is anywhere.
+            if (s.enemyVisible && length(horizontal(cover_ - me.body.position)) < 1.2f)
+                if (const auto spot = findHidingSpot(world, nav, me.body.position, threats, kCoverRun)) cover_ = *spot;
+            return;
+        }
+        retreatCooldown_ = 6;
+        s.retreatReady = false;
+    } else if (me.health.shield <= 0 && s.enemiesSeen > 1 + s.alliesClose && s.retreatReady && me.body.grounded) {
+        // Only look for cover when it might be used: this search is the costly part.
+        if (const auto spot = findHidingSpot(world, nav, me.body.position, threats, kCoverRun)) {
+            cover_ = *spot;
+            s.coverKnown = true;
+        }
+    }
+
+    const Plan next = choosePlan(scorePlans(s), plan_, planAge_);
+    if (next != plan_) {
+        plan_ = next;
+        planAge_ = 0;
+    }
+}
+
+Vec3 ArenaBot::carryOut(const World& world, int self, const NavGraph& nav, const BotOrders& orders, Command& cmd) {
+    const Fighter& me = world.fighters[static_cast<std::size_t>(self)];
+    const Vec3 feet = me.body.position;
+    const Fighter* enemy = target_ >= 0 ? &world.fighters[static_cast<std::size_t>(target_)] : nullptr;
+    const float distance = enemy ? length(enemy->body.position - feet) : 1e9f;
+
+    // Where the nearest enemy anyone knows about is, for looking the right way.
+    std::optional<Vec3> lastKnown;
+    if (orders.intel)
+        for (const Sighting& s : *orders.intel)
+            if (s.age < 8 && (!lastKnown || length(s.position - feet) < length(*lastKnown - feet))) lastKnown = s.position;
+
+    // Whatever the plan is, shoot at anyone in view: legs and gun are separate decisions.
+    const auto shoot = [&] {
+        chooseGun(me, distance);
+        aim(me, *enemy, cmd);
+        cmd.ads = distance > 7 && plan_ != Plan::Retreat;  // aiming would slow the escape
+    };
+    // Walk somewhere, or keep watch once there.
+    const auto goTo = [&](Vec3 goal, float near) {
+        const bool there = length(horizontal(goal - feet)) < near && std::fabs(goal.y - feet.y) < 1;
+        const Vec3 move = there ? Vec3{} : follow(world, me, nav, goal, cmd);
+        if (enemy) {
+            shoot();
+            return there ? dodge(me, enemy->body.position, cmd) * 0.6f : move;
+        }
+        if (there && lastKnown) lookAlong(me, *lastKnown - feet, cmd);
+        else lookAlong(me, move, cmd);
+        cmd.sprint = !there;
+        if (me.gun().ammo < me.weapon().magazine / 2) cmd.reload = true;
+        return move;
+    };
+
+    switch (plan_) {
+    case Plan::Fight: {
+        if (!enemy) return goTo(lastKnown.value_or(orders.push), 1.5f);
+        shoot();
+        Vec3 move = dodge(me, enemy->body.position, cmd) * 0.8f;
+        if (orders.inZone && orders.zoneOpensIn <= 0) {
+            // Fighting in the open zone: dodge round your spot, don't chase out of it.
+            const Vec3 back = horizontal(orders.zoneSpot - feet);
+            if (length(back) > 1.5f) move += normalize(back);
+        } else if (distance > config_.preferredRange + 3) {
+            move += follow(world, me, nav, enemy->body.position, cmd);
+        }
+        return normalize(move);
+    }
+    case Plan::Retreat:
+        // In cover: watch the way they will come, and reload if there is time.
+        if (!enemy && me.gun().ammo < me.weapon().magazine) cmd.reload = true;
+        return goTo(cover_, 0.6f);
+    case Plan::Regroup: {
+        const Fighter* mate = nullptr;
+        for (std::size_t i = 0; i < world.fighters.size(); ++i) {
+            const Fighter& f = world.fighters[i];
+            if (f.team != me.team || !f.health.alive() || static_cast<int>(i) == self) continue;
+            if (!mate || length(f.body.position - feet) < length(mate->body.position - feet)) mate = &f;
+        }
+        return goTo(mate ? mate->body.position : orders.push, 3);
+    }
+    case Plan::Zone: return goTo(orders.zoneSpot, 0.8f);
+    case Plan::Pickup: return goTo(orders.pickup.value_or(orders.push), 0.4f);
+    default: return goTo(lastKnown.value_or(orders.push), 0.8f);
+    }
+}
+
+// How bots played before tactics.cpp: fight on sight, never back off. Kept so that
+// `match_sim --versus` can measure whether a change to the tactics really helps.
+Vec3 ArenaBot::oldWay(const World& world, const Fighter& me, const NavGraph& nav, const BotOrders& orders, Command& cmd) {
+    if (target_ >= 0) {
+        const Fighter& enemy = world.fighters[static_cast<std::size_t>(target_)];
+        const float distance = length(enemy.body.position - me.body.position);
+        chooseGun(me, distance);
+        aim(me, enemy, cmd);
+        cmd.ads = distance > 7;
+        const Vec3 side = dodge(me, enemy.body.position, cmd);
+        Vec3 approach;
+        if (distance > config_.preferredRange + 3) approach = follow(world, me, nav, enemy.body.position, cmd);
+        return normalize(approach + side * 0.8f);
+    }
+    if (me.gun().ammo < me.weapon().magazine / 2) cmd.reload = true;
+    Vec3 goal = orders.push;
+    if (orders.pickup) {
+        goal = *orders.pickup;
+    } else if (orders.zone) {
+        goal = *orders.zone;
+    } else if (orders.intel) {
+        float closest = 1e9f;
+        for (const Sighting& s : *orders.intel)
+            if (s.age < 8 && length(s.position - me.body.position) < closest) {
+                closest = length(s.position - me.body.position);
+                goal = s.position;
+            }
+    }
+    const Vec3 move = follow(world, me, nav, goal, cmd);
+    lookAlong(me, move, cmd);
+    cmd.sprint = true;
+    return move;
+}
+
+Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const BotOrders& orders) {
+    const Fighter& me = world.fighters[static_cast<std::size_t>(self)];
+    Command cmd;
+    cmd.yaw = me.yaw;
+    cmd.pitch = me.pitch;
+    if (!me.health.alive()) return cmd;
+    pulse_ += kStep;
+    swapWait_ = std::max(0.0f, swapWait_ - kStep);
+    planAge_ += kStep;
+    retreatCooldown_ = std::max(0.0f, retreatCooldown_ - kStep);
+
+    const int target = chooseTarget(world, me);
     visibleFor_ = target >= 0 && target == target_ ? visibleFor_ + kStep : 0;
     target_ = target;
 
     Vec3 move;
-    if (target >= 0) {
-        const Fighter& enemy = world.fighters[static_cast<std::size_t>(target)];
-        const float distance = length(enemy.body.position - me.body.position);
-        // The Scattergun point blank, the SMG up close, the Carbine further out, with gaps and
-        // a pause between changes so it doesn't flip-flop between enemies at different ranges.
-        int want = distance < 5 ? 2 : distance > 7.5f && distance < 11 ? 1 : distance > 16 ? 0
-                   : preferredGun_ == 2 && distance > 7.5f ? 1 : preferredGun_;
-        if (me.carryingLongshot && distance > 6) want = kLongshot;
-        if (preferredGun_ == kLongshot && !me.carryingLongshot) preferredGun_ = me.activeGun;
-        if (want == kLongshot && preferredGun_ != kLongshot) {
-            preferredGun_ = kLongshot;  // always worth pulling out
-        } else if (want != preferredGun_ && swapWait_ <= 0) {
-            preferredGun_ = want;
-            swapWait_ = 2.5f;
+    if (config_.tactics) {
+        // Decide about six times a second. People don't change their mind faster than that,
+        // and it keeps the cost of deciding small. Aiming still runs on every step.
+        thinkTimer_ -= kStep;
+        if (thinkTimer_ <= 0) {
+            thinkTimer_ = 0.16f;
+            decide(world, self, nav, orders);
         }
-        aim(me, enemy, cmd);
-        cmd.ads = distance > 7;
-
-        strafeTimer_ -= kStep;
-        if (strafeTimer_ <= 0) {
-            strafeSign_ = rng_.unit() < 0.5f ? -1.0f : 1.0f;
-            strafeTimer_ = rng_.range(0.3f, 0.8f);
-            if (rng_.unit() < 0.15f) cmd.jump = true;
-        }
-        const Vec3 ahead = normalize(horizontal(enemy.body.position - me.body.position));
-        const Vec3 side{-ahead.z, 0, ahead.x};
-        Vec3 approach;
-        if (distance > config_.preferredRange + 3) approach = follow(world, me, nav, enemy.body.position, cmd);
-        move = normalize(approach + side * strafeSign_ * 0.8f);
-        cmd.sprint = false;
+        move = carryOut(world, self, nav, orders, cmd);
     } else {
-        if (me.gun().ammo < me.weapon().magazine / 2) cmd.reload = true;
-        Vec3 goal = orders.push;
-        if (orders.pickup) {
-            goal = *orders.pickup;
-        } else if (orders.zone) {
-            goal = *orders.zone;
-        } else if (orders.intel) {
-            float closest = 1e9f;
-            for (const Sighting& s : *orders.intel)
-                if (s.age < 8 && length(s.position - me.body.position) < closest) {
-                    closest = length(s.position - me.body.position);
-                    goal = s.position;
-                }
-        }
-        move = follow(world, me, nav, goal, cmd);
-        lookAlong(me, move, cmd);
-        cmd.sprint = true;
+        move = oldWay(world, me, nav, orders, cmd);
     }
+
     // Holding the Longshot between fights: keep it out for the next one.
     if (target < 0 && me.carryingLongshot) preferredGun_ = kLongshot;
     // Swap only with a full enough magazine to be worth it, never mid-spray.
