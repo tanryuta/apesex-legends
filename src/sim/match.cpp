@@ -17,6 +17,12 @@ Vec3 lane(int slot, int team, bool late) {
     return team == 0 ? p : turned(p);
 }
 
+// What each bot in a team of three carries, so the team covers every range between them.
+Loadout botLoadout(int slot) {
+    static const Loadout loadouts[] = {{0, 2}, {1, 2}, {0, 1}};
+    return loadouts[slot % 3];
+}
+
 }  // namespace
 
 Match::Match(const ArenaMap& m, std::shared_ptr<const NavGraph> n, MatchConfig c, std::uint64_t seed,
@@ -26,9 +32,7 @@ Match::Match(const ArenaMap& m, std::shared_ptr<const NavGraph> n, MatchConfig c
     bots.resize(static_cast<std::size_t>(total), true);
     for (int i = 0; i < total; ++i) {
         const int team = i < config.teamSize ? 0 : 1;
-        // The middle of each three starts with the SMG, the others with the Carbine.
-        world.addFighter(team, map.spawns[static_cast<std::size_t>(team)][0], map.spawnYaw[static_cast<std::size_t>(team)],
-                         (i % config.teamSize) == 1 ? 1 : 0);
+        world.addFighter(team, map.spawns[static_cast<std::size_t>(team)][0], map.spawnYaw[static_cast<std::size_t>(team)]);
         BotConfig bc;
         const auto slot = static_cast<float>(i % config.teamSize);
         bc.reactionSeconds = config.botReaction + 0.04f * slot;
@@ -36,6 +40,7 @@ Match::Match(const ArenaMap& m, std::shared_ptr<const NavGraph> n, MatchConfig c
         bc.recoilControl = 0.55f;
         bc.turnRate = 6.5f;
         bc.preferredRange = 12;
+        bc.tactics = config.tactics[static_cast<std::size_t>(team)];
         bots_.push_back(bots[static_cast<std::size_t>(i)] ? std::make_unique<ArenaBot>(bc, seed * 7919 + static_cast<std::uint64_t>(i))
                                                           : nullptr);
     }
@@ -65,6 +70,8 @@ void Match::startRound() {
         const int team = world.fighters[i].team;
         const auto& spawns = map.spawns[static_cast<std::size_t>(team)];
         const Vec3 p = spawns[static_cast<std::size_t>(slot[team]++) % spawns.size()];
+        world.fighters[i].loadout =
+            bots_[i] ? botLoadout(static_cast<int>(i) % config.teamSize) : config.playerLoadout;
         world.respawn(static_cast<int>(i), p, map.spawnYaw[static_cast<std::size_t>(team)]);
         if (bots_[i]) bots_[i]->reset();
     }
@@ -143,6 +150,12 @@ void Match::step(const std::vector<Command>& human) {
             commands[i] = i < human.size() ? human[i] : Command{};
             continue;
         }
+        // Nobody can move during the countdown, so a bot that tried would think it was stuck.
+        if (phase == Phase::Countdown) {
+            commands[i] = Command{};
+            commands[i].yaw = world.fighters[i].yaw;
+            continue;
+        }
         const int team = world.fighters[i].team;
         const int slot = static_cast<int>(i) % config.teamSize;
         BotOrders orders;
@@ -150,6 +163,15 @@ void Match::step(const std::vector<Command>& human) {
         orders.push = lane(slot, team, roundClock > 22);
         // The zone matters once it's open, unless this team already holds it alone.
         if (zoneOpen() && zoneHolder() != team) orders.zone = map.zoneCentre + Vec3{0, 0, slot == 1 ? 2.5f : -2.5f};
+        const int holder = zoneHolder();
+        orders.zoneOpensIn = phase == Phase::Live ? config.zoneOpensAt - roundClock : 100;
+        orders.zoneOurs = zoneOpen() && holder == team;
+        orders.zoneTheirs = zoneOpen() && holder == 1 - team;
+        orders.inZone = map.inZone(world.fighters[i].body.position);
+        // Three spots round the hole in the floor, so one spray can't hit all three bots.
+        static const Vec3 spots[] = {{-3.4f, 0, 0}, {3.4f, 0, 0}, {0, 0, -3.4f}};
+        const Vec3 spot = spots[slot % 3];
+        orders.zoneSpot = map.zoneCentre + (team == 0 ? spot : turned(spot));
         // One bot a team climbs for the Longshot a little before it appears.
         if (slot == 2 && longshot != Longshot::Taken && roundClock > config.longshotAt - 6) orders.pickup = map.longshotSpot;
         commands[i] = bots_[i]->think(world, static_cast<int>(i), *nav, orders);
@@ -172,8 +194,7 @@ void Match::step(const std::vector<Command>& human) {
     phaseTime += kStep;
     for (const HitEvent& hit : world.hits)
         if (hit.killed)
-            feed.push_back({hit.attacker, hit.victim, hit.headshot, matchTime,
-                            world.fighters[static_cast<std::size_t>(hit.attacker)].activeGun});
+            feed.push_back({hit.attacker, hit.victim, hit.headshot, matchTime, hit.weapon});
 
     switch (phase) {
     case Phase::Countdown:

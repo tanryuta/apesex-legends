@@ -96,6 +96,17 @@ const std::vector<WeaponDef>& weapons() {
     return defs;
 }
 
+const WeaponDef& weaponAt(int index) {
+    static const WeaponDef banana = [] {
+        WeaponDef b;
+        b.name = "Banana";
+        b.damage = kMelee.damage;
+        b.magazine = 1;
+        return b;
+    }();
+    return index == kBanana ? banana : weapons()[static_cast<std::size_t>(index)];
+}
+
 int updateWeapon(WeaponState& s, const WeaponDef& def, TriggerInput input, float dt) {
     s.cooldown -= dt;
     s.sinceShot += dt;

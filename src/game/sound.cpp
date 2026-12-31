@@ -109,6 +109,31 @@ Wave make(Sfx s) {
             const int i = std::min(2, static_cast<int>(t / 0.2f));
             return 0.35f * sine(notes[i], t) * decay(t - 0.2f * static_cast<float>(i), 4);
         });
+    case Sfx::Equip:  // cloth, then a click as it settles
+        return synth(0.3f, [n](float t) mutable {
+            const float click = t > 0.2f ? 0.5f * n.dull(0.7f) * decay(t - 0.2f, 120) : 0;
+            return 0.22f * n.dull(0.12f) * std::sin(sim::kPi * std::min(1.0f, t / 0.2f)) + click;
+        });
+    case Sfx::Rack:  // the same, with the pump going back and forward
+        return synth(0.66f, [n](float t) mutable {
+            float v = 0.25f * n.dull(0.1f) * std::sin(sim::kPi * std::min(1.0f, t / 0.3f));
+            for (const float at : {0.38f, 0.52f})
+                if (t > at) v += 0.45f * n.dull(0.45f) * decay(t - at, 70);
+            return v;
+        });
+    case Sfx::Spin:  // whooshes that slow down, one each half turn, and a soft catch
+        return synth(0.8f, [n](float t) mutable {
+            const float turn = 1 - std::pow(1 - std::min(1.0f, t / 0.7f), 3.0f);
+            const float whoosh = std::pow(std::fabs(std::sin(2 * sim::kPi * turn)), 2.0f) * (1 - turn * 0.8f);
+            const float caught = t > 0.64f ? 0.4f * sine(150, t) * decay(t - 0.64f, 45) : 0;
+            return 0.5f * n.dull(0.18f) * whoosh + caught;
+        });
+    case Sfx::Swing:
+        return synth(0.22f, [n](float t) mutable { return 0.5f * n.dull(0.1f + t) * std::pow(std::sin(sim::kPi * t / 0.22f), 2.0f); });
+    case Sfx::Splat:  // a ripe thud
+        return synth(0.2f, [n](float t) mutable {
+            return 0.6f * n.dull(0.1f) * decay(t, 28) + 0.5f * sine(180 - 500 * t, t) * decay(t, 24);
+        });
     case Sfx::Count:
         break;
     }
@@ -169,7 +194,7 @@ void Sounds::playAt(Sfx s, sim::Vec3 where, sim::Vec3 listener, float listenerYa
 
 void Sounds::exportAll(const char* folder) {
     static const char* names[] = {"carbine", "smg", "scattergun", "longshot", "hit", "headshot", "kill", "step", "jump", "land",
-                                  "door", "rope", "tech", "round_start", "round_won", "round_lost"};
+                                  "door", "rope", "tech", "round_start", "round_won", "round_lost", "equip", "rack", "spin", "swing", "splat"};
     for (std::size_t i = 0; i < static_cast<std::size_t>(Sfx::Count); ++i) {
         Wave w = make(static_cast<Sfx>(i));
         ExportWave(w, TextFormat("%s/%s.wav", folder, names[i]));

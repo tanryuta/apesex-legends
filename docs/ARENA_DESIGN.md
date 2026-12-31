@@ -47,7 +47,7 @@ scratch.
 | Capture | 5 s alone in the zone; your progress drains at half speed while they hold it alone | A full hold is a commitment you can be punished for |
 | Time out | The team with more health and shield left wins | No draws for playing safe |
 | Match | First to 4 rounds | 4 to 7 rounds, about 3 to 5 minutes |
-| Loadout | Everyone carries the Carbine, the SMG and the Scattergun | The fight is about position and movement, not who rolled the better gun |
+| Loadout | A main weapon, a secondary and the banana; pick any two of the three guns | Each pair leaves one range uncovered, so it is a choice about where you mean to fight |
 | Doors | Shut at the start of each round | The same building every round |
 
 Kills appear in the feed, the scoreboard shows a pip for each living fighter, and the HUD
@@ -134,15 +134,15 @@ and sight, so a shut door is cover and a sound you can't hear yet. Shots break a
 
 | Measure | Result |
 |---|---|
-| Rounds won | west 300, east 279 (52% to 48%, within chance for 579 decided rounds) |
-| Matches won | west 54, east 46 |
-| Round length | 14.0 s of live play on average |
-| How rounds ended | 575 elimination, 4 zone, 10 draws (the last two fighters trading blasts) |
-| Where people died | Packhouse ground floor 51%, roof 26%, upper floor 17%, yard 5% |
-| Kills by gun | Carbine 29%, SMG 38%, Scattergun 30%, Longshot 3% |
-| Longshot | taken in 508 of 589 rounds |
-| Moves used | 1,216 rope rides, 2,343 doors opened, 273 slide hops, 75 wall bounces, 67 rope jumps |
-| Bots stuck | 8.2 replans per minute of play across all six bots, each one a short pause |
+| Rounds won | west 304, east 283 (52% to 48%) |
+| Matches won | west 57, east 43 |
+| Round length | 12.4 s of live play on average |
+| How rounds ended | 586 elimination, 1 zone, 3 draws (the last two fighters trading blasts) |
+| Where people died | Packhouse ground floor 51%, roof 29%, upper floor 17%, yard 3% |
+| Kills by gun | Carbine 32%, SMG 35%, Scattergun 31%, Longshot 3%, banana 0% (one kill) |
+| Longshot | taken in 472 of 590 rounds |
+| Moves used | 1246 rope rides, 2332 doors opened, 261 slide hops, 79 wall bounces, 49 rope jumps |
+| Bots stuck | 3.0 replans per minute of play across all six bots, each one a short pause |
 
 Bots use doors, stairs, the atrium climb, the ropes and the hatches, but they don't
 wall bounce or tap strafe on purpose (the counts above come from them changing direction in
@@ -164,7 +164,38 @@ The Scattergun's pellets leave in the same ring every time (a centre pellet, an 
 and an outer ring), so close range is about aim, not luck. One blast never kills from full
 health and shield, which keeps a doorway ambush beatable: the person who walked in can still
 answer. It settles between pumps, so the view is back on target for the next blast. Q swaps
-to the last gun you held, so "Scattergun out for the door, Carbine back for the roof" is one key.
+to the last weapon you held, so "Scattergun out for the door, Carbine back for the roof" is
+one key, if those are the two you brought.
+
+### Sights
+
+Aiming brings each gun's own sight to the eye, and the sight is the crosshair: shots go
+exactly where it points, recoil included. `src/game/viewmodel.cpp` holds the numbers.
+
+| Gun | Sight | Zoom |
+|---|---|---|
+| Carbine | Red dot in a wide, thin window | 1.4x |
+| SMG | Open irons: a thin rear ring, and a post between two short wings | 1.25x |
+| Scattergun | Ghost ring at the back, a bead at the muzzle | 1.15x |
+| Longshot | A scope. It can't be aimed any other way | 3x |
+
+Zoom is a ratio of tangents, so 3x makes things look three times bigger at any field of view.
+Mouse speed is divided by the zoom, so the world moves past every sight equally fast.
+
+### The banana
+
+Everyone's melee weapon: 60 damage, 2.1 m, one swing every 0.6 s. Three hits finish a fresh
+opponent in 1.3 s, slower than any gun, so it is for finishing someone or for an empty
+magazine. It hangs on a finger ring in its stem, so drawing it is two full turns round the
+finger, a catch, and a flick of the wrist.
+
+### Drawing a weapon
+
+Changing weapons takes 0.4 s for every weapon, as it did before the animations. Each has its
+own move: the Carbine comes up muzzle first and gets a tap on its bolt, the SMG is flicked
+level from its side, the Scattergun is heaved up and racked, the Longshot swings across from
+the shoulder. Flourishes that last longer are cut short if you shoot or aim, so an animation
+never costs you a fight.
 
 ### The Longshot
 
@@ -185,8 +216,9 @@ damage in `weapons()`.
 `ArenaBot` (`src/sim/arena_bot.cpp`) aims like the duel bot, and finds its way with
 `NavGraph` (`src/sim/nav.cpp`): a point every metre on everything you can stand on, linked
 by walking, drops, mantles, jumps across gaps and the ropes, built from the level itself.
-Each slot has a lane, teammates share where they last saw each enemy, and once the zone
-opens they head for it. Each bot adds a little noise to its route costs every round, so a
+Each slot has a lane, and teammates share where they last saw each enemy. What to do next
+(hunt, fight, retreat, regroup, take the zone) is decided in `tactics.cpp`; see
+[BOT_TACTICS.md](BOT_TACTICS.md). Each bot adds a little noise to its route costs every round, so a
 team doesn't always take the same door.
 
 ## Tools

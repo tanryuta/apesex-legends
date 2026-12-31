@@ -49,17 +49,28 @@ struct Fighter {
     Health health;
     float yaw = 0, pitch = 0;
     float recoilYaw = 0, recoilPitch = 0;  // added on top of aim, fades away
-    std::array<WeaponState, 4> guns;  // Carbine, SMG, Scattergun, Longshot
-    bool carryingLongshot = false;     // slot 3 only works while you hold the pickup
+    Loadout loadout;
+    std::array<WeaponState, kWeaponSlots> guns;  // by weapon, not by slot
+    bool carryingLongshot = false;     // the Longshot only works while you hold the pickup
     int lastGun = 1;                   // what Q swaps back to
     int activeGun = 0;
-    float swapTimer = 0;
+    float swapTimer = 0;               // above 0: hands busy, can't attack yet
+    float sinceEquip = 1000;           // seconds since the weapon in hand was drawn
+    int equippedFrom = -1;             // what was put away for it, or -1 at the start of a round
+    int equips = 0, swings = 0;        // counts, so the game can notice a new one
+    float sinceSwing = 1000;           // seconds since the last melee swing began
+    bool swingLanded = true;           // this swing has already had its moment to hit
     bool useHeldBefore = false;
     FighterStats stats;
 
-    const WeaponDef& weapon() const { return weapons()[static_cast<std::size_t>(activeGun)]; }
+    const WeaponDef& weapon() const { return weaponAt(activeGun); }
     WeaponState& gun() { return guns[static_cast<std::size_t>(activeGun)]; }
     const WeaponState& gun() const { return guns[static_cast<std::size_t>(activeGun)]; }
+    // Can this fighter hold that weapon right now?
+    bool owns(int weaponIndex) const {
+        return weaponIndex == loadout.main || weaponIndex == loadout.secondary || weaponIndex == kBanana ||
+               (weaponIndex == kLongshot && carryingLongshot);
+    }
     Vec3 viewDirection() const { return forwardFrom(yaw + recoilYaw, pitch + recoilPitch); }
 
     Box headBox() const;
@@ -69,6 +80,7 @@ struct Fighter {
 struct Projectile {
     Vec3 position, previousPosition, velocity;
     int owner = 0;
+    int weaponIndex = 0;
     const WeaponDef* weapon = nullptr;
     int pellet = 0;  // 0 for single-projectile guns and the centre pellet
     float travelled = 0, age = 0;
@@ -81,6 +93,7 @@ struct HitEvent {
     Vec3 position;
     float damage = 0;
     bool headshot = false, killed = false;
+    int weapon = 0;  // what hit them, which may no longer be in the attacker's hand
 };
 
 // A shot that hit the level, so the game can leave a mark where it landed. Shooting a
@@ -124,6 +137,8 @@ public:
 private:
     void updateFighter(int id, const Command& cmd);
     void fireShot(int id, bool ads);
+    void equip(Fighter& f, int weapon);
+    void updateMelee();
     void updateProjectiles();
     bool advance(Projectile& p);  // false when the projectile is finished
 

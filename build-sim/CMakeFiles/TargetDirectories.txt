@@ -1,7 +1,0 @@
-/home/claude/apesex-legends/build-sim/CMakeFiles/sim.dir
-/home/claude/apesex-legends/build-sim/CMakeFiles/balance_sim.dir
-/home/claude/apesex-legends/build-sim/CMakeFiles/match_sim.dir
-/home/claude/apesex-legends/build-sim/CMakeFiles/tests.dir
-/home/claude/apesex-legends/build-sim/CMakeFiles/test.dir
-/home/claude/apesex-legends/build-sim/CMakeFiles/edit_cache.dir
-/home/claude/apesex-legends/build-sim/CMakeFiles/rebuild_cache.dir

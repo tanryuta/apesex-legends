@@ -5,6 +5,9 @@ on:
     tags: ['v*']
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   linux:
     runs-on: ubuntu-24.04
@@ -24,6 +27,8 @@ jobs:
         run: ./build/bin/balance_sim 200 results
       - name: Quick arena run (bot matches on Bananaworks)
         run: ./build/bin/match_sim 6
+      - name: New bots against the old ones
+        run: ./build/bin/match_sim --versus 5
 
   # The download for players: a zip with ApesexLegends.exe, which opens straight into the game
   # with no terminal. Cross-compiled with MinGW-w64, linked so it needs no extra DLLs.

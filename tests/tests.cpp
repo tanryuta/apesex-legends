@@ -1133,3 +1133,310 @@ TEST_CASE("nav: the Longshot spot on the roof can be reached from both spawns") 
         CHECK_FALSE(nav.path(from, goal).empty());
     }
 }
+
+// ---------------------------------------------------------------------------------------
+// Bot tactics
+// ---------------------------------------------------------------------------------------
+
+namespace {
+Plan bestPlan(const Situation& s, Plan current = Plan::Hunt) { return choosePlan(scorePlans(s), current, 10); }
+
+Situation outnumbered() {
+    Situation s;
+    s.enemyVisible = true;
+    s.enemyDistance = 12;
+    s.enemiesSeen = 2;
+    s.shield = 0;
+    s.sinceHurt = 0.2f;
+    s.coverKnown = true;
+    return s;
+}
+}  // namespace
+
+TEST_CASE("tactics: with nothing going on, hunt; with an enemy in view, fight") {
+    Situation s;
+    s.alliesClose = 1;
+    CHECK(bestPlan(s) == Plan::Hunt);
+    s.enemyVisible = true;
+    s.enemiesSeen = 1;
+    s.enemyDistance = 15;
+    CHECK(bestPlan(s) == Plan::Fight);
+}
+
+TEST_CASE("tactics: retreat when outnumbered with a broken shield and cover close by") {
+    CHECK(bestPlan(outnumbered(), Plan::Fight) == Plan::Retreat);
+    Situation s = outnumbered();
+    s.coverKnown = false;
+    CHECK(bestPlan(s, Plan::Fight) == Plan::Fight);  // nowhere to go
+    s = outnumbered();
+    s.enemiesSeen = 1;
+    CHECK(bestPlan(s, Plan::Fight) == Plan::Fight);  // an even fight: stay in it
+    s = outnumbered();
+    s.enemyShieldBroken = true;
+    CHECK(bestPlan(s, Plan::Fight) == Plan::Fight);  // they are as hurt as you: finish it
+    s = outnumbered();
+    s.retreatReady = false;
+    CHECK(bestPlan(s, Plan::Fight) == Plan::Fight);  // only just came out of cover
+}
+
+TEST_CASE("tactics: a bot on its own goes back to its team, unless it is the last one") {
+    Situation s;
+    s.aliveUs = 2;
+    CHECK(bestPlan(s) == Plan::Regroup);
+    s.aliveUs = 1;
+    CHECK(bestPlan(s) == Plan::Hunt);
+}
+
+TEST_CASE("tactics: go to the zone when it opens, and stay while you hold it") {
+    Situation s;
+    s.alliesClose = 1;
+    s.zoneOpensIn = 30;
+    CHECK(bestPlan(s) == Plan::Hunt);
+    s.zoneOpensIn = 5;
+    CHECK(bestPlan(s) == Plan::Zone);
+    s.zoneOpensIn = -1;
+    s.zoneOurs = true;
+    CHECK(bestPlan(s, Plan::Zone) == Plan::Zone);
+    s.zoneOurs = false;
+    s.zoneTheirs = true;
+    s.pickupMine = true;
+    CHECK(bestPlan(s, Plan::Pickup) == Plan::Zone);
+}
+
+TEST_CASE("tactics: a plan is kept when a rival is only slightly better") {
+    PlanScores scores{};
+    scores[static_cast<std::size_t>(Plan::Hunt)] = 0.50f;
+    scores[static_cast<std::size_t>(Plan::Zone)] = 0.54f;
+    CHECK(choosePlan(scores, Plan::Hunt, 5) == Plan::Hunt);
+    CHECK(choosePlan(scores, Plan::Zone, 5) == Plan::Zone);
+    scores[static_cast<std::size_t>(Plan::Zone)] = 0.70f;
+    CHECK(choosePlan(scores, Plan::Hunt, 5) == Plan::Zone);
+    CHECK(choosePlan(scores, Plan::Hunt, 0.1f) == Plan::Hunt);  // only just chosen: give it a moment
+}
+
+TEST_CASE("tactics: a hiding spot is close, reachable and out of sight") {
+    World w = bananaworks().makeWorld(1);
+    const Vec3 feet{-16, 0, 0}, threat{-28, 1.65f, 0};
+    const auto spot = findHidingSpot(w, bananaworksNav(), feet, {threat}, 20);
+    REQUIRE(spot);
+    CHECK_FALSE(w.canSee(threat, *spot + Vec3{0, 1.65f, 0}));
+    CHECK_FALSE(w.canSee(threat, *spot + Vec3{0, 0.9f, 0}));
+    CHECK_FALSE(bananaworksNav().path(bananaworksNav().nearest(feet), bananaworksNav().nearest(*spot)).empty());
+    CHECK_FALSE(findHidingSpot(w, bananaworksNav(), feet, {}, 20));  // nobody to hide from
+}
+
+TEST_CASE("tactics: bots still use the whole map, not one favourite spot") {
+    // A guard for a real mistake: a tactic that raised the win rate sent everyone to the roof.
+    int roof = 0, deaths = 0;
+    for (std::uint64_t seed = 1; seed <= 4; ++seed) {
+        Match m(bananaworks(), sharedNav(), MatchConfig{}, seed, {});
+        std::size_t seen = 0;
+        for (int i = 0; i < 60 * 60 * 5 && m.phase != Phase::MatchOver; ++i) {
+            m.step({});
+            for (; seen < m.feed.size(); ++seen) {
+                if (m.feed[seen].victim < 0) continue;
+                ++deaths;
+                roof += m.world.fighters[static_cast<std::size_t>(m.feed[seen].victim)].body.position.y > 7 ? 1 : 0;
+            }
+        }
+    }
+    REQUIRE(deaths > 40);
+    CHECK(roof < deaths * 0.6f);
+}
+
+TEST_CASE("arena: waiting out the countdown is not being stuck") {
+    Match m(bananaworks(), sharedNav(), MatchConfig{}, 4, {});
+    while (m.phase == Phase::Countdown) m.step({});
+    for (int i = 0; i < 6; ++i) CHECK(m.bot(i)->timesStuck() == 0);
+}
+
+// ---------------------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------------------
+
+#include "../src/game/settings.hpp"
+
+TEST_CASE("settings: saving and loading gives the same settings back") {
+    Settings s;
+    s.sensitivity = 1.35f;
+    s.fov = 104;
+    s.volume = 0.25f;
+    s.mainWeapon = 2;
+    s.secondaryWeapon = 0;
+    s.difficulty = 2;
+    s.fullscreen = true;
+    s.help = false;
+    CHECK(fromText(toText(s)) == s);
+}
+
+TEST_CASE("settings: a damaged file falls back to safe values") {
+    CHECK(fromText("") == Settings{});
+    CHECK(fromText("sensitivity = banana\nnonsense\n\nfuture_option = 3\n") == Settings{});
+    const Settings s = fromText("fov = 9999\nvolume = -4\ndifficulty = 1e30\nsensitivity = 0\n");
+    CHECK(s.fov == 110);
+    CHECK(s.volume == 0);
+    CHECK(s.difficulty == 2);
+    CHECK(s.sensitivity == Approx(0.2f));
+    const Settings same = fromText("main = 1\nsecondary = 1\n");
+    CHECK(same.mainWeapon == 1);
+    CHECK(same.secondaryWeapon != 1);  // never two of the same gun
+}
+
+// ---------------------------------------------------------------------------------------
+// Loadouts, the banana, sights and animations
+// ---------------------------------------------------------------------------------------
+
+#include "../src/game/viewmodel.hpp"
+
+namespace {
+// Two fighters `distance` metres apart, facing each other, the first holding the banana.
+World bananaDuel(float distance) {
+    World w(makeDuelField(), 3);
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    w.addFighter(1, {0, 0.01f, -distance}, kPi);
+    std::vector<Command> c(2);
+    c[1].yaw = kPi;
+    c[0].selectWeapon = kBanana;
+    w.step(c);
+    c[0].selectWeapon = -1;
+    for (int i = 0; i < 40; ++i) w.step(c);
+    return w;
+}
+std::vector<Command> swing() {
+    std::vector<Command> c(2);
+    c[0].fire = true;
+    c[1].yaw = kPi;
+    return c;
+}
+}  // namespace
+
+TEST_CASE("loadout: you can hold your two guns and the banana, and nothing else") {
+    World w(makeDuelField(), 1);
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    w.fighters[0].loadout = {2, 0};
+    w.respawn(0, {0, 0.01f, 0}, 0);
+    CHECK(w.fighters[0].activeGun == 2);  // a round starts with the main weapon out
+    const auto pick = [&](int weapon) {
+        std::vector<Command> c(1);
+        c[0].selectWeapon = weapon;
+        w.step(c);
+        return w.fighters[0].activeGun;
+    };
+    CHECK(pick(0) == 0);
+    CHECK(pick(1) == 0);          // the SMG was left at home
+    CHECK(pick(kLongshot) == 0);  // and nobody handed over the Longshot
+    CHECK(pick(kBanana) == kBanana);
+    CHECK(w.fighters[0].lastGun == 0);
+    w.giveLongshot(0);
+    CHECK(pick(0) == 0);
+    CHECK(pick(kLongshot) == kLongshot);
+}
+
+TEST_CASE("loadout: the player's choice starts with the next round, and bots cover every gun") {
+    MatchConfig config;
+    config.playerLoadout = {1, 2};
+    std::vector<bool> bots(6, true);
+    bots[0] = false;
+    Match m(bananaworks(), sharedNav(), config, 1, bots);
+    CHECK(m.world.fighters[0].loadout == Loadout{1, 2});
+    CHECK(m.world.fighters[0].activeGun == 1);
+    bool carried[3] = {false, false, false};
+    for (int i = 3; i < 6; ++i) {
+        const Loadout l = m.world.fighters[static_cast<std::size_t>(i)].loadout;
+        CHECK(l.main != l.secondary);
+        carried[l.main] = carried[l.secondary] = true;
+    }
+    CHECK((carried[0] && carried[1] && carried[2]));
+}
+
+TEST_CASE("banana: three swings finish a fresh opponent, one at a time") {
+    World w = bananaDuel(1.5f);
+    int steps = 0;
+    for (; steps < 60 * 5 && w.fighters[1].health.alive(); ++steps) w.step(swing());
+    CHECK_FALSE(w.fighters[1].health.alive());
+    CHECK(w.fighters[0].swings == 3);
+    CHECK(static_cast<float>(steps) * kStep == Approx(2 * kMelee.interval + kMelee.windup).epsilon(0.05));
+    CHECK(w.hits.back().weapon == kBanana);
+    CHECK(w.fighters[0].stats.shotsFired == 0);
+}
+
+TEST_CASE("banana: it needs reach, aim and a clear path") {
+    World far_ = bananaDuel(4);
+    for (int i = 0; i < 60; ++i) far_.step(swing());
+    CHECK(far_.fighters[1].health.total() == Approx(175));
+
+    World behind = bananaDuel(1.5f);
+    auto away = swing();
+    away[0].yaw = kPi;
+    for (int i = 0; i < 60; ++i) behind.step(away);
+    CHECK(behind.fighters[1].health.total() == Approx(175));
+
+    World walled = bananaDuel(1.5f);
+    walled.solids.push_back(boxAt({0, 0, -0.75f}, 4, 3, 0.05f));
+    for (int i = 0; i < 60; ++i) walled.step(swing());
+    CHECK(walled.fighters[1].health.total() == Approx(175));
+}
+
+TEST_CASE("banana: two fighters swinging at once hit each other") {
+    World w = bananaDuel(1.5f);
+    auto both = swing();
+    both[1].selectWeapon = kBanana;
+    std::vector<Command> draw(2);
+    draw[1] = both[1];
+    w.step(draw);
+    draw[1].selectWeapon = -1;
+    for (int i = 0; i < 40; ++i) w.step(draw);
+    both[1].selectWeapon = -1;
+    both[1].fire = true;
+    for (int i = 0; i < 60 * 3; ++i) w.step(both);
+    CHECK_FALSE(w.fighters[0].health.alive());
+    CHECK_FALSE(w.fighters[1].health.alive());
+}
+
+TEST_CASE("equip: nothing can attack while it is being drawn") {
+    World w(makeDuelField(), 1);
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    std::vector<Command> c(1);
+    c[0].selectWeapon = 1;
+    c[0].fire = true;
+    w.step(c);
+    c[0].selectWeapon = -1;
+    for (int i = 0; i < 20; ++i) w.step(c);
+    CHECK(w.fighters[0].stats.shotsFired == 0);
+    CHECK(w.fighters[0].equippedFrom == 0);
+    for (int i = 0; i < 10; ++i) w.step(c);
+    CHECK(w.fighters[0].stats.shotsFired > 0);
+}
+
+TEST_CASE("sights: zoom is what it says, and only the Longshot has a scope") {
+    for (const float base : {80.0f, 95.0f, 110.0f}) {
+        const float scoped = viewmodel::zoomedFov(base, viewmodel::sightOf(kLongshot).zoom);
+        CHECK(std::tan(radians(base) / 2) / std::tan(radians(scoped) / 2) == Approx(3));
+        CHECK(viewmodel::zoomedFov(base, 1) == Approx(base));
+    }
+    for (int gun = 0; gun < 3; ++gun) CHECK_FALSE(viewmodel::sightOf(gun).scope);
+    CHECK(viewmodel::sightOf(kLongshot).scope);
+}
+
+TEST_CASE("animations: every draw starts out of view and settles into the normal hold") {
+    const auto size = [](const viewmodel::Hold& h) {
+        return std::fabs(h.right) + std::fabs(h.up) + std::fabs(h.forward) +
+               (std::fabs(h.yaw) + std::fabs(h.pitch) + std::fabs(h.roll) + std::fabs(h.spin)) / 100 + std::fabs(h.pump);
+    };
+    for (int weapon = 0; weapon < kWeaponSlots; ++weapon) {
+        const float end = viewmodel::equipSeconds(weapon);
+        CHECK(viewmodel::equipHold(weapon, 0).up < -0.2f);
+        CHECK(size(viewmodel::equipHold(weapon, end - 0.001f)) < 0.05f);  // no jump at the end
+        CHECK(size(viewmodel::equipHold(weapon, end)) == 0);
+        // And no jumps on the way: a 60th of a second never moves it more than a hand could.
+        for (float t = 0; t < end; t += kStep) {
+            const auto a = viewmodel::equipHold(weapon, t), b = viewmodel::equipHold(weapon, t + kStep);
+            CHECK(std::fabs(a.up - b.up) < 0.08f);
+            CHECK(std::fabs(a.roll - b.roll) < 25);
+        }
+    }
+    CHECK(viewmodel::equipHold(kBanana, 0).spin == Approx(720));  // two full turns
+    CHECK(size(viewmodel::swingHold(0.42f, true)) == 0);
+    CHECK(viewmodel::pumpAfterShot(0.1f) == 0);
+    CHECK(viewmodel::pumpAfterShot(0.49f) > 0.9f);
+}

@@ -18,8 +18,8 @@ window.
 **3v3 Arena on Bananaworks.** You and two bot teammates against three bots. Rounds are
 elimination with no respawns; 40 seconds in, a capture zone opens on the upper floor of the
 Packhouse, and holding it alone for 5 seconds wins the round. First to four rounds wins.
-Everyone carries a Carbine, an SMG and a Scattergun, and four seconds into each round a
-Longshot power weapon appears on the Packhouse roof for whoever gets there first.
+Everyone brings a main weapon and a secondary (from the Carbine, the SMG and the
+Scattergun) and a banana to hit people with, and four seconds into each round a Longshot power weapon appears on the Packhouse roof for whoever gets there first.
 [docs/ARENA_DESIGN.md](docs/ARENA_DESIGN.md) explains the mode, the movement tuning and how
 the map plays, with a plan of every floor.
 
@@ -90,13 +90,20 @@ release with the zip attached. The icon is drawn by `tools/make_icon.py`.
 | Space, or mouse wheel down | Jump. Jump on the step you land to keep your speed (bunny hop) |
 | Space at a ledge, holding W | Mantle onto it (ledges 0.5 to 1.7 m above your feet) |
 | E | Open or close the door in front of you, or grab a rope |
-| Left / right mouse | Fire / aim |
-| R, 1, 2, 3, Q | Reload, Carbine, SMG, Scattergun, back to the last gun |
+| Left / right mouse | Fire or swing / look down the sight |
+| 1, 2, 3 | Main weapon, secondary, banana |
+| R, Q | Reload, back to the last weapon |
 | 4 | The Longshot, once you've taken it from the roof |
 | P | Show the spray pattern around the crosshair |
 | H | Hide the help lines |
 | [ and ] | Mouse sensitivity down and up |
-| Esc | Pause (quit from the pause screen with Backspace) |
+| Esc | Pause: settings, or back to the main menu |
+
+Pick your two guns under **Loadout**, in the main menu or the pause screen; a change made
+during a match starts with the next round.
+
+Mouse speed, field of view, volume, bot difficulty and fullscreen are in Settings. They are
+kept in `settings.cfg` next to the game.
 
 ### Movement tech
 
@@ -126,18 +133,24 @@ add them after the path in a shortcut's Target box.
     apesex_legends --bots hard             easy, normal or hard bots
     apesex_legends --showcase F.png        a close-up of the characters
     apesex_legends --guns F.png            a close-up of the guns
-    apesex_legends --gun 2                 start holding the Scattergun
+    apesex_legends --gun 2                 start with the Scattergun (3 Longshot, 4 banana)
+    apesex_legends --ads                   hold aim, for pictures of the sights
     apesex_legends --overview F.png        the whole map from above
     apesex_legends --demo --shot F.png 600 a picture after 600 frames
     apesex_legends --sounds folder         write every sound effect out as a WAV file
 
-![The Carbine, the SMG, the Scattergun and the Longshot](docs/guns.png)
+![The Carbine, the SMG, the Scattergun, the Longshot and the banana](docs/guns.png)
+
+![Looking down each gun's sight](docs/sights.png)
+
+![Drawing the banana, then a few swings and gun changes](docs/equip.gif)
 
 ## Other programs
 
     build\bin\tests                          run the tests
     build\bin\match_sim 100                  100 bot matches on Bananaworks: balance, round
                                              endings, where kills happen, stuck bots
+    build\bin\match_sim --versus 100         the tactical bots against the older, simpler ones
     build\bin\balance_sim 2000 results       2000 duels at each of 5 distances
     pip install pandas matplotlib
     python tools\analyze.py results          make the duel charts
@@ -157,6 +170,8 @@ add them after the path in a shortcut's Target box.
 - **Fixed timestep.** The simulation always advances 1/60 s, so physics does not depend on
   frame rate. Drawing blends between steps to stay smooth.
 - **Commands.** People and bots both produce a `Command` each step, so both obey the same rules.
+- **Bots that score plans.** Six plans, each scored from what a player could know; the best
+  one wins. [docs/BOT_TACTICS.md](docs/BOT_TACTICS.md) explains every choice, with numbers.
 - **Repeatable.** The same seed gives the same fight, so a balance change can be compared on
   identical fights. Compare runs from the same build: Windows and Linux maths libraries round
   slightly differently, so one seed plays out differently on each.
@@ -171,8 +186,9 @@ add them after the path in a shortcut's Target box.
 The project started from an AI-assisted scaffold (movement, collision, weapons, basic bots).
 The movement upgrade (mantling, ramps, jump buffering), the fixed spray patterns and the
 monkey characters were also AI-assisted. The 3v3 arena mode, the Bananaworks map, the bots'
-navigation, the Source-style air movement and movement tech, doors and ropes, and the lit
-models were AI-assisted too.
+navigation, the Source-style air movement and movement tech, doors and ropes, the lit
+models, the bot tactics, the menu, the sights, the loadouts, the banana and the weapon
+animations were AI-assisted too.
 I designed and wrote: shield recharge, damage falloff, cover search, ... -->
 
 ## Credits

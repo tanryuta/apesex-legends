@@ -3,6 +3,11 @@ project(ApesexLegends LANGUAGES C CXX)
 
 option(BUILD_GAME "Build the playable game (downloads raylib)" ON)
 
+# On Windows, build the C++ library into the programs, so the game runs on a PC without
+# Visual Studio installed. The policy line makes raylib do the same.
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -28,7 +33,8 @@ endif()
 # The rules of the game. It must never link to raylib.
 add_library(sim STATIC
   src/sim/arena_bot.cpp src/sim/match.cpp src/sim/bot.cpp src/sim/geometry.cpp src/sim/health.cpp
-  src/sim/map.cpp src/sim/movement.cpp src/sim/nav.cpp src/sim/weapon.cpp src/sim/world.cpp)
+  src/sim/map.cpp src/sim/movement.cpp src/sim/nav.cpp src/sim/tactics.cpp src/sim/weapon.cpp
+  src/sim/world.cpp)
 target_link_libraries(sim PRIVATE warnings)
 
 add_executable(balance_sim src/headless/main.cpp)
@@ -38,7 +44,7 @@ add_executable(match_sim src/headless/match_sim.cpp)
 target_link_libraries(match_sim PRIVATE sim warnings)
 
 enable_testing()
-add_executable(tests tests/tests.cpp)
+add_executable(tests tests/tests.cpp src/game/settings.cpp src/game/viewmodel.cpp)
 target_include_directories(tests SYSTEM PRIVATE third_party/doctest)
 target_link_libraries(tests PRIVATE sim warnings)
 add_test(NAME tests COMMAND tests)
@@ -52,7 +58,8 @@ if(BUILD_GAME)
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
   FetchContent_MakeAvailable(raylib)
   add_executable(apesex_legends src/game/main.cpp src/game/gfx.cpp src/game/level.cpp src/game/models.cpp
-    src/game/sound.cpp)
+    src/game/menu.cpp src/game/settings.cpp src/game/sound.cpp
+    src/game/viewmodel.cpp)
   target_link_libraries(apesex_legends PRIVATE sim raylib warnings)
 
   if(WIN32)
