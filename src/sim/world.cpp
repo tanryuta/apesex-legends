@@ -175,6 +175,7 @@ void World::updateFighter(int id, const Command& cmd) {
     if (cmd.selectWeapon >= 0 && cmd.selectWeapon < static_cast<int>(f.guns.size()) &&
         cmd.selectWeapon != f.activeGun) {
         f.gun().reloadTimer = 0;  // putting a gun away cancels its reload
+        f.lastGun = f.activeGun;
         f.activeGun = cmd.selectWeapon;
         f.swapTimer = kSwapSeconds;
     }
@@ -207,19 +208,23 @@ void World::fireShot(int id, bool ads) {
     const float radius = radians(spread) * std::sqrt(rng_.unit());
     const float angle = rng_.range(0, 2 * kPi);
 
-    Projectile p;
-    p.position = p.previousPosition = f.body.eye();
-    p.velocity = forwardFrom(f.yaw + f.recoilYaw + radius * std::cos(angle),
-                             f.pitch + f.recoilPitch + radius * std::sin(angle)) *
-                 def.projectileSpeed;
-    p.owner = id;
-    p.weapon = &def;
-    projectiles.push_back(p);
+    for (int pellet = 0; pellet < def.pellets; ++pellet) {
+        const RecoilKick offset = pelletOffset(def, pellet);
+        Projectile p;
+        p.position = p.previousPosition = f.body.eye();
+        p.velocity = forwardFrom(f.yaw + f.recoilYaw + radius * std::cos(angle) + radians(offset.yaw),
+                                 f.pitch + f.recoilPitch + radius * std::sin(angle) + radians(offset.pitch)) *
+                     def.projectileSpeed;
+        p.owner = id;
+        p.weapon = &def;
+        p.pellet = pellet;
+        projectiles.push_back(p);
+    }
 
     const RecoilKick kick = recoilForShot(def, f.gun().burstIndex++);
     f.recoilPitch += radians(kick.pitch);
     f.recoilYaw += radians(kick.yaw);
-    ++f.stats.shotsFired;
+    f.stats.shotsFired += def.pellets;
 }
 
 void World::updateProjectiles() {

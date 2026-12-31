@@ -57,7 +57,7 @@ On Linux the commands are the same, after installing the packages listed in
 | Space at a ledge, holding W | Mantle onto it (ledges 0.5 to 1.7 m above your feet) |
 | E | Open or close the door in front of you, or grab a rope |
 | Left / right mouse | Fire / aim |
-| R, 1, 2, Q | Reload, Carbine, SMG, swap |
+| R, 1, 2, 3, Q | Reload, Carbine, SMG, Scattergun, back to the last gun |
 | P | Show the spray pattern around the crosshair |
 | H | Hide the help lines |
 | [ and ] | Mouse sensitivity down and up |
@@ -86,12 +86,13 @@ number is what it is, is in [docs/MOVEMENT_AND_GUNPLAY.md](docs/MOVEMENT_AND_GUN
     apesex_legends --seed 12               a different match
     apesex_legends --bots hard             easy, normal or hard bots
     apesex_legends --showcase F.png        a close-up of the characters
-    apesex_legends --guns F.png            a close-up of the two guns
+    apesex_legends --guns F.png            a close-up of the three guns
+    apesex_legends --gun 2                 start holding the Scattergun
     apesex_legends --overview F.png        the whole map from above
     apesex_legends --demo --shot F.png 600 a picture after 600 frames
     apesex_legends --sounds folder         write every sound effect out as a WAV file
 
-![The Carbine and the SMG](docs/guns.png)
+![The Carbine, the SMG and the Scattergun](docs/guns.png)
 
 ## Other programs
 

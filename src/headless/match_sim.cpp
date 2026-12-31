@@ -78,7 +78,7 @@ int main(int argc, char** argv) {
     int wins[2] = {0, 0}, roundWins[2] = {0, 0}, rounds = 0, kills = 0, stuck = 0, ropes = 0, doorsOpened = 0;
     double roundSeconds = 0, liveSteps = 0;
     std::map<RoundEnd, int> ends;
-    std::map<std::string, int> where, techs;
+    std::map<std::string, int> where, techs, byGun;
     const auto start = std::chrono::steady_clock::now();
     for (int m = 0; m < matches; ++m) {
         Match match(map, nav, MatchConfig{}, firstSeed + static_cast<std::uint64_t>(m), {});
@@ -97,6 +97,8 @@ int main(int argc, char** argv) {
             for (; fed < match.feed.size(); ++fed) {
                 ++kills;
                 ++where[place(match.world.fighters[static_cast<std::size_t>(match.feed[fed].victim)].body.position)];
+                const int killer = match.feed[fed].attacker;
+                if (killer >= 0) ++byGun[match.world.fighters[static_cast<std::size_t>(killer)].weapon().name];
             }
             for (std::size_t i = 0; i < match.world.fighters.size(); ++i) {
                 const Body& b = match.world.fighters[i].body;
@@ -128,7 +130,9 @@ int main(int argc, char** argv) {
     std::cout << rounds << " rounds, " << roundSeconds / std::max(1, rounds) << " s of play each on average\n";
     std::cout << "Rounds ended by elimination " << ends[RoundEnd::Elimination] << ", zone " << ends[RoundEnd::Zone]
               << ", time " << ends[RoundEnd::Time] << ", draw " << ends[RoundEnd::Draw] << "\n";
-    std::cout << kills << " kills. Where people died:\n";
+    std::cout << "Kills by gun:";
+    for (const auto& [name, n] : byGun) std::cout << "  " << name << " " << 100.0 * n / std::max(1, kills) << "%";
+    std::cout << "\n" << kills << " kills. Where people died:\n";
     for (const auto& [name, n] : where) std::cout << "  " << name << ": " << 100.0 * n / std::max(1, kills) << "%\n";
     std::cout << "Rope rides " << ropes << ", doors opened " << doorsOpened << ", moves:";
     for (const auto& [name, n] : techs) std::cout << " " << name << " " << n;

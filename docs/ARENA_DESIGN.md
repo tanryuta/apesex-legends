@@ -47,7 +47,7 @@ scratch.
 | Capture | 5 s alone in the zone; your progress drains at half speed while they hold it alone | A full hold is a commitment you can be punished for |
 | Time out | The team with more health and shield left wins | No draws for playing safe |
 | Match | First to 4 rounds | 4 to 7 rounds, about 3 to 5 minutes |
-| Loadout | Everyone carries the Carbine and the SMG | The fight is about position and movement, not who rolled the better gun |
+| Loadout | Everyone carries the Carbine, the SMG and the Scattergun | The fight is about position and movement, not who rolled the better gun |
 | Doors | Shut at the start of each round | The same building every round |
 
 Kills appear in the feed, the scoreboard shows a pip for each living fighter, and the HUD
@@ -134,18 +134,35 @@ and sight, so a shut door is cover and a sound you can't hear yet. Shots break a
 
 | Measure | Result |
 |---|---|
-| Rounds won | west 303, east 286 (51% to 49%, well within chance for 589 rounds) |
-| Matches won | west 55, east 45 |
-| Round length | 14.3 s of live play on average |
-| How rounds ended | 586 elimination, 3 zone, 4 draws |
-| Where people died | Packhouse ground floor 54%, roof 24%, upper floor 17%, yard 5% |
-| Moves used | 1,167 rope rides, 2,358 doors opened, 262 slide hops, 71 wall bounces, 45 rope jumps |
+| Rounds won | west 298, east 291 (51% to 49%, well within chance for 589 rounds) |
+| Matches won | west 52, east 48 |
+| Round length | 13.7 s of live play on average |
+| How rounds ended | 588 elimination, 1 zone, 19 draws (last two fighters trading Scattergun blasts) |
+| Where people died | Packhouse ground floor 56%, roof 24%, upper floor 15%, yard 5% |
+| Kills by gun | Carbine 28%, SMG 39%, Scattergun 32% |
+| Moves used | 1,189 rope rides, 2,415 doors opened, 303 slide hops, 81 wall bounces, 71 rope jumps |
 | Bots stuck | 8.2 replans per minute of play across all six bots, each one a short pause |
 
 Bots use doors, stairs, the atrium climb, the ropes and the hatches, but they don't
 wall bounce or tap strafe on purpose (the counts above come from them changing direction in
 the air), so a skilled person has routes the bots don't. Most bot fights happen on the
 Packhouse ground floor because bots all head for it early. People spread out more.
+
+## The guns
+
+Each gun owns a range band, so where you choose to fight decides what you hold.
+
+| Gun | Band | Numbers | Feel |
+|---|---|---|---|
+| Carbine | 16 m and out: the yard, roof to roof | 18 damage, 640 RPM, 28 rounds | A learnable spray, "the hook" |
+| SMG | 7 to 16 m: the floors and the stairs | 13 damage, 1000 RPM, 27 rounds | Shreds, but falls off fast |
+| Scattergun | Under 7 m: doorways, the hatch, the atrium | 9 pellets of 12, 72 RPM, 5 shells | 108 point blank, so two blasts or a blast and a burst |
+
+The Scattergun's pellets leave in the same ring every time (a centre pellet, an inner ring
+and an outer ring), so close range is about aim, not luck. One blast never kills from full
+health and shield, which keeps a doorway ambush beatable: the person who walked in can still
+answer. It settles between pumps, so the view is back on target for the next blast. Q swaps
+to the last gun you held, so "Scattergun out for the door, Carbine back for the roof" is one key.
 
 ## The bots
 
@@ -165,8 +182,8 @@ team doesn't always take the same door.
 
 ## What to try next
 
-- A third gun worth climbing for: a marksman rifle that appears on the roof halfway through
+- A fourth gun worth climbing for: a marksman rifle that appears on the roof halfway through
   the round.
 - Route timing from each spawn to each entrance, from `match_sim`, as a table.
 - Teach the bots to wall bounce onto the container roofs, so the tech routes are contested.
-- Sounds: doors, footsteps on each surface, and the rope.
+- Footsteps that sound different on metal, wood and concrete.

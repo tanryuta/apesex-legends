@@ -48,7 +48,30 @@ const std::vector<WeaponDef>& weapons() {
         smg.falloffEnd = 35;
         smg.falloffMinimum = 0.6f;
 
-        return std::vector<WeaponDef>{carbine, smg};
+        WeaponDef scatter;
+        scatter.name = "Scattergun";
+        scatter.damage = 12;  // per pellet: 9 pellets, 108 for a point-blank blast
+        scatter.headMultiplier = 1.25f;
+        scatter.pellets = 9;
+        scatter.pelletSpread = 3.2f;
+        scatter.roundsPerMinute = 72;
+        scatter.magazine = 5;
+        scatter.reloadSeconds = 2.6f;
+        scatter.projectileSpeed = 170;
+        scatter.projectileGravity = 6;
+        scatter.hipSpread = 0.6f;
+        scatter.firstShotHipScale = 1;
+        scatter.airborneSpreadScale = 1.3f;
+        // One big kick per blast that has time to settle before the next.
+        scatter.recoil = buildPattern({{5, 2.6f, 0.0f}});
+        scatter.recoveryDelay = 0.08f;
+        scatter.recoveryRate = 7;
+        scatter.patternReset = 0.9f;
+        scatter.falloffStart = 8;
+        scatter.falloffEnd = 20;
+        scatter.falloffMinimum = 0.5f;
+
+        return std::vector<WeaponDef>{carbine, smg, scatter};
     }();
     return defs;
 }
@@ -89,6 +112,15 @@ RecoilKick recoilForShot(const WeaponDef& def, int shotIndex) {
     if (def.recoil.empty()) return {};
     const auto last = static_cast<int>(def.recoil.size()) - 1;
     return def.recoil[static_cast<std::size_t>(std::min(shotIndex, last))];
+}
+
+RecoilKick pelletOffset(const WeaponDef& def, int pellet) {
+    if (pellet <= 0 || def.pellets <= 1) return {};
+    const int ring = def.pellets - 1;
+    const bool inner = pellet % 2 == 0;
+    const float angle = 2 * kPi * static_cast<float>(pellet - 1) / static_cast<float>(ring);
+    const float r = def.pelletSpread * (inner ? 0.55f : 1.0f);
+    return {r * std::sin(angle), r * std::cos(angle)};
 }
 
 RecoilKick patternPoint(const WeaponDef& def, int shotIndex) {

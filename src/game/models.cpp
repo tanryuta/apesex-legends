@@ -116,6 +116,36 @@ Hands smg(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
     return {g.at(-0.06f, -0.06f), g.at(0.13f, -0.1f), g.at(0.42f, 0.005f)};
 }
 
+Hands scattergun(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
+    const Color wood{116, 74, 44, 255}, coconut{88, 58, 36, 255}, husk{140, 104, 66, 255};
+    // Receiver, a wide barrel over the tube magazine, and a bell muzzle.
+    part(k, g, 0.03f, 0.0f, 0.12f, 0.042f, 0.03f, kGunmetal, kMetal, white);
+    part(k, g, 0.03f, 0.047f, 0.12f, 0.006f, 0.014f, kBlack, kMetal, white);
+    barrel(k, g, 0.14f, 0.56f, 0.018f, 0.022f, kBlack, white);
+    barrel(k, g, 0.14f, 0.46f, -0.028f, 0.015f, kSteel, white);
+    k.ring(g.at(0.56f, 0.018f), g.f, 0.026f, 0.007f, maybe(kSteel, white), kMetal);
+    part(k, g, 0.47f, -0.005f, 0.012f, 0.026f, 0.014f, kBlack, kMetal, white);  // barrel band
+    // The pump: half a coconut shell, husky stripes round it.
+    k.ellipsoid(g.at(0.31f, -0.032f), g.r, g.u, g.f, {0.038f, 0.034f, 0.075f}, maybe(coconut, white), kMatte);
+    for (int i = 0; i < 3; ++i)
+        k.ring(g.at(0.26f + 0.05f * static_cast<float>(i), -0.032f), g.f, 0.036f, 0.004f, maybe(husk, white), kMatte);
+    // Ghost-ring sight: a post at the front, a ring at the back.
+    part(k, g, 0.53f, 0.05f, 0.005f, 0.012f, 0.004f, maybe(kBanana, white), kMatte, white);
+    if (!aimed) k.ring(g.at(0.0f, 0.075f), g.f, 0.018f, 0.005f, maybe(kBlack, white), kMetal);
+    else k.ring(g.at(0.0f, 0.075f), g.f, 0.03f, 0.004f, maybe(kBlack, white), kMetal);
+    part(k, g, 0.0f, 0.058f, 0.008f, 0.012f, 0.006f, kBlack, kMetal, white);
+    // Shells on the side saddle, then grip, trigger and a wooden stock.
+    for (int i = 0; i < 4; ++i)
+        k.rod(g.at(-0.02f + 0.03f * static_cast<float>(i), -0.02f, 0.034f),
+              g.at(-0.02f + 0.03f * static_cast<float>(i), 0.025f, 0.034f), 0.009f,
+              maybe(Color{196, 50, 44, 255}, white), kMatte);
+    part(k, g, -0.07f, -0.075f, 0.024f, 0.058f, 0.024f, wood, kMatte, white, -20);
+    part(k, g, 0.0f, -0.052f, 0.004f, 0.015f, 0.004f, kBlack, kMetal, white);
+    part(k, g, -0.24f, -0.03f, 0.13f, 0.042f, 0.026f, wood, kMatte, white, 5);
+    part(k, g, -0.375f, -0.045f, 0.012f, 0.06f, 0.03f, kRubber, kMatte, white);
+    return {g.at(-0.07f, -0.06f), g.at(0.31f, -0.05f), g.at(0.59f, 0.018f)};
+}
+
 }  // namespace
 
 Color teamColour(int team) { return team == 0 ? Color{58, 132, 238, 255} : Color{242, 122, 40, 255}; }
@@ -132,7 +162,9 @@ Look lookFor(int slot, int team) {
 
 Hands drawGun(gfx::Kit& kit, int gun, Vec3 grip, Vec3 forward, Vec3 up, float flash, bool white, bool aimed) {
     const GunFrame g{grip, forward, up, cross(forward, up)};
-    const Hands h = gun == 0 ? carbine(kit, g, white, aimed) : smg(kit, g, white, aimed);
+    const Hands h = gun == 0   ? carbine(kit, g, white, aimed)
+                    : gun == 1 ? smg(kit, g, white, aimed)
+                               : scattergun(kit, g, white, aimed);
     if (flash > 0) {
         const float s = 0.05f + 0.06f * flash;
         kit.ellipsoid(h.muzzle + forward * s, g.r, g.u, g.f, {s * 0.7f, s * 0.7f, s * 1.4f}, kFlash, kGlowing);

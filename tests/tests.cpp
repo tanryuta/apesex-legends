@@ -591,7 +591,7 @@ std::vector<ShotAngle> spray(int gun, bool ads, std::uint64_t seed, int bursts =
         for (int i = 0; i < steps; ++i) {
             w.step(commands);
             for (const Projectile& p : w.projectiles) {
-                if (p.age != kStep || p.owner != 0) continue;  // only shots fired this step
+                if (p.age != kStep || p.owner != 0 || p.pellet != 0) continue;  // shots fired this step
                 const Vec3 dir = p.velocity + Vec3{0, p.weapon->projectileGravity * kStep, 0};
                 shots.push_back({yawOf(dir) * 180 / kPi, pitchOf(dir) * 180 / kPi});
             }
@@ -621,10 +621,13 @@ TEST_CASE("gunplay: aimed shots follow the pattern exactly, whatever the random 
         const auto a = spray(gun, true, 1), b = spray(gun, true, 987654321);
         REQUIRE(static_cast<int>(a.size()) == def.magazine);
         REQUIRE(a.size() == b.size());
+        // A pump gun is slow enough that the view settles between shots, so every aimed blast
+        // goes back on the crosshair instead of walking up a pattern.
+        const bool settles = def.shotInterval() > def.recoveryDelay + 0.5f;
         for (std::size_t i = 0; i < a.size(); ++i) {
-            const RecoilKick expected = patternPoint(def, static_cast<int>(i));
-            CHECK(a[i].yaw == Approx(expected.yaw).epsilon(1e-3).scale(1));
-            CHECK(a[i].pitch == Approx(expected.pitch).epsilon(1e-3).scale(1));
+            const RecoilKick expected = settles ? RecoilKick{} : patternPoint(def, static_cast<int>(i));
+            CHECK(a[i].yaw == Approx(expected.yaw).epsilon(1e-3).scale(settles ? 30 : 1));
+            CHECK(a[i].pitch == Approx(expected.pitch).epsilon(1e-3).scale(settles ? 30 : 1));
             CHECK(a[i].yaw == b[i].yaw);  // bit-for-bit the same with a different seed
             CHECK(a[i].pitch == b[i].pitch);
         }
@@ -923,4 +926,48 @@ TEST_CASE("arena: bots play a whole match through the building and someone wins"
     REQUIRE(m.phase == Phase::MatchOver);
     CHECK(std::max(m.score[0], m.score[1]) == MatchConfig{}.roundsToWin);
     CHECK(m.feed.size() >= 4);
+}
+
+namespace {
+
+// One Scattergun blast at a target `distance` metres away, aimed at the chest.
+float scatterBlast(float distance, bool ads) {
+    World w(makeDuelField(), 5);
+    w.addFighter(0, {0, 0.01f, 0}, 0, 2);
+    w.addFighter(1, {0, 0.01f, distance}, kPi);
+    std::vector<Command> commands(2);
+    commands[0].ads = ads;
+    commands[1].yaw = kPi;
+    for (int i = 0; i < 6; ++i) w.step(commands);
+    const Vec3 eye = w.fighters[0].body.eye();
+    const Vec3 chest = w.fighters[1].body.position + Vec3{0, 1.1f, 0};
+    commands[0].yaw = yawOf(chest - eye);
+    commands[0].pitch = pitchOf(chest - eye);
+    commands[0].fire = true;
+    w.step(commands);
+    commands[0].fire = false;
+    for (int i = 0; i < 60; ++i) w.step(commands);
+    return 175 - w.fighters[1].health.total();
+}
+
+}  // namespace
+
+TEST_CASE("gunplay: the Scattergun's pellets go out in the same ring every time") {
+    const WeaponDef& def = weapons()[2];
+    REQUIRE(def.pellets > 1);
+    for (int i = 1; i < def.pellets; ++i) {
+        const RecoilKick o = pelletOffset(def, i);
+        const float r = std::hypot(o.pitch, o.yaw);
+        CHECK(r <= def.pelletSpread + 1e-4f);
+        CHECK(r >= def.pelletSpread * 0.5f);
+    }
+    CHECK(pelletOffset(def, 0).pitch == 0);
+    CHECK(pelletOffset(weapons()[0], 3).yaw == 0);  // single-shot guns have no ring
+}
+
+TEST_CASE("gunplay: the Scattergun wins up close and fades with range") {
+    const float close = scatterBlast(2.5f, true), far = scatterBlast(22, true);
+    CHECK(close >= 90);     // most of the 108 lands point blank
+    CHECK(close < 175);     // but one blast never kills from full health and shield
+    CHECK(far < close * 0.45f);
 }

@@ -49,7 +49,8 @@ struct Fighter {
     Health health;
     float yaw = 0, pitch = 0;
     float recoilYaw = 0, recoilPitch = 0;  // added on top of aim, fades away
-    std::array<WeaponState, 2> guns;
+    std::array<WeaponState, 3> guns;  // Carbine, SMG, Scattergun
+    int lastGun = 1;                   // what Q swaps back to
     int activeGun = 0;
     float swapTimer = 0;
     bool useHeldBefore = false;
@@ -68,6 +69,7 @@ struct Projectile {
     Vec3 position, previousPosition, velocity;
     int owner = 0;
     const WeaponDef* weapon = nullptr;
+    int pellet = 0;  // 0 for single-projectile guns and the centre pellet
     float travelled = 0, age = 0;
 };
 

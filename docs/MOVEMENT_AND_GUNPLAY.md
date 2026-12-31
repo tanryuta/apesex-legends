@@ -100,6 +100,7 @@ describe it to a player in one sentence.
 |---|---|---|
 | Carbine | The hook | hard climb, drift right, swing back left past centre, gentle settle |
 | SMG | The zigzag | short climb, then left, right, left, right with less climb each time |
+| Scattergun | The pump | one big kick per blast that settles before the next; 9 pellets in a fixed ring (`pelletOffset`) |
 
 `patternPoint(def, n)` is where shot `n` lands relative to the crosshair if you don't pull
 against it. Press **P** in game to draw it. The big dot is your next shot. Pull the mouse

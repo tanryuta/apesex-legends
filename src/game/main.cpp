@@ -54,6 +54,7 @@ struct Options {
     sim::MatchConfig config;
     std::string showcase, guns, overview, shotFile;
     int shotFrame = 0;
+    int gun = -1;  // --gun: start holding this gun (0 Carbine, 1 SMG, 2 Scattergun)
 };
 
 Options parse(int argc, char** argv) {
@@ -85,6 +86,7 @@ Options parse(int argc, char** argv) {
         }
         if (is("--showcase") && more) o.showcase = argv[++i];
         if (is("--guns") && more) o.guns = argv[++i];
+        if (is("--gun") && more) o.gun = std::clamp(std::atoi(argv[++i]), 0, 2);
         if (is("--overview") && more) o.overview = argv[++i];
         if (is("--shot") && i + 2 < argc) {
             o.shotFile = argv[i + 1];
@@ -119,11 +121,14 @@ public:
         forwardTapped_ |= wheel > 0; // wheel up taps forward, for tap strafing
         if (IsKeyPressed(KEY_ONE)) select_ = 0;
         if (IsKeyPressed(KEY_TWO)) select_ = 1;
-        if (IsKeyPressed(KEY_Q)) select_ = 2;  // swap
+        if (IsKeyPressed(KEY_THREE)) select_ = 2;
+        if (IsKeyPressed(KEY_Q)) select_ = kSwapBack;
     }
 
     // Call once per simulation step.
-    sim::Command take(int activeGun) {
+    static constexpr int kSwapBack = 99;
+
+    sim::Command take(int activeGun, int lastGun) {
         sim::Command c;
         c.yaw = yaw_;
         c.pitch = pitch_;
@@ -144,7 +149,7 @@ public:
         c.use = IsKeyDown(KEY_E);
         c.reload = std::exchange(reload_, false);
         const int pick = std::exchange(select_, -1);
-        c.selectWeapon = pick == 2 ? 1 - activeGun : pick;
+        c.selectWeapon = pick == kSwapBack ? (lastGun == activeGun ? 1 - std::min(activeGun, 1) : lastGun) : pick;
         return c;
     }
 
@@ -155,6 +160,7 @@ public:
     float yaw() const { return yaw_; }
     float pitch() const { return pitch_; }
     float scale = 1;  // mouse sensitivity, changed with [ and ]
+    void pick(int gun) { select_ = gun; }
 
 private:
     float yaw_, pitch_ = 0;
@@ -307,7 +313,8 @@ void drawSelf(const sim::Fighter& f, const Hud& hud) {
     const std::string ammo = reloading ? "RELOADING" : TextFormat("%d / %d", f.gun().ammo, f.weapon().magazine);
     DrawRectangle(w - 250, h - 116, 230, 96, Color{10, 14, 20, 130});
     text(ammo.c_str(), w - 36 - MeasureText(ammo.c_str(), 34), h - 64, 34, RAYWHITE);
-    const char* gunName = f.activeGun == 0 ? "Carbine  [1]" : "SMG  [2]";
+    static const char* const kGunNames[] = {"Carbine  [1]", "SMG  [2]", "Scattergun  [3]"};
+    const char* gunName = kGunNames[std::clamp(f.activeGun, 0, 2)];
     text(gunName, w - 36 - MeasureText(gunName, 20), h - 100, 20, Color{200, 206, 214, 255});
 
     if (!hud.prompt.empty()) text(hud.prompt.c_str(), cx, cy + 40, 22, RAYWHITE, true);
@@ -402,7 +409,7 @@ void drawBanner(const sim::Match& m, int myTeam) {
 
 void drawHelp() {
     const char* lines[] = {
-        "WASD move   SHIFT sprint   CTRL or C slide   SPACE or wheel down jump   E doors and ropes   R reload   1 2 Q guns",
+        "WASD move   SHIFT sprint   CTRL or C slide   SPACE or wheel down jump   E doors and ropes   R reload   1 2 3 Q guns",
         "Air strafe: hold A or D and turn the mouse the same way.   Tap strafe: tap W (or wheel up) in the air and turn.",
         "Wall bounce: jump just after you hit a wall, or let go of W and jump as a mantle starts.   Mantle jump: jump at the top.",
         "P spray pattern   H hide this   [ ] mouse sensitivity   ESC pause",
@@ -456,22 +463,24 @@ void saveShowcase(Scene& s, const std::string& file) {
 }
 
 void saveGuns(Scene& s, const std::string& file) {
-    const Vec3 eye{0.05f, 0.25f, 1.25f};
+    const Vec3 eye{0.05f, 0.05f, 1.7f};
     for (int frame = 0; frame < 3; ++frame) {
         Camera3D camera{};
         camera.position = gfx::rl(eye);
-        camera.target = {0.05f, -0.02f, 0};
+        camera.target = {0.05f, 0.0f, 0};
         camera.up = {0, 1, 0};
         camera.fovy = 36;
         BeginDrawing();
         ClearBackground(Color{62, 72, 86, 255});
         BeginMode3D(camera);
         s.kit.begin(eye, kSky, 0.0f);
-        models::drawGun(s.kit, 0, {-0.12f, 0.17f, 0}, {1, 0, 0}, {0, 1, 0});
-        models::drawGun(s.kit, 1, {-0.02f, -0.22f, 0}, {1, 0, 0}, {0, 1, 0});
+        models::drawGun(s.kit, 0, {-0.12f, 0.3f, 0}, {1, 0, 0}, {0, 1, 0});
+        models::drawGun(s.kit, 1, {-0.02f, -0.06f, 0}, {1, 0, 0}, {0, 1, 0});
+        models::drawGun(s.kit, 2, {-0.07f, -0.36f, 0}, {1, 0, 0}, {0, 1, 0});
         EndMode3D();
         text("Carbine: 28 rounds in a banana magazine", 40, 36, 22, RAYWHITE);
-        text("SMG: suppressed, folding stock, 27 rounds", 40, GetScreenHeight() - 64, 22, RAYWHITE);
+        text("SMG: suppressed, folding stock, 27 rounds", 40, GetScreenHeight() / 2 - 40, 22, RAYWHITE);
+        text("Scattergun: coconut pump, 5 shells, 9 pellets", 40, GetScreenHeight() - 64, 22, RAYWHITE);
         EndDrawing();
     }
     savePicture(file);
@@ -548,6 +557,7 @@ int main(int argc, char** argv) {
     const int me = options.demo ? std::clamp(options.watch, 0, fighters - 1) : kPlayer;
 
     PlayerInput input(options.practice ? 0.0f : map.spawnYaw[0]);
+    if (options.gun >= 0) input.pick(options.gun);
     std::vector<Look> looks(static_cast<std::size_t>(fighters));
     std::vector<float> respawnIn(static_cast<std::size_t>(fighters), 0);
     std::vector<Mark> marks, sparks;
@@ -600,13 +610,13 @@ int main(int argc, char** argv) {
             if (match) {
                 const sim::Phase before = match->phase;
                 std::vector<sim::Command> human(static_cast<std::size_t>(fighters));
-                if (!watching) human[kPlayer] = input.take(w.fighters[kPlayer].activeGun);
+                if (!watching) human[kPlayer] = input.take(w.fighters[kPlayer].activeGun, w.fighters[kPlayer].lastGun);
                 match->step(human);
                 if (before != sim::Phase::Countdown && match->phase == sim::Phase::Countdown) input.face(map.spawnYaw[0]);
             } else {
                 std::vector<sim::Command> commands(w.fighters.size());
                 for (std::size_t i = 0; i < commands.size(); ++i)
-                    commands[i] = (static_cast<int>(i) == kPlayer && !watching) ? input.take(w.fighters[i].activeGun)
+                    commands[i] = (static_cast<int>(i) == kPlayer && !watching) ? input.take(w.fighters[i].activeGun, w.fighters[i].lastGun)
                                                                                 : practiceBots[i].think(w, static_cast<int>(i));
                 w.step(commands);
             }
@@ -638,7 +648,14 @@ int main(int argc, char** argv) {
                 if (hit.attacker == me) {
                     hud.hitMarker = hit.killed ? 0.35f : 0.12f;
                     hud.headshot = hit.headshot;
-                    floaters.push_back({hit.position, hit.damage, 0, hit.headshot});
+                    // Pellets that land together show as one number.
+                    if (!floaters.empty() && floaters.back().age == 0 &&
+                        sim::length(floaters.back().position - hit.position) < 1.2f) {
+                        floaters.back().damage += hit.damage;
+                        floaters.back().headshot = floaters.back().headshot || hit.headshot;
+                    } else {
+                        floaters.push_back({hit.position, hit.damage, 0, hit.headshot});
+                    }
                 }
                 if (practice && hit.killed) respawnIn[static_cast<std::size_t>(hit.victim)] = 2.5f;
             }
@@ -657,15 +674,19 @@ int main(int argc, char** argv) {
             for (std::size_t i = 0; i < w.fighters.size(); ++i) {
                 const sim::Fighter& f = w.fighters[i];
                 if (f.stats.shotsFired > shotsBefore[i]) {
-                    const Sfx gun = f.activeGun == 0 ? Sfx::Carbine : Sfx::Smg;
+                    const Sfx gun = f.activeGun == 0 ? Sfx::Carbine : f.activeGun == 1 ? Sfx::Smg : Sfx::Scatter;
                     if (static_cast<int>(i) == me) scene.sound.play(gun, 0.55f);
                     else scene.sound.playAt(gun, f.body.eye(), ear.body.eye(), ear.yaw, 0.9f);
                 }
                 shotsBefore[i] = f.stats.shotsFired;
             }
-            for (const sim::HitEvent& hit : w.hits)
-                if (hit.attacker == me)
-                    scene.sound.play(hit.killed ? Sfx::Kill : hit.headshot ? Sfx::Headshot : Sfx::Hit, 0.7f);
+            {
+                // One hit sound a step, however many pellets landed.
+                int best = -1;
+                for (const sim::HitEvent& hit : w.hits)
+                    if (hit.attacker == me) best = std::max(best, hit.killed ? 2 : hit.headshot ? 1 : 0);
+                if (best >= 0) scene.sound.play(best == 2 ? Sfx::Kill : best == 1 ? Sfx::Headshot : Sfx::Hit, 0.7f);
+            }
             doorsBefore.resize(w.doors.size(), 0);
             for (std::size_t i = 0; i < w.doors.size(); ++i) {
                 if (w.doors[i].open != doorsBefore[i])

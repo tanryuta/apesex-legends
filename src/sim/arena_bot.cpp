@@ -201,9 +201,10 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
     if (target >= 0) {
         const Fighter& enemy = world.fighters[static_cast<std::size_t>(target)];
         const float distance = length(enemy.body.position - me.body.position);
-        // The SMG up close, the Carbine further out, with a gap and a pause between changes so
-        // it doesn't flip-flop when two enemies are at different ranges.
-        const int want = distance < 11 ? 1 : distance > 16 ? 0 : preferredGun_;
+        // The Scattergun point blank, the SMG up close, the Carbine further out, with gaps and
+        // a pause between changes so it doesn't flip-flop between enemies at different ranges.
+        const int want = distance < 5 ? 2 : distance > 7.5f && distance < 11 ? 1 : distance > 16 ? 0
+                         : preferredGun_ == 2 && distance > 7.5f ? 1 : preferredGun_;
         if (want != preferredGun_ && swapWait_ <= 0) {
             preferredGun_ = want;
             swapWait_ = 2.5f;
