@@ -1,0 +1,48 @@
+cmake_minimum_required(VERSION 3.20)
+project(CombatSandbox LANGUAGES C CXX)
+
+option(BUILD_GAME "Build the playable game (downloads raylib)" ON)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+# Put programs in build/bin for every compiler. The empty $<1:> stops Visual Studio
+# from adding its own Release or Debug folder.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin$<1:>")
+
+add_library(warnings INTERFACE)
+if(MSVC)
+  target_compile_options(warnings INTERFACE /W4)
+else()
+  target_compile_options(warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow)
+endif()
+
+# The rules of the game. It must never link to raylib.
+add_library(sim STATIC
+  src/sim/bot.cpp src/sim/geometry.cpp src/sim/health.cpp
+  src/sim/movement.cpp src/sim/weapon.cpp src/sim/world.cpp)
+target_link_libraries(sim PRIVATE warnings)
+
+add_executable(balance_sim src/headless/main.cpp)
+target_link_libraries(balance_sim PRIVATE sim warnings)
+
+enable_testing()
+add_executable(tests tests/tests.cpp)
+target_include_directories(tests SYSTEM PRIVATE third_party/doctest)
+target_link_libraries(tests PRIVATE sim warnings)
+add_test(NAME tests COMMAND tests)
+
+if(BUILD_GAME)
+  include(FetchContent)
+  set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.5)  # raylib 5.5 asks for a version CMake 4 dropped
+  FetchContent_Declare(raylib
+    URL https://github.com/raysan5/raylib/archive/refs/tags/5.5.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP ON)
+  FetchContent_MakeAvailable(raylib)
+  add_executable(combat_sandbox src/game/main.cpp)
+  target_link_libraries(combat_sandbox PRIVATE sim raylib warnings)
+endif()

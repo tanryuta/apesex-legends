@@ -1,0 +1,343 @@
+// The playable game. This file only reads input and draws. All rules live in src/sim.
+//
+//   combat_sandbox                      play
+//   combat_sandbox --demo               a bot plays for you (useful for recording video)
+//   combat_sandbox --demo --shot F N    save a picture to file F after N frames, then quit
+#include <raylib.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "../sim/arena.hpp"
+#include "../sim/bot.hpp"
+
+namespace {
+
+constexpr int kPlayer = 0;
+constexpr float kRespawnSeconds = 2.5f;
+
+Vector3 rl(sim::Vec3 v) { return {v.x, v.y, v.z}; }
+
+struct Options {
+    bool demo = false;
+    std::string shotFile;
+    int shotFrame = 0;
+};
+
+Options parse(int argc, char** argv) {
+    Options o;
+    for (int i = 1; i < argc; ++i) {
+        if (!std::strcmp(argv[i], "--demo")) o.demo = true;
+        if (!std::strcmp(argv[i], "--shot") && i + 2 < argc) {
+            o.shotFile = argv[i + 1];
+            o.shotFrame = std::atoi(argv[i + 2]);
+        }
+    }
+    return o;
+}
+
+// Turns keyboard and mouse into a Command.
+class PlayerInput {
+public:
+    explicit PlayerInput(float yaw) : yaw_(yaw) {}
+
+    // Call once per drawn frame.
+    void poll(bool zoomed) {
+        const float sensitivity = zoomed ? 0.0013f : 0.0022f;
+        const Vector2 mouse = GetMouseDelta();
+        yaw_ = sim::wrapAngle(yaw_ + mouse.x * sensitivity);
+        pitch_ = std::clamp(pitch_ - mouse.y * sensitivity, sim::radians(-89), sim::radians(89));
+        // On a fast monitor many frames have no simulation step. A key that was only
+        // "just pressed" during one of those would be lost, so remember it until used.
+        reload_ |= IsKeyPressed(KEY_R);
+        if (IsKeyPressed(KEY_ONE)) select_ = 0;
+        if (IsKeyPressed(KEY_TWO)) select_ = 1;
+    }
+
+    // Call once per simulation step.
+    sim::Command take() {
+        sim::Command c;
+        c.yaw = yaw_;
+        c.pitch = pitch_;
+        c.forward = static_cast<float>(IsKeyDown(KEY_W)) - static_cast<float>(IsKeyDown(KEY_S));
+        c.strafe = static_cast<float>(IsKeyDown(KEY_D)) - static_cast<float>(IsKeyDown(KEY_A));
+        c.jump = IsKeyDown(KEY_SPACE);
+        c.crouch = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_C);
+        c.sprint = IsKeyDown(KEY_LEFT_SHIFT);
+        c.fire = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+        c.ads = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+        c.reload = std::exchange(reload_, false);
+        c.selectWeapon = std::exchange(select_, -1);
+        return c;
+    }
+
+    void face(float yaw) { yaw_ = yaw; pitch_ = 0; }
+    float yaw() const { return yaw_; }
+    float pitch() const { return pitch_; }
+
+private:
+    float yaw_, pitch_ = 0;
+    bool reload_ = false;
+    int select_ = -1;
+};
+
+// Fake lighting: each side of a box gets a fixed brightness, so shapes are readable
+// without needing a shader.
+void drawBox(const sim::Box& b, Color fill, Color edge) {
+    const sim::Vec3 centre = (b.min + b.max) * 0.5f, size = b.max - b.min;
+    const auto quad = [&](Vector3 p, Vector3 q, Vector3 r, Vector3 s, float brightness) {
+        const Color c = ColorBrightness(fill, brightness);
+        DrawTriangle3D(p, q, r, c);  // corners go anticlockwise as seen from outside
+        DrawTriangle3D(p, r, s, c);
+    };
+    const auto [x0, y0, z0] = b.min;
+    const auto [x1, y1, z1] = b.max;
+    quad({x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}, {x0, y1, z0}, 0.12f);   // top
+    quad({x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}, -0.5f);   // bottom
+    quad({x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}, 0.0f);    // front, +z
+    quad({x1, y0, z0}, {x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, -0.3f);   // back, -z
+    quad({x1, y0, z1}, {x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, -0.12f);  // right, +x
+    quad({x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0}, -0.2f);   // left, -x
+    DrawCubeWiresV(rl(centre), rl(size), edge);
+}
+
+void drawFighter(const sim::Fighter& f, float blend, bool flash) {
+    // Move the hit boxes to the position between the last two steps.
+    const sim::Vec3 offset =
+        sim::lerp(f.previousPosition, f.body.position, blend) - f.body.position;
+    auto shifted = [&](sim::Box b) { return sim::Box{b.min + offset, b.max + offset}; };
+    drawBox(shifted(f.torsoBox()), flash ? RAYWHITE : Color{214, 84, 60, 255}, Color{90, 30, 22, 255});
+    drawBox(shifted(f.headBox()), flash ? RAYWHITE : Color{240, 160, 120, 255}, Color{90, 30, 22, 255});
+    const sim::Vec3 hand = f.body.position + offset + sim::Vec3{0, f.body.height() * 0.68f, 0} +
+                           sim::rightFrom(f.yaw) * 0.3f;
+    DrawCylinderEx(rl(hand), rl(hand + f.viewDirection() * 0.8f), 0.05f, 0.04f, 6, DARKGRAY);
+}
+
+void drawWorld(const sim::World& world, float blend, const std::vector<float>& flash) {
+    for (std::size_t i = 0; i < world.solids.size(); ++i) {
+        const bool floor = i == 0, wall = i >= 1 && i <= 4;
+        drawBox(world.solids[i],
+                floor ? Color{58, 66, 78, 255} : wall ? Color{84, 96, 112, 255} : Color{122, 138, 152, 255},
+                Color{34, 40, 50, 255});
+    }
+    for (int i = -28; i <= 28; i += 4) {  // floor lines give a sense of speed
+        const auto k = static_cast<float>(i);
+        DrawLine3D({k, 0.01f, -30}, {k, 0.01f, 30}, Color{74, 84, 98, 255});
+        DrawLine3D({-30, 0.01f, k}, {30, 0.01f, k}, Color{74, 84, 98, 255});
+    }
+    for (std::size_t i = 0; i < world.fighters.size(); ++i)
+        if (static_cast<int>(i) != kPlayer && world.fighters[i].health.alive())
+            drawFighter(world.fighters[i], blend, flash[i] > 0);
+    for (const sim::Projectile& p : world.projectiles) {
+        // Your own shots start at your eye, where a thin tracer would fill the screen.
+        if (p.owner == kPlayer && p.travelled < 6) continue;
+        const sim::Vec3 head = sim::lerp(p.previousPosition, p.position, blend);
+        const sim::Vec3 tail = head - sim::normalize(p.velocity) * std::min(1.5f, p.travelled);
+        DrawCylinderEx(rl(tail), rl(head), 0.01f, 0.02f, 4,
+                       p.owner == kPlayer ? Color{255, 224, 130, 255} : Color{255, 120, 90, 255});
+    }
+}
+
+void drawGun(const sim::Fighter& f, const Camera3D& camera, bool ads) {
+    if (ads) return;  // out of the way while aiming
+    const sim::Vec3 dir = f.viewDirection();
+    const float yaw = f.yaw + f.recoilYaw, pitch = f.pitch + f.recoilPitch;
+    const sim::Vec3 right = sim::rightFrom(yaw);
+    const sim::Vec3 up = sim::forwardFrom(yaw, pitch + sim::kPi / 2);
+    const float dip = (f.gun().reloadTimer > 0 || f.swapTimer > 0) ? 0.12f : 0.0f;
+    const sim::Vec3 eye{camera.position.x, camera.position.y, camera.position.z};
+    const sim::Vec3 grip = eye + dir * 0.35f + right * 0.2f - up * (0.17f + dip);
+    DrawCylinderEx(rl(grip), rl(grip + dir * 0.45f), 0.035f, 0.03f, 8, Color{40, 44, 52, 255});
+    DrawCylinderEx(rl(grip + dir * 0.45f), rl(grip + dir * 0.62f), 0.014f, 0.014f, 8, Color{20, 22, 26, 255});
+}
+
+void drawBar(int x, int y, int w, int h, float fraction, Color colour) {
+    DrawRectangle(x, y, w, h, Color{0, 0, 0, 140});
+    DrawRectangle(x, y, static_cast<int>(static_cast<float>(w) * std::clamp(fraction, 0.0f, 1.0f)), h, colour);
+}
+
+struct HudInfo {
+    float hitMarker = 0, respawnIn = 0;
+    bool headshot = false, demo = false, ads = false;
+    double stepMicroseconds = 0;
+};
+
+void drawHud(const sim::Fighter& f, const HudInfo& info) {
+    const int w = GetScreenWidth(), h = GetScreenHeight(), cx = w / 2, cy = h / 2;
+    const int gap = info.ads ? 3 : 9;
+    for (const int s : {-1, 1}) {
+        DrawRectangle(s < 0 ? cx - gap - 8 : cx + gap, cy - 1, 8, 2, RAYWHITE);
+        DrawRectangle(cx - 1, s < 0 ? cy - gap - 8 : cy + gap, 2, 8, RAYWHITE);
+    }
+    if (info.hitMarker > 0) {
+        const Color c = info.headshot ? Color{255, 210, 80, 255} : RAYWHITE;
+        for (const float sx : {-1.0f, 1.0f})
+            for (const float sy : {-1.0f, 1.0f}) {
+                const auto x = static_cast<float>(cx), y = static_cast<float>(cy);
+                DrawLineEx({x + sx * 12, y + sy * 12}, {x + sx * 20, y + sy * 20}, 2.5f, c);
+            }
+    }
+
+    drawBar(30, h - 66, 260, 12, f.health.shield / f.health.maxShield, Color{90, 170, 255, 255});
+    drawBar(30, h - 48, 260, 18, f.health.health / f.health.maxHealth, Color{235, 240, 245, 255});
+
+    const bool reloading = f.gun().reloadTimer > 0;
+    const std::string ammo = reloading ? "RELOADING" : TextFormat("%d / %d", f.gun().ammo, f.weapon().magazine);
+    DrawText(ammo.c_str(), w - 30 - MeasureText(ammo.c_str(), 30), h - 62, 30, RAYWHITE);
+    const char* name = f.weapon().name.c_str();
+    DrawText(name, w - 30 - MeasureText(name, 20), h - 88, 20, Color{180, 190, 200, 255});
+
+    const float speed = sim::length(sim::horizontal(f.body.velocity));
+    DrawText(TextFormat("%.1f m/s%s", static_cast<double>(speed), f.body.sliding ? "  SLIDE" : ""), 30, h - 96, 20,
+             f.body.sliding ? Color{130, 230, 170, 255} : Color{180, 190, 200, 255});
+    DrawText(TextFormat("Kills %d   Deaths %d", f.stats.kills, f.stats.deaths), 30, 24, 22, RAYWHITE);
+    const char* perf = TextFormat("%d FPS   simulation %.0f us per step", GetFPS(), info.stepMicroseconds);
+    DrawRectangle(w - 42 - MeasureText(perf, 16), 18, MeasureText(perf, 16) + 24, 28, Color{20, 26, 34, 150});
+    DrawText(perf, w - 30 - MeasureText(perf, 16), 24, 16, RAYWHITE);
+    if (!info.demo)
+        DrawText("WASD move  SHIFT sprint  CTRL or C slide  SPACE jump  R reload  1/2 weapon  ESC quit", 30, 52, 16,
+                 Color{35, 44, 56, 255});
+
+    if (!f.health.alive()) {
+        DrawRectangle(0, 0, w, h, Color{70, 10, 10, 120});
+        const char* text = TextFormat("Respawning in %.1f", static_cast<double>(std::max(0.0f, info.respawnIn)));
+        DrawText(text, cx - MeasureText(text, 36) / 2, cy - 70, 36, RAYWHITE);
+    }
+}
+
+// The spawn point furthest from the closest living enemy.
+sim::Vec3 safestSpawn(const sim::World& world, int team) {
+    sim::Vec3 best;
+    float bestDistance = -1;
+    for (const sim::Vec3 spawn : sim::arenaSpawns()) {
+        float closest = 1000;
+        for (const sim::Fighter& f : world.fighters)
+            if (f.team != team && f.health.alive())
+                closest = std::min(closest, sim::length(f.body.position - spawn));
+        if (closest > bestDistance) {
+            bestDistance = closest;
+            best = spawn;
+        }
+    }
+    return best;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const Options options = parse(argc, argv);
+
+    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
+    SetTraceLogLevel(LOG_WARNING);
+    InitWindow(1280, 720, "Combat Sandbox");
+    if (!options.demo) DisableCursor();
+
+    const std::vector<sim::Vec3> spawns = sim::arenaSpawns();
+    sim::World world(sim::makeArena(), 7);
+    world.addFighter(0, spawns[0], 0, 0);
+    world.addFighter(1, spawns[1], sim::kPi, 0);
+    world.addFighter(1, spawns[2], sim::kPi, 1);
+
+    PlayerInput input(0);
+    std::vector<sim::Bot> bots;  // bots[0] is only used by --demo
+    for (std::uint64_t i = 0; i < world.fighters.size(); ++i) {
+        sim::BotConfig config;
+        // Enemies are easier than the default so that a new player has a chance.
+        if (i != kPlayer) {
+            config.reactionSeconds = 0.45f;
+            config.aimError = 2.2f;
+            config.recoilControl = 0.4f;
+        }
+        bots.emplace_back(config, 100 + i);
+    }
+
+    std::vector<sim::Command> commands(world.fighters.size());
+    std::vector<float> respawnIn(world.fighters.size(), 0), flash(world.fighters.size(), 0);
+    HudInfo hud;
+    hud.demo = options.demo;
+    float accumulator = 0, fov = 90;
+    int frame = 0;
+
+    while (!WindowShouldClose()) {
+        const float frameTime = GetFrameTime();
+        if (!options.demo) input.poll(IsMouseButtonDown(MOUSE_BUTTON_RIGHT));
+
+        // Fixed timestep: save up real time and spend it in equal steps, so the physics is
+        // the same at 30 and 240 FPS. The cap stops a long hitch from causing a pile-up of
+        // steps that makes the next frame even slower.
+        accumulator += options.shotFrame > 0 ? sim::kStep : std::min(frameTime, 0.1f);
+        while (accumulator >= sim::kStep) {
+            accumulator -= sim::kStep;
+            const auto start = std::chrono::steady_clock::now();
+            for (std::size_t i = 0; i < commands.size(); ++i)
+                commands[i] = (i == kPlayer && !options.demo) ? input.take()
+                                                              : bots[i].think(world, static_cast<int>(i));
+            world.step(commands);
+            const std::chrono::duration<double, std::micro> took = std::chrono::steady_clock::now() - start;
+            hud.stepMicroseconds += (took.count() - hud.stepMicroseconds) * 0.05;  // smoothed
+
+            hud.hitMarker -= sim::kStep;
+            for (float& f : flash) f -= sim::kStep;
+            for (const sim::HitEvent& hit : world.hits) {
+                flash[static_cast<std::size_t>(hit.victim)] = 0.06f;
+                if (hit.attacker == kPlayer) {
+                    hud.hitMarker = hit.killed ? 0.35f : 0.12f;
+                    hud.headshot = hit.headshot;
+                }
+                if (hit.killed) respawnIn[static_cast<std::size_t>(hit.victim)] = kRespawnSeconds;
+            }
+            for (std::size_t i = 0; i < world.fighters.size(); ++i) {
+                if (world.fighters[i].health.alive()) continue;
+                respawnIn[i] -= sim::kStep;
+                if (respawnIn[i] > 0) continue;
+                const sim::Vec3 spawn = safestSpawn(world, world.fighters[i].team);
+                const float yaw = sim::yawOf(sim::Vec3{} - spawn);  // face the middle
+                world.respawn(static_cast<int>(i), spawn, yaw);
+                bots[i].reset();
+                if (i == kPlayer) input.face(yaw);
+            }
+        }
+
+        const float blend = accumulator / sim::kStep;
+        const sim::Fighter& me = world.fighters[kPlayer];
+        hud.ads = commands[kPlayer].ads && me.health.alive();
+        hud.respawnIn = respawnIn[kPlayer];
+
+        // Position is blended between steps, but look direction uses the newest mouse
+        // reading: any delay there is felt immediately.
+        const float yaw = (options.demo || !me.health.alive()) ? me.yaw : input.yaw();
+        const float pitch = (options.demo || !me.health.alive()) ? me.pitch : input.pitch();
+        const sim::Vec3 eye = me.body.eye() + sim::lerp(me.previousPosition, me.body.position, blend) -
+                              me.body.position;
+        fov += ((hud.ads ? 55.0f : 90.0f) - fov) * std::min(1.0f, 14.0f * frameTime);
+        Camera3D camera{};
+        camera.position = rl(eye);
+        camera.target = rl(eye + sim::forwardFrom(yaw + me.recoilYaw, pitch + me.recoilPitch));
+        camera.up = {0, 1, 0};
+        // raylib wants the vertical angle; players think in horizontal ones.
+        const float aspect = static_cast<float>(GetScreenWidth()) / static_cast<float>(std::max(1, GetScreenHeight()));
+        camera.fovy = 2 * std::atan(std::tan(sim::radians(fov) / 2) / aspect) * RAD2DEG;
+
+        BeginDrawing();
+        ClearBackground(Color{150, 176, 200, 255});
+        BeginMode3D(camera);
+        drawWorld(world, blend, flash);
+        if (me.health.alive()) drawGun(me, camera, hud.ads);
+        EndMode3D();
+        drawHud(me, hud);
+        EndDrawing();
+
+        if (options.shotFrame > 0 && ++frame >= options.shotFrame) {
+            Image image = LoadImageFromScreen();
+            ExportImage(image, options.shotFile.c_str());
+            UnloadImage(image);
+            break;
+        }
+    }
+    CloseWindow();
+}
