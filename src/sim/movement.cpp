@@ -326,8 +326,40 @@ int moveKeys(const Command& cmd) {
            (cmd.strafe < -0.1f ? 8 : 0);
 }
 
+// Where your feet are while you ride rope r at fraction `along`.
+Vec3 ropeFeet(const Rope& r, float along, Vec3 side, const MoveTuning& t) {
+    Vec3 p = r.at(along) - Vec3{0, t.ropeHang, 0} + side * t.ropeSideOffset;
+    p.y = std::max(p.y, std::min(r.a.y, r.b.y));
+    return p;
+}
+
+// Picks the side of a climbing rope to hang on: the side you reached it from, or if a
+// wall is there (or you are right under it), the clear side nearest to that. Your eyes
+// end up beside the rope instead of inside it, so you can look round and shoot. Ziplines
+// keep you underneath, where the rope is already below your eyes.
+Vec3 chooseRopeSide(const Rope& r, float along, float dir, Vec3 chest, float yaw, const std::vector<Box>& solids,
+                    const MoveTuning& t, float height) {
+    if (!r.climbing()) return {};
+    Vec3 want = horizontal(chest - r.at(along));
+    if (length(want) < 0.05f) want = horizontal(forwardFrom(yaw, 0)) * -1.0f;  // the rope in front of you
+    if (length(want) < 0.05f) want = {0, 0, 1};
+    want = normalize(want);
+    const float end = dir > 0 ? 1.0f : 0.0f;
+    for (const float turn : {0.0f, 45.0f, -45.0f, 90.0f, -90.0f, 135.0f, -135.0f, 180.0f}) {
+        const float c = std::cos(radians(turn)), s = std::sin(radians(turn));
+        const Vec3 side{want.x * c - want.z * s, 0, want.x * s + want.z * c};
+        bool clear = true;
+        for (int i = 0; i <= 8 && clear; ++i) {  // all the way to the end you are riding to
+            const float at = along + (end - along) * static_cast<float>(i) / 8;
+            clear = !blocked(boxAt(ropeFeet(r, at, side, t), 2 * Body::kHalfWidth, height, 2 * Body::kHalfWidth), solids);
+        }
+        if (clear) return side;
+    }
+    return {};  // boxed in on every side: hang on the rope itself, as before
+}
+
 bool tryGrabRope(Body& b, const Command& cmd, bool usePressed, const std::vector<Rope>& ropes,
-                 const MoveTuning& t) {
+                 const std::vector<Box>& solids, const MoveTuning& t) {
     if (b.ropeCooldown > 0 || ropes.empty()) return false;
     // A press grabs a rope in reach; holding use in the air catches one as you fly past.
     if (!usePressed && !(cmd.use && !b.grounded)) return false;
@@ -342,6 +374,7 @@ bool tryGrabRope(Body& b, const Command& cmd, bool usePressed, const std::vector
         b.rope = static_cast<int>(i);
         b.ropeT = along;
         b.ropeDirection = dir;
+        b.ropeSide = chooseRopeSide(r, along, dir, chest, cmd.yaw, solids, t, b.height());
         b.mantling = b.sliding = false;
         return true;
     }
@@ -383,8 +416,7 @@ void rideRope(Body& b, const Command& cmd, bool jumpPressed, const std::vector<R
     b.ropeT += b.ropeDirection * speed * dt / r.length();
     const bool atEnd = b.ropeT >= 1 || b.ropeT <= 0;
     b.ropeT = std::clamp(b.ropeT, 0.0f, 1.0f);
-    b.position = r.at(b.ropeT) - Vec3{0, t.ropeHang, 0};
-    b.position.y = std::max(b.position.y, r.a.y < r.b.y ? r.a.y : r.b.y);
+    b.position = ropeFeet(r, b.ropeT, b.ropeSide, t);
     b.velocity = ride;
     b.grounded = false;
     if (!atEnd) return;
@@ -434,7 +466,7 @@ void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
         b.sinceGrounded += dt;
     }
 
-    if (b.rope < 0 && tryGrabRope(b, cmd, usePressed, ropes, t)) return;
+    if (b.rope < 0 && tryGrabRope(b, cmd, usePressed, ropes, solids, t)) return;
     if (b.rope >= 0) {
         rideRope(b, cmd, jumpPressed, ropes, solids, t, dt);
         b.groundedBefore = b.grounded = false;
