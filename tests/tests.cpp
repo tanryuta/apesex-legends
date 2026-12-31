@@ -1085,10 +1085,11 @@ TEST_CASE("gunplay: the Scattergun's pellets go out in the same ring every time"
 }
 
 TEST_CASE("gunplay: the Scattergun wins up close and fades with range") {
-    const float close = scatterBlast(2.5f, true), distant = scatterBlast(22, true);  // "far" is a macro on Windows
-    CHECK(close >= 90);     // most of the 108 lands point blank
-    CHECK(close < kMaxHealth);  // but one blast never kills from full health
-    CHECK(distant < close * 0.45f);
+    // Not "near" and "far": windows.h, which doctest includes on Windows, defines both as macros.
+    const float pointBlank = scatterBlast(2.5f, true), longRange = scatterBlast(22, true);
+    CHECK(pointBlank >= 90);          // most of the 108 lands point blank
+    CHECK(pointBlank < kMaxHealth);   // but one blast never kills from full health
+    CHECK(longRange < pointBlank * 0.45f);
 }
 
 namespace {
