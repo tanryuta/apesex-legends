@@ -1,4 +1,4 @@
-# Combat Sandbox
+# Apesex Legends
 
 A small first-person shooter prototype in C++20, with bots and a balance simulator that runs
 thousands of duels without a window.
@@ -11,14 +11,14 @@ thousands of duels without a window.
    **Desktop development with C++** workload. It includes the compiler and CMake.
 2. Open **Developer PowerShell for VS** from the Start menu and go to this folder:
 
-       cd path\to\combat-sandbox
+       cd path\to\apesex-legends
        cmake -B build
        cmake --build build --config Release
 
    The first build downloads [raylib](https://www.raylib.com/), so it needs the internet.
 3. Play:
 
-       .\build\bin\combat_sandbox.exe
+       .\build\bin\apesex_legends.exe
 
 On Linux the commands are the same, after installing the packages listed in
 `.github/workflows/ci.yml`.
@@ -34,7 +34,7 @@ On Linux the commands are the same, after installing the packages listed in
 | Left / right mouse | Fire / aim |
 | R, 1, 2 | Reload, Carbine, SMG |
 
-`combat_sandbox --demo` lets a bot play, which is handy for recording.
+`apesex_legends --demo` lets a bot play, which is handy for recording.
 
 ## Other programs
 

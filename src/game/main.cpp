@@ -1,8 +1,8 @@
 // The playable game. This file only reads input and draws. All rules live in src/sim.
 //
-//   combat_sandbox                      play
-//   combat_sandbox --demo               a bot plays for you (useful for recording video)
-//   combat_sandbox --demo --shot F N    save a picture to file F after N frames, then quit
+//   apesex_legends                      play
+//   apesex_legends --demo               a bot plays for you (useful for recording video)
+//   apesex_legends --demo --shot F N    save a picture to file F after N frames, then quit
 #include <raylib.h>
 
 #include <algorithm>
@@ -234,7 +234,7 @@ int main(int argc, char** argv) {
 
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
     SetTraceLogLevel(LOG_WARNING);
-    InitWindow(1280, 720, "Combat Sandbox");
+    InitWindow(1280, 720, "Apesex Legends");
     if (!options.demo) DisableCursor();
 
     const std::vector<sim::Vec3> spawns = sim::arenaSpawns();
