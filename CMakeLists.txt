@@ -44,7 +44,7 @@ add_executable(match_sim src/headless/match_sim.cpp)
 target_link_libraries(match_sim PRIVATE sim warnings)
 
 enable_testing()
-add_executable(tests tests/tests.cpp src/game/settings.cpp)
+add_executable(tests tests/tests.cpp src/game/settings.cpp src/game/viewmodel.cpp)
 target_include_directories(tests SYSTEM PRIVATE third_party/doctest)
 target_link_libraries(tests PRIVATE sim warnings)
 add_test(NAME tests COMMAND tests)
@@ -58,7 +58,8 @@ if(BUILD_GAME)
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
   FetchContent_MakeAvailable(raylib)
   add_executable(apesex_legends src/game/main.cpp src/game/gfx.cpp src/game/level.cpp src/game/models.cpp
-    src/game/menu.cpp src/game/settings.cpp src/game/sound.cpp)
+    src/game/menu.cpp src/game/settings.cpp src/game/sound.cpp
+    src/game/viewmodel.cpp)
   target_link_libraries(apesex_legends PRIVATE sim raylib warnings)
 
   if(WIN32)

@@ -129,22 +129,6 @@ TEST_CASE("weapon: a semi-automatic fires once per pull, and a quick early pull 
     CHECK(shots == 1);
 }
 
-TEST_CASE("weapon: the club never runs out and only reaches a couple of metres") {
-    auto swingAt = [](float distance) {
-        World w(makeDuelField(), 1);
-        w.addFighter(0, {0, 0.01f, 0}, 0, kClub);
-        w.addFighter(1, {0, 0.01f, -distance}, kPi);  // yaw 0 looks along -z
-        std::vector<Command> commands(2);
-        commands[0].pitch = -0.25f;  // at the chest
-        for (int i = 0; i < 6; ++i) w.step(commands);
-        commands[0].fire = true;
-        for (int i = 0; i < 60 * 3; ++i) w.step(commands);
-        return w.fighters[0].stats.shotsHit;
-    };
-    CHECK(swingAt(1.4f) >= 3);  // one swing every 0.6 s, and the target dies on the third
-    CHECK(swingAt(4.0f) == 0);
-}
-
 TEST_CASE("weapon: the Hand Cannon is exact standing still and wild on the move") {
     auto missBy = [](bool moving) {
         World w(makeDuelField(), 3);
@@ -542,6 +526,105 @@ TEST_CASE("movement: a zipline carries you towards the end you face") {
     CHECK(rideFacing(-kPi / 2).position.x < -4);  // facing -X
 }
 
+#include "../src/sim/map.hpp"
+
+namespace {
+
+// How far your eyes are from a vertical rope's line, across.
+float eyeFromRope(const Body& b, const Rope& r) { return length(horizontal(b.eye() - r.a)); }
+
+bool inSolids(const Body& b, const std::vector<Box>& solids) {
+    for (const Box& s : solids)
+        if (overlaps(b.bounds(), s)) return true;
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("movement: on a climbing rope you hang beside it, so the camera is never inside it") {
+    Rope rope{{0, 0.3f, 0}, {0, 20, 0}, false, {}};
+    Body b = standingAt({0, 0.01f, 0.6f});  // reaching it from +Z
+    Command c;
+    c.use = true;
+    updateMovement(b, c, makeDuelField(), {}, {rope}, MoveTuning{}, kStep);
+    REQUIRE(b.rope == 0);
+    CHECK(b.ropeSide.z == Approx(1.0f));  // the side you came from
+    // Turn all the way round and look up and down while climbing: the eyes stay clear of the
+    // rope (and its knots, 6 cm across) the whole way, so every direction can be seen.
+    c.use = false;
+    for (int i = 0; i < 120; ++i) {
+        c.yaw = static_cast<float>(i) * 0.1f;
+        c.pitch = std::sin(static_cast<float>(i) * 0.2f) * 1.4f;
+        updateMovement(b, c, makeDuelField(), {}, {rope}, MoveTuning{}, kStep);
+        REQUIRE(b.rope == 0);
+        CHECK(eyeFromRope(b, rope) > 0.3f);
+    }
+    CHECK(b.position.y > 5);  // and it still climbs
+}
+
+TEST_CASE("movement: a wall on your side of a rope moves you round it, not into the wall") {
+    auto solids = makeDuelField();
+    solids.push_back(Box{{-5, 0, -4}, {5, 10, -0.5f}});  // wall face 0.5 m behind the rope
+    Rope rope{{0, 0.3f, 0}, {0, 8, 0}, false, {}};
+    Body b = standingAt({0, 0.01f, 0});  // right under it, so you hang where you face away from
+    Command c;
+    c.use = true;
+    c.yaw = kPi;  // facing +Z, which would put you against the wall
+    updateMovement(b, c, solids, {}, {rope}, MoveTuning{}, kStep);
+    REQUIRE(b.rope == 0);
+    CHECK(std::fabs(b.ropeSide.x) == Approx(1.0f));
+    c.use = false;
+    for (int i = 0; i < 60; ++i) {
+        updateMovement(b, c, solids, {}, {rope}, MoveTuning{}, kStep);
+        CHECK_FALSE(inSolids(b, solids));
+        CHECK(eyeFromRope(b, rope) > 0.3f);
+    }
+}
+
+TEST_CASE("movement: the Packhouse ropes keep your view clear and still reach the roof") {
+    static const ArenaMap map = makeBananaworks();
+    const Rope& rope = map.ropes[0];  // the north wall's rope
+    REQUIRE(rope.climbing());
+    // From the yard straight out from the wall, and from either side along it.
+    for (const Vec3 from : {Vec3{0, 0, 0.7f}, Vec3{0.7f, 0, 0.1f}, Vec3{-0.7f, 0, 0.1f}}) {
+        CAPTURE(from.x);
+        Body b = standingAt(Vec3{rope.a.x, 0.01f, rope.a.z} + from);
+        int rode = 0;
+        for (int step = 0; step < 60 * 4; ++step) {
+            Command c;
+            c.use = step == 0;
+            c.yaw = static_cast<float>(step) * 0.05f;  // looking round as you go
+            updateMovement(b, c, map.solids, map.ramps, map.ropes, MoveTuning{}, kStep);
+            if (b.rope < 0) continue;
+            ++rode;
+            CHECK(eyeFromRope(b, rope) > 0.3f);
+            CHECK_FALSE(inSolids(b, map.solids));
+        }
+        CHECK(rode > 60);
+        CHECK(b.rope == -1);
+        CHECK(b.position.y == Approx(7.3f).epsilon(0.01));  // on the roof
+        CHECK(b.position.z < 7);
+    }
+}
+
+TEST_CASE("world: you can shoot while riding a rope") {
+    std::vector<Box> solids = makeDuelField();
+    World w(solids, 3);
+    w.ropes = {Rope{{0, 0.3f, -0.6f}, {0, 20, -0.6f}, false, {}}};
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    w.addFighter(1, {500, 0.01f, 0}, 0);
+    std::vector<Command> commands(2);
+    commands[0].use = true;
+    w.step(commands);
+    REQUIRE(w.fighters[0].body.rope == 0);
+    commands[0].use = false;
+    commands[0].fire = true;
+    commands[0].yaw = kPi / 2;  // turned away from the rope
+    for (int i = 0; i < 30; ++i) w.step(commands);
+    CHECK(w.fighters[0].body.rope == 0);
+    CHECK(w.fighters[0].stats.shotsFired > 3);
+}
+
 TEST_CASE("movement: landing fast keeps the speed for a moment instead of stopping dead") {
     Body b = standingAt({});
     b.velocity = {0, 0, -11};
@@ -702,7 +785,6 @@ TEST_CASE("gunplay: every pattern covers a whole magazine and starts on the cros
 TEST_CASE("gunplay: aimed shots follow the pattern exactly, whatever the random seed") {
     for (int gun = 0; gun < static_cast<int>(weapons().size()); ++gun) {
         const WeaponDef& def = weapons()[static_cast<std::size_t>(gun)];
-        if (def.melee) continue;  // a swing has no magazine to empty
         CAPTURE(def.name);
         const auto a = spray(gun, true, 1), b = spray(gun, true, 987654321);
         REQUIRE(static_cast<int>(a.size()) == def.magazine);
@@ -975,18 +1057,18 @@ TEST_CASE("arena: buying spends credits, a change of mind is free, and the dead 
     Match m(bananaworks(), sharedNav(), MatchConfig{}, 1, std::vector<bool>(6, false));
     Fighter& f = m.world.fighters[0];
     CHECK(m.credits[0] == 800);
-    CHECK(f.primary == -1);
-    CHECK(f.secondary == kPeashooter);
+    CHECK(f.loadout.main == -1);
+    CHECK(f.loadout.secondary == kPeashooter);
     CHECK_FALSE(m.buy(0, kCarbine));             // too dear in the first round
     CHECK(m.buy(0, kHandCannon));
     CHECK(m.credits[0] == 0);
-    CHECK(f.secondary == kHandCannon);
+    CHECK(f.loadout.secondary == kHandCannon);
     CHECK(m.buy(0, kSawnOff));                   // swapped: the Hand Cannon is refunded
     CHECK(m.credits[0] == 500);
     CHECK(m.buy(0, kSawnOff));                   // bought again: sold back
     CHECK(m.credits[0] == 800);
-    CHECK(f.secondary == kPeashooter);
-    CHECK_FALSE(m.buy(0, kClub));                // not for sale
+    CHECK(f.loadout.secondary == kPeashooter);
+    CHECK_FALSE(m.buy(0, kBanana));              // not for sale
     CHECK(m.buy(0, kHandCannon));
 
     // Team 0 loses the round with fighter 0 dead: back to the Peashooter, paid for the loss.
@@ -998,19 +1080,19 @@ TEST_CASE("arena: buying spends credits, a change of mind is free, and the dead 
     CHECK(m.credits[0] == 0 + m.config.lossCredits);
     CHECK(m.credits[3] == 800 + m.config.winCredits);
     while (m.phase == Phase::RoundOver) m.step({});
-    CHECK(f.secondary == kPeashooter);
+    CHECK(f.loadout.secondary == kPeashooter);
     CHECK(f.activeGun == kPeashooter);
     // A survivor keeps what it bought.
     CHECK(m.buy(3, kCarbine));
-    CHECK(m.world.fighters[3].primary == kCarbine);
+    CHECK(m.world.fighters[3].loadout.main == kCarbine);
 }
 
 TEST_CASE("arena: bots buy what they can afford when the buy phase starts") {
     Match m(bananaworks(), sharedNav(), MatchConfig{}, 2, {});
     // First round, 800 each: a secondary, no primary.
     for (const Fighter& f : m.world.fighters) {
-        CHECK(f.primary == -1);
-        CHECK(f.secondary != kPeashooter);
+        CHECK(f.loadout.main == -1);
+        CHECK(f.loadout.secondary != kPeashooter);
     }
     while (m.round == 1 && m.phase != Phase::MatchOver) m.step({});
     REQUIRE(m.round == 2);
@@ -1018,7 +1100,7 @@ TEST_CASE("arena: bots buy what they can afford when the buy phase starts") {
     const int winners = m.lastWinner;
     REQUIRE(winners >= 0);
     for (const Fighter& f : m.world.fighters)
-        if (f.team == winners) CHECK(f.primary >= 0);
+        if (f.team == winners) CHECK(f.loadout.main >= 0);
 }
 
 TEST_CASE("arena: holding the zone alone wins the round, and the next round starts fresh") {
@@ -1305,4 +1387,146 @@ TEST_CASE("settings: a damaged file falls back to safe values") {
     CHECK(s.volume == 0);
     CHECK(s.difficulty == 2);
     CHECK(s.sensitivity == Approx(0.2f));
+}
+
+// ---------------------------------------------------------------------------------------
+// Loadouts, the banana, sights and animations
+// ---------------------------------------------------------------------------------------
+
+#include "../src/game/viewmodel.hpp"
+
+namespace {
+// Two fighters `distance` metres apart, facing each other, the first holding the banana.
+World bananaDuel(float distance) {
+    World w(makeDuelField(), 3);
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    w.addFighter(1, {0, 0.01f, -distance}, kPi);
+    std::vector<Command> c(2);
+    c[1].yaw = kPi;
+    c[0].selectWeapon = kBanana;
+    w.step(c);
+    c[0].selectWeapon = -1;
+    for (int i = 0; i < 40; ++i) w.step(c);
+    return w;
+}
+std::vector<Command> swing() {
+    std::vector<Command> c(2);
+    c[0].fire = true;
+    c[1].yaw = kPi;
+    return c;
+}
+}  // namespace
+
+TEST_CASE("loadout: you can hold your two guns and the banana, and nothing else") {
+    World w(makeDuelField(), 1);
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    w.fighters[0].loadout = {2, 0};
+    w.respawn(0, {0, 0.01f, 0}, 0);
+    CHECK(w.fighters[0].activeGun == 2);  // a round starts with the main weapon out
+    const auto pick = [&](int weapon) {
+        std::vector<Command> c(1);
+        c[0].selectWeapon = weapon;
+        w.step(c);
+        return w.fighters[0].activeGun;
+    };
+    CHECK(pick(0) == 0);
+    CHECK(pick(1) == 0);          // the SMG was left at home
+    CHECK(pick(kLongshot) == 0);  // and nobody handed over the Longshot
+    CHECK(pick(kBanana) == kBanana);
+    CHECK(w.fighters[0].lastGun == 0);
+    w.giveLongshot(0);
+    CHECK(pick(0) == 0);
+    CHECK(pick(kLongshot) == kLongshot);
+}
+
+TEST_CASE("banana: three swings finish a fresh opponent, one at a time") {
+    World w = bananaDuel(1.5f);
+    int steps = 0;
+    for (; steps < 60 * 5 && w.fighters[1].health.alive(); ++steps) w.step(swing());
+    CHECK_FALSE(w.fighters[1].health.alive());
+    CHECK(w.fighters[0].swings == 3);
+    CHECK(static_cast<float>(steps) * kStep == Approx(2 * kMelee.interval + kMelee.windup).epsilon(0.05));
+    CHECK(w.hits.back().weapon == kBanana);
+    CHECK(w.fighters[0].stats.shotsFired == 0);
+}
+
+TEST_CASE("banana: it needs reach, aim and a clear path") {
+    World far_ = bananaDuel(4);
+    for (int i = 0; i < 60; ++i) far_.step(swing());
+    CHECK(far_.fighters[1].health.total() == Approx(kMaxHealth));
+
+    World behind = bananaDuel(1.5f);
+    auto away = swing();
+    away[0].yaw = kPi;
+    for (int i = 0; i < 60; ++i) behind.step(away);
+    CHECK(behind.fighters[1].health.total() == Approx(kMaxHealth));
+
+    World walled = bananaDuel(1.5f);
+    walled.solids.push_back(boxAt({0, 0, -0.75f}, 4, 3, 0.05f));
+    for (int i = 0; i < 60; ++i) walled.step(swing());
+    CHECK(walled.fighters[1].health.total() == Approx(kMaxHealth));
+}
+
+TEST_CASE("banana: two fighters swinging at once hit each other") {
+    World w = bananaDuel(1.5f);
+    auto both = swing();
+    both[1].selectWeapon = kBanana;
+    std::vector<Command> draw(2);
+    draw[1] = both[1];
+    w.step(draw);
+    draw[1].selectWeapon = -1;
+    for (int i = 0; i < 40; ++i) w.step(draw);
+    both[1].selectWeapon = -1;
+    both[1].fire = true;
+    for (int i = 0; i < 60 * 3; ++i) w.step(both);
+    CHECK_FALSE(w.fighters[0].health.alive());
+    CHECK_FALSE(w.fighters[1].health.alive());
+}
+
+TEST_CASE("equip: nothing can attack while it is being drawn") {
+    World w(makeDuelField(), 1);
+    w.addFighter(0, {0, 0.01f, 0}, 0);
+    std::vector<Command> c(1);
+    c[0].selectWeapon = kPeashooter;
+    c[0].fire = true;
+    w.step(c);
+    c[0].selectWeapon = -1;
+    for (int i = 0; i < 20; ++i) w.step(c);
+    CHECK(w.fighters[0].stats.shotsFired == 0);
+    CHECK(w.fighters[0].equippedFrom == 0);
+    for (int i = 0; i < 10; ++i) w.step(c);
+    CHECK(w.fighters[0].stats.shotsFired > 0);
+}
+
+TEST_CASE("sights: zoom is what it says, and only the Longshot has a scope") {
+    for (const float base : {80.0f, 95.0f, 110.0f}) {
+        const float scoped = viewmodel::zoomedFov(base, viewmodel::sightOf(kLongshot).zoom);
+        CHECK(std::tan(radians(base) / 2) / std::tan(radians(scoped) / 2) == Approx(3));
+        CHECK(viewmodel::zoomedFov(base, 1) == Approx(base));
+    }
+    for (int gun = 0; gun < 3; ++gun) CHECK_FALSE(viewmodel::sightOf(gun).scope);
+    CHECK(viewmodel::sightOf(kLongshot).scope);
+}
+
+TEST_CASE("animations: every draw starts out of view and settles into the normal hold") {
+    const auto size = [](const viewmodel::Hold& h) {
+        return std::fabs(h.right) + std::fabs(h.up) + std::fabs(h.forward) +
+               (std::fabs(h.yaw) + std::fabs(h.pitch) + std::fabs(h.roll) + std::fabs(h.spin)) / 100 + std::fabs(h.pump);
+    };
+    for (int weapon = 0; weapon < kWeaponSlots; ++weapon) {
+        const float end = viewmodel::equipSeconds(weapon);
+        CHECK(viewmodel::equipHold(weapon, 0).up < -0.2f);
+        CHECK(size(viewmodel::equipHold(weapon, end - 0.001f)) < 0.05f);  // no jump at the end
+        CHECK(size(viewmodel::equipHold(weapon, end)) == 0);
+        // And no jumps on the way: a 60th of a second never moves it more than a hand could.
+        for (float t = 0; t < end; t += kStep) {
+            const auto a = viewmodel::equipHold(weapon, t), b = viewmodel::equipHold(weapon, t + kStep);
+            CHECK(std::fabs(a.up - b.up) < 0.08f);
+            CHECK(std::fabs(a.roll - b.roll) < 25);
+        }
+    }
+    CHECK(viewmodel::equipHold(kBanana, 0).spin == Approx(720));  // two full turns
+    CHECK(size(viewmodel::swingHold(0.42f, true)) == 0);
+    CHECK(viewmodel::pumpAfterShot(0.1f) == 0);
+    CHECK(viewmodel::pumpAfterShot(0.49f) > 0.9f);
 }

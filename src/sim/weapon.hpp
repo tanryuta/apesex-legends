@@ -61,9 +61,6 @@ struct WeaponDef {
     // A semi-automatic gun fires once per pull of the trigger: hold it and nothing more
     // happens. A pull made a moment before the gun is ready still counts.
     bool semiAuto = false;
-    // Melee has no ammo and a short reach. Its "shot" is a swing that stops at `range`.
-    bool melee = false;
-    float range = 0;         // metres a shot can travel; 0 means until it hits something
     // Extra spread in degrees for every m/s you are moving on the ground, aimed or not.
     // It makes a gun accurate only while you stand still.
     float moveSpread = 0;
@@ -77,11 +74,31 @@ struct WeaponDef {
 
 const std::vector<WeaponDef>& weapons();
 // Indexes into weapons().
-inline constexpr int kCarbine = 0, kSmg = 1, kScattergun = 2;  // primaries
-inline constexpr int kLongshot = 3;                             // the power weapon
+inline constexpr int kCarbine = 0, kSmg = 1, kScattergun = 2;        // primaries
+inline constexpr int kLongshot = 3;                                   // the power weapon
 inline constexpr int kPeashooter = 4, kSawnOff = 5, kHandCannon = 6;  // secondaries
-inline constexpr int kClub = 7;                                 // melee
-inline constexpr int kWeaponCount = 8;
+inline constexpr int kBanana = 7;  // the melee weapon, which is not a gun and not in weapons()
+inline constexpr int kWeaponSlots = 8;
+inline constexpr int kWeaponCount = kWeaponSlots;
+// Any weapon a fighter can hold, the banana included.
+const WeaponDef& weaponAt(int index);
+
+// What a fighter brings to a round: a main weapon bought in the buy phase (or none, -1),
+// a secondary, and always the banana. Anyone can pick up the Longshot.
+struct Loadout {
+    int main = kCarbine, secondary = kPeashooter;
+    bool operator==(const Loadout&) const = default;
+};
+
+// The banana. Three hits from full health, so it finishes fights, not starts them.
+struct MeleeDef {
+    float damage = 60;
+    float range = 2.1f;       // metres from the eye to the nearest part of the target
+    float halfAngle = 40;     // degrees either side of where you look
+    float windup = 0.12f;     // seconds from the press to the hit
+    float interval = 0.6f;    // seconds between swings
+};
+inline constexpr MeleeDef kMelee{};
 
 struct WeaponState {
     int ammo = 0;

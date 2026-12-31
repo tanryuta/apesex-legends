@@ -11,7 +11,7 @@
 
 enum class Sfx {
     Carbine, Smg, Scatter, Longshot, Hit, Headshot, Kill, Step, Jump, Land, Door, Rope, Tech, RoundStart, RoundWon, RoundLost,
-    Peashooter, SawnOff, HandCannon, Swing, Buy, Count
+    Equip, Rack, Spin, Swing, Splat, Peashooter, SawnOff, HandCannon, Buy, Count
 };
 // The shot sound for each entry in sim::weapons().
 Sfx shotSound(int gun);

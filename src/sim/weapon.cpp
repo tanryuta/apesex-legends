@@ -174,27 +174,21 @@ const std::vector<WeaponDef>& weapons() {
         cannon.falloffEnd = 60;
         cannon.falloffMinimum = 0.75f;
 
-        // ---- Melee. Always carried, never runs out.
-        WeaponDef club;
-        club.name = "Coconut Club";
-        club.slot = Slot::Melee;
-        club.melee = true;
-        club.damage = 50;
-        club.headMultiplier = 1.5f;
-        club.roundsPerMinute = 100;
-        club.magazine = 1;
-        club.reloadSeconds = 0;
-        club.projectileSpeed = 140;
-        club.projectileGravity = 0;
-        club.range = 2.3f;
-        club.hipSpread = 0;
-        club.firstShotHipScale = 1;
-        club.airborneSpreadScale = 1;
-        club.recoil = buildPattern({{1, 0.0f, 0.0f}});
-
-        return std::vector<WeaponDef>{carbine, smg, scatter, longshot, pea, sawn, cannon, club};
+        return std::vector<WeaponDef>{carbine, smg, scatter, longshot, pea, sawn, cannon};
     }();
     return defs;
+}
+
+const WeaponDef& weaponAt(int index) {
+    static const WeaponDef banana = [] {
+        WeaponDef b;
+        b.name = "Banana";
+        b.slot = Slot::Melee;
+        b.damage = kMelee.damage;
+        b.magazine = 1;
+        return b;
+    }();
+    return index == kBanana ? banana : weapons()[static_cast<std::size_t>(index)];
 }
 
 int updateWeapon(WeaponState& s, const WeaponDef& def, TriggerInput input, float dt) {
@@ -207,7 +201,7 @@ int updateWeapon(WeaponState& s, const WeaponDef& def, TriggerInput input, float
     s.triggerHeld = input.fire;
     s.pullPending = freshPull ? 0.15f : std::max(0.0f, s.pullPending - dt);
 
-    if (!def.melee) {
+    {
         if (s.reloadTimer > 0) {
             s.reloadTimer -= dt;
             if (s.reloadTimer <= 0) {
@@ -225,9 +219,9 @@ int updateWeapon(WeaponState& s, const WeaponDef& def, TriggerInput input, float
         // The leftover (negative) cooldown carries over to the next shot. Setting it to
         // the full interval instead would round every gun down to a multiple of the
         // step length: a 1000 RPM gun at 60 steps per second would really fire at 900.
-        while (s.cooldown <= 0 && (def.melee || s.ammo > 0)) {
+        while (s.cooldown <= 0 && s.ammo > 0) {
             s.cooldown += def.shotInterval();
-            if (!def.melee) --s.ammo;
+            --s.ammo;
             ++shots;
             if (def.semiAuto) {
                 s.pullPending = 0;  // one shot per pull

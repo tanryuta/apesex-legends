@@ -88,6 +88,16 @@ void perpendiculars(sim::Vec3 d, sim::Vec3& a, sim::Vec3& b) {
     b = sim::Vec3{d.y * a.z - d.z * a.y, d.z * a.x - d.x * a.z, d.x * a.y - d.y * a.x};
 }
 
+// Shapes are often given as (right, up, forward), which is a mirrored set of axes. Drawn
+// that way a shape turns inside out: the shader sees its back faces and lights them from the
+// wrong side. Every unit shape looks the same from left and right, so flipping one axis
+// puts it right without changing its outline.
+Frame unmirrored(Frame f) {
+    const sim::Vec3 c{f.x.y * f.y.z - f.x.z * f.y.y, f.x.z * f.y.x - f.x.x * f.y.z, f.x.x * f.y.y - f.x.y * f.y.x};
+    if (sim::dot(c, f.z) < 0) f.x = f.x * -1.0f;
+    return f;
+}
+
 }  // namespace
 
 void Kit::load() {
@@ -135,7 +145,7 @@ void Kit::draw(const Mesh& m, const Frame& f, Color c, const Finish& finish) {
     if (finish.rim != last_.rim) SetShaderValue(shader, rimLoc_, &finish.rim, SHADER_UNIFORM_FLOAT);
     last_ = finish;
     material_.maps[MATERIAL_MAP_DIFFUSE].color = c;
-    DrawMesh(m, material_, toMatrix(f));
+    DrawMesh(m, material_, toMatrix(unmirrored(f)));
 }
 
 void Kit::cube(const Frame& f, Color c, Finish finish) { draw(cube_, f, c, finish); }
@@ -225,7 +235,8 @@ Mesh triangles(const float* xyz, int vertexCount) {
 
 namespace gfx {
 
-void Batch::add(const Mesh& unit, const Frame& f) {
+void Batch::add(const Mesh& unit, const Frame& given) {
+    const Frame f = unmirrored(given);
     // Normals go through the inverse transpose, which for right-angled axes is each axis
     // divided by its squared length.
     const auto inv = [](sim::Vec3 a) { return a * (1 / std::max(1e-12f, sim::dot(a, a))); };

@@ -196,19 +196,25 @@ int ArenaBot::chooseTarget(const World& world, const Fighter& me) const {
 }
 
 void ArenaBot::chooseGun(const Fighter& me, float distance) {
+    if (!me.owns(preferredGun_) || (preferredGun_ == kLongshot && !me.carryingLongshot)) preferredGun_ = me.activeGun;
+    // Caught reloading a few steps from someone: the banana is quicker than the magazine.
+    if (preferredGun_ == kBanana ? distance < 5.0f : distance < 3.5f && me.gun().reloadTimer > 0.9f) {
+        preferredGun_ = kBanana;
+        return;
+    }
     // Out of what it carries: the Scattergun point blank, the SMG up close, the Carbine
     // further out, with gaps and a pause between changes so it doesn't flip-flop between
-    // enemies at different ranges. Then the secondary where it beats the primary: the
-    // Sawn-Off in someone's face, the Hand Cannon at range when the primary is a close gun.
-    int want = me.primary >= 0 ? me.primary : me.secondary;
-    const bool closeGun = me.primary == kScattergun || me.primary < 0;
-    if (me.secondary == kSawnOff && distance < 4.5f && me.primary != kScattergun) want = kSawnOff;
-    if (me.secondary == kHandCannon && closeGun && distance > 12) want = kHandCannon;
-    if (me.primary == kScattergun && me.secondary != kHandCannon && distance > 14) want = me.secondary;
+    // enemies at different ranges. Then the secondary where it beats the main weapon: the
+    // Sawn-Off in someone's face, the Hand Cannon at range when the main is a close gun.
+    const int main = me.loadout.main, side = me.loadout.secondary;
+    int want = main >= 0 ? main : side;
+    const bool closeGun = main == kScattergun || main < 0;
+    if (side == kSawnOff && distance < 4.5f && main != kScattergun) want = kSawnOff;
+    if (side == kHandCannon && closeGun && distance > 12) want = kHandCannon;
+    if (main == kScattergun && side != kHandCannon && distance > 14) want = side;
     if (me.carryingLongshot && distance > 6) want = kLongshot;
-    if (!me.owns(preferredGun_) || (preferredGun_ == kLongshot && !me.carryingLongshot)) preferredGun_ = me.activeGun;
-    if (want == kLongshot && preferredGun_ != kLongshot) {
-        preferredGun_ = kLongshot;  // always worth pulling out
+    if (preferredGun_ == kBanana || (want == kLongshot && preferredGun_ != kLongshot)) {
+        preferredGun_ = want;  // no reason to wait
     } else if (want != preferredGun_ && swapWait_ <= 0) {
         preferredGun_ = want;
         swapWait_ = 2.5f;
@@ -338,6 +344,7 @@ Vec3 ArenaBot::carryOut(const World& world, int self, const NavGraph& nav, const
         if (!enemy) return goTo(lastKnown.value_or(orders.push), 1.5f);
         shoot();
         Vec3 move = dodge(me, enemy->body.position, cmd) * 0.8f;
+        if (me.activeGun == kBanana) return normalize(move * 0.3f + normalize(horizontal(enemy->body.position - feet)));
         if (orders.inZone && orders.zoneOpensIn <= 0) {
             // Fighting in the open zone: dodge round your spot, don't chase out of it.
             const Vec3 back = horizontal(orders.zoneSpot - feet);
@@ -431,11 +438,15 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
 
     // Holding the Longshot between fights: keep it out for the next one.
     if (target < 0 && me.carryingLongshot) preferredGun_ = kLongshot;
-    if (!me.owns(preferredGun_)) preferredGun_ = me.bestGun();
+    // Nobody near: put the banana away. This also covers a new round with another loadout.
+    if ((target < 0 && preferredGun_ == kBanana) || !me.owns(preferredGun_)) preferredGun_ = me.bestGun();
     // A semi-automatic needs the trigger let go between shots.
     if (me.weapon().semiAuto && me.gun().triggerHeld) cmd.fire = false;
     // A gun that is only accurate standing still: plant your feet to shoot.
-    if (me.weapon().moveSpread > 0 && target >= 0 && visibleFor_ > config_.reactionSeconds * 0.7f) move = Vec3{};
+    if (me.weapon().moveSpread > 0 && target >= 0 && visibleFor_ > config_.reactionSeconds * 0.7f) {
+        move = Vec3{};
+        progressTimer_ = 0;  // standing still on purpose is not being stuck
+    }
     // Swap only with a full enough magazine to be worth it, never mid-spray.
     if (preferredGun_ != me.activeGun && !cmd.fire && me.gun().burstIndex == 0) cmd.selectWeapon = preferredGun_;
 

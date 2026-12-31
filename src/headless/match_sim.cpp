@@ -145,7 +145,7 @@ int main(int argc, char** argv) {
                 // A new buy phase: what did everyone go out with?
                 for (std::size_t i = 0; i < match.world.fighters.size(); ++i) {
                     ++fighterRounds;
-                    primaryRounds += match.world.fighters[i].primary >= 0 ? 1 : 0;
+                    primaryRounds += match.world.fighters[i].loadout.main >= 0 ? 1 : 0;
                     creditSum += match.credits[i];
                     hurtAt[i] = -1;
                 }
@@ -174,7 +174,7 @@ int main(int argc, char** argv) {
                 }
                 ++kills;
                 ++where[place(match.world.fighters[static_cast<std::size_t>(match.feed[fed].victim)].body.position)];
-                ++byGun[weapons()[static_cast<std::size_t>(match.feed[fed].gun)].name];
+                ++byGun[weaponAt(match.feed[fed].gun).name];
                 ++diedHolding[match.world.fighters[static_cast<std::size_t>(match.feed[fed].victim)].weapon().name];
             }
             for (std::size_t i = 0; i < match.world.fighters.size(); ++i) {

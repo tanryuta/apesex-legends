@@ -54,7 +54,18 @@ void barrel(gfx::Kit& k, const GunFrame& g, float from, float to, float up, floa
     k.rod(g.at(from, up), g.at(to, up), radius, maybe(c, white), kMetal);
 }
 
-Hands carbine(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
+// A ring of thin wire. Kit::ring's section grows with its radius, which is too thick to aim
+// through.
+void wireRing(gfx::Kit& k, const GunFrame& g, float along, float up, float radius, float wire, Color c) {
+    constexpr int kSides = 28;
+    const auto at = [&](int i) {
+        const float a = 2 * sim::kPi * static_cast<float>(i) / kSides;
+        return g.at(along, up + radius * std::sin(a), radius * std::cos(a));
+    };
+    for (int i = 0; i < kSides; ++i) k.rod(at(i), at(i + 1), wire, c, kMetal);
+}
+
+Hands carbine(gfx::Kit& k, const GunFrame& g, bool white) {
     // Receiver, top rail and the jungle-green handguard.
     part(k, g, 0.05f, 0.0f, 0.17f, 0.045f, 0.028f, kGunmetal, kMetal, white);
     part(k, g, 0.08f, 0.052f, 0.2f, 0.008f, 0.017f, kBlack, kMetal, white);
@@ -63,16 +74,18 @@ Hands carbine(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
         part(k, g, 0.26f + 0.05f * static_cast<float>(i), 0.012f, 0.012f, 0.012f, 0.035f, kBlack, kMatte, white);
     barrel(k, g, 0.46f, 0.68f, 0.0f, 0.012f, kBlack, white);
     part(k, g, 0.68f, 0.0f, 0.025f, 0.016f, 0.016f, kSteel, kMetal, white);  // muzzle brake
-    part(k, g, 0.44f, 0.05f, 0.008f, 0.02f, 0.006f, kBlack, kMatte, white);   // front sight
-    // Optic: a short tube with a glass front.
-    part(k, g, 0.06f, 0.068f, 0.035f, 0.01f, 0.014f, kBlack, kMetal, white);
-    if (!aimed) {
-        barrel(k, g, -0.03f, 0.13f, 0.09f, 0.022f, kGunmetal, white);
-        k.ellipsoid(g.at(0.131f, 0.09f), g.r, g.u, g.f, {0.019f, 0.019f, 0.003f}, maybe(kGlass, white), kLens);
-    } else {
-        k.ring(g.at(-0.03f, 0.09f), g.f, 0.024f, 0.004f, maybe(kBlack, white), kMetal);
+    // Red dot: a wide, thin window on a short mount, its middle on the sight line.
+    const float s = viewmodel::sightOf(0).height;
+    part(k, g, 0.06f, 0.064f, 0.03f, 0.005f, 0.016f, kBlack, kMetal, white);
+    for (const float side : {-1.0f, 1.0f}) {
+        k.block(g.at(0.06f, s, side * 0.0285f), g.r, g.u, g.f, {0.0025f, 0.021f, 0.012f}, maybe(kGunmetal, white), kMetal);
+        // Cut corners, so it reads as a lens hood and not a picture frame.
+        for (const float v : {-1.0f, 1.0f})
+            k.rod(g.at(0.06f, s + v * 0.019f, side * 0.0285f), g.at(0.06f, s + v * 0.0255f, side * 0.021f), 0.0028f,
+                  maybe(kGunmetal, white), kMetal);
     }
-    k.ring(g.at(0.13f, 0.09f), g.f, 0.024f, 0.006f, maybe(kBlack, white), kMetal);
+    for (const float v : {-1.0f, 1.0f})
+        k.block(g.at(0.06f, s + v * 0.026f), g.r, g.u, g.f, {0.022f, 0.0025f, 0.012f}, maybe(kGunmetal, white), kMetal);
     // Grip, trigger, stock and pad.
     part(k, g, -0.04f, -0.08f, 0.022f, 0.062f, 0.022f, kRubber, kMatte, white, -18);
     part(k, g, 0.02f, -0.055f, 0.004f, 0.016f, 0.004f, kBlack, kMetal, white);
@@ -94,18 +107,23 @@ Hands carbine(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
     return {g.at(-0.04f, -0.07f), g.at(0.33f, -0.045f), g.at(0.71f, 0)};
 }
 
-Hands smg(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
+Hands smg(gfx::Kit& k, const GunFrame& g, bool white) {
     part(k, g, 0.04f, 0.0f, 0.13f, 0.042f, 0.026f, kTan, kMatte, white);
     part(k, g, 0.04f, -0.04f, 0.1f, 0.008f, 0.024f, kGunmetal, kMatte, white);  // lower receiver
     part(k, g, 0.05f, 0.048f, 0.11f, 0.007f, 0.016f, kBlack, kMetal, white);
     barrel(k, g, 0.17f, 0.4f, 0.005f, 0.026f, kBlack, white);  // the suppressor
     k.ring(g.at(0.4f, 0.005f), g.f, 0.026f, 0.004f, maybe(kSteel, white), kMetal);
-    // Red-dot sight.
-    part(k, g, 0.02f, 0.066f, 0.03f, 0.012f, 0.014f, kBlack, kMetal, white);
-    k.ring(g.at(0.05f, 0.088f), g.f, 0.018f, 0.004f, maybe(kBlack, white), kMetal);
-    if (!aimed)
-        k.ellipsoid(g.at(0.05f, 0.088f), g.r, g.u, g.f, {0.014f, 0.014f, 0.002f}, maybe(Color{255, 120, 120, 255}, white),
-                    kLens);
+    // Iron sights, open and quick to read: a thin round ring at the back and a post between
+    // two short wings at the front, with a banana-yellow tip exactly on the sight line.
+    const float s = viewmodel::sightOf(1).height;
+    part(k, g, -0.05f, 0.058f, 0.01f, 0.006f, 0.011f, kBlack, kMetal, white);
+    wireRing(k, g, -0.05f, s, 0.0185f, 0.0018f, maybe(kBlack, white));
+    part(k, g, 0.15f, 0.056f, 0.012f, 0.006f, 0.014f, kBlack, kMetal, white);
+    k.block(g.at(0.15f, (s + 0.056f) / 2 - 0.001f), g.r, g.u, g.f, {0.0016f, (s - 0.056f) / 2 - 0.001f, 0.003f},
+            maybe(kBlack, white), kMetal);
+    k.ellipsoid(g.at(0.148f, s - 0.0015f), g.r, g.u, g.f, {0.0019f, 0.0019f, 0.0019f}, maybe(kBanana, white), kGlowing);
+    for (const float side : {-1.0f, 1.0f})
+        k.rod(g.at(0.15f, 0.058f, side * 0.011f), g.at(0.15f, s + 0.004f, side * 0.0155f), 0.0022f, maybe(kBlack, white), kMetal);
     // Foregrip, magazine, pistol grip.
     part(k, g, 0.13f, -0.08f, 0.018f, 0.05f, 0.018f, kBlack, kMatte, white, 6);
     part(k, g, 0.04f, -0.1f, 0.022f, 0.07f, 0.018f, kGunmetal, kMatte, white, 8);
@@ -118,7 +136,8 @@ Hands smg(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
     return {g.at(-0.06f, -0.06f), g.at(0.13f, -0.1f), g.at(0.42f, 0.005f)};
 }
 
-Hands scattergun(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
+Hands scattergun(gfx::Kit& k, const GunFrame& g, bool white, float pump) {
+    const float back = -0.075f * pump;  // how far the pump is pulled
     const Color wood{116, 74, 44, 255}, coconut{88, 58, 36, 255}, husk{140, 104, 66, 255};
     // Receiver, a wide barrel over the tube magazine, and a bell muzzle.
     part(k, g, 0.03f, 0.0f, 0.12f, 0.042f, 0.03f, kGunmetal, kMetal, white);
@@ -128,14 +147,18 @@ Hands scattergun(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
     k.ring(g.at(0.56f, 0.018f), g.f, 0.026f, 0.007f, maybe(kSteel, white), kMetal);
     part(k, g, 0.47f, -0.005f, 0.012f, 0.026f, 0.014f, kBlack, kMetal, white);  // barrel band
     // The pump: half a coconut shell, husky stripes round it.
-    k.ellipsoid(g.at(0.31f, -0.032f), g.r, g.u, g.f, {0.038f, 0.034f, 0.075f}, maybe(coconut, white), kMatte);
+    k.ellipsoid(g.at(0.31f + back, -0.032f), g.r, g.u, g.f, {0.038f, 0.034f, 0.075f}, maybe(coconut, white), kMatte);
     for (int i = 0; i < 3; ++i)
-        k.ring(g.at(0.26f + 0.05f * static_cast<float>(i), -0.032f), g.f, 0.036f, 0.004f, maybe(husk, white), kMatte);
-    // Ghost-ring sight: a post at the front, a ring at the back.
-    part(k, g, 0.53f, 0.05f, 0.005f, 0.012f, 0.004f, maybe(kBanana, white), kMatte, white);
-    if (!aimed) k.ring(g.at(0.0f, 0.075f), g.f, 0.018f, 0.005f, maybe(kBlack, white), kMetal);
-    else k.ring(g.at(0.0f, 0.075f), g.f, 0.03f, 0.004f, maybe(kBlack, white), kMetal);
-    part(k, g, 0.0f, 0.058f, 0.008f, 0.012f, 0.006f, kBlack, kMetal, white);
+        k.ring(g.at(0.26f + back + 0.05f * static_cast<float>(i), -0.032f), g.f, 0.036f, 0.004f, maybe(husk, white), kMatte);
+    // Ghost ring: a big ring at the back that blurs out of notice, and a bead on a tall
+    // post at the muzzle. Fast, and precise enough for the ranges it is made for.
+    const float s = viewmodel::sightOf(2).height;
+    part(k, g, 0.0f, 0.054f, 0.009f, 0.006f, 0.012f, kBlack, kMetal, white);
+    wireRing(k, g, 0.0f, s, 0.022f, 0.0023f, maybe(kBlack, white));
+    part(k, g, 0.53f, 0.044f, 0.016f, 0.006f, 0.006f, kBlack, kMetal, white);
+    k.block(g.at(0.53f, (s + 0.04f) / 2 - 0.002f), g.r, g.u, g.f, {0.0028f, (s - 0.04f) / 2 - 0.002f, 0.004f},
+            maybe(kSteel, white), kMetal);
+    k.ellipsoid(g.at(0.528f, s), g.r, g.u, g.f, {0.0042f, 0.0042f, 0.0042f}, maybe(kBanana, white), kGlowing);
     // Shells on the side saddle, then grip, trigger and a wooden stock.
     for (int i = 0; i < 4; ++i)
         k.rod(g.at(-0.02f + 0.03f * static_cast<float>(i), -0.02f, 0.034f),
@@ -145,10 +168,10 @@ Hands scattergun(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
     part(k, g, 0.0f, -0.052f, 0.004f, 0.015f, 0.004f, kBlack, kMetal, white);
     part(k, g, -0.24f, -0.03f, 0.13f, 0.042f, 0.026f, wood, kMatte, white, 5);
     part(k, g, -0.375f, -0.045f, 0.012f, 0.06f, 0.03f, kRubber, kMatte, white);
-    return {g.at(-0.07f, -0.06f), g.at(0.31f, -0.05f), g.at(0.59f, 0.018f)};
+    return {g.at(-0.07f, -0.06f), g.at(0.31f + back, -0.05f), g.at(0.59f, 0.018f)};
 }
 
-Hands longshot(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
+Hands longshot(gfx::Kit& k, const GunFrame& g, bool white) {
     const Color gold{226, 178, 64, 255};
     // A long fluted barrel, a big scope with gold rings, a skeleton stock, a bipod folded up.
     part(k, g, 0.05f, 0.0f, 0.16f, 0.044f, 0.03f, kGunmetal, kMetal, white);
@@ -157,11 +180,9 @@ Hands longshot(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
     for (int i = 0; i < 3; ++i)
         k.ring(g.at(0.5f + 0.12f * static_cast<float>(i), 0.005f), g.f, 0.016f, 0.004f, maybe(kSteel, white), kMetal);
     part(k, g, 0.99f, 0.005f, 0.035f, 0.022f, 0.022f, kSteel, kMetal, white);  // muzzle brake
-    // Scope: when aimed only the rings are drawn, so you look through it.
-    if (!aimed) {
-        barrel(k, g, -0.06f, 0.22f, 0.1f, 0.028f, kBlack, white);
-        k.ellipsoid(g.at(0.221f, 0.1f), g.r, g.u, g.f, {0.025f, 0.025f, 0.003f}, maybe(kGlass, white), kLens);
-    }
+    // The scope. Once it is at your eye the HUD draws the view through it.
+    barrel(k, g, -0.06f, 0.22f, 0.1f, 0.028f, kBlack, white);
+    k.ellipsoid(g.at(0.221f, 0.1f), g.r, g.u, g.f, {0.025f, 0.025f, 0.003f}, maybe(kGlass, white), kLens);
     k.ring(g.at(-0.06f, 0.1f), g.f, 0.03f, 0.006f, maybe(gold, white), kMetal);
     k.ring(g.at(0.22f, 0.1f), g.f, 0.03f, 0.007f, maybe(gold, white), kMetal);
     for (const float a : {0.02f, 0.14f}) part(k, g, a, 0.07f, 0.012f, 0.02f, 0.012f, kBlack, kMetal, white);
@@ -178,10 +199,10 @@ Hands longshot(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
     return {g.at(-0.05f, -0.07f), g.at(0.34f, -0.04f), g.at(1.02f, 0.005f)};
 }
 
-// ---- Secondaries and the club. Each is held in the right hand only; the left hand cups
+// ---- Secondaries. Each is held in the right hand only; the left hand cups
 // the grip from below, so `support` sits just under `trigger`.
 
-Hands peashooter(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
+Hands peashooter(gfx::Kit& k, const GunFrame& g, bool white) {
     const Color green{98, 150, 70, 255}, pea{150, 206, 92, 255};
     // A slim slide over a pea-green frame, a short barrel with a round muzzle like a pea pod.
     part(k, g, 0.07f, 0.03f, 0.1f, 0.022f, 0.016f, kGunmetal, kMetal, white);
@@ -190,13 +211,13 @@ Hands peashooter(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
         part(k, g, -0.01f + 0.012f * static_cast<float>(i), 0.03f, 0.003f, 0.019f, 0.017f, kBlack, kMatte, white);
     k.sphere({g.r * 0.014f, g.u * 0.014f, g.f * 0.014f, g.at(0.175f, 0.03f)}, maybe(pea, white), kMatte);
     part(k, g, 0.165f, 0.06f, 0.004f, 0.008f, 0.003f, maybe(kBanana, white), kMatte, white);  // front sight
-    if (!aimed) part(k, g, -0.02f, 0.06f, 0.005f, 0.008f, 0.012f, kBlack, kMetal, white);  // rear sight
+    part(k, g, -0.02f, 0.06f, 0.005f, 0.008f, 0.012f, kBlack, kMetal, white);  // rear sight
     part(k, g, 0.0f, -0.06f, 0.022f, 0.055f, 0.016f, green, kMatte, white, -14);              // grip
     k.ring(g.at(0.05f, -0.03f), g.r, 0.016f, 0.003f, maybe(kBlack, white), kMetal);          // trigger guard
     return {g.at(0.0f, -0.05f), g.at(-0.005f, -0.085f), g.at(0.19f, 0.03f)};
 }
 
-Hands sawnOff(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
+Hands sawnOff(gfx::Kit& k, const GunFrame& g, bool white) {
     const Color wood{132, 86, 50, 255}, dark{78, 50, 30, 255};
     // Two short barrels side by side, a hinge block, and a stubby wooden grip cut to a hook.
     for (const float side : {-0.017f, 0.017f}) {
@@ -207,14 +228,14 @@ Hands sawnOff(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
     part(k, g, 0.05f, 0.012f, 0.04f, 0.032f, 0.036f, kGunmetal, kMetal, white);  // hinge block
     part(k, g, 0.2f, -0.012f, 0.09f, 0.014f, 0.03f, wood, kMatte, white);       // fore-end
     part(k, g, 0.08f, 0.05f, 0.006f, 0.008f, 0.006f, maybe(kBanana, white), kMatte, white);  // bead sight
-    if (!aimed) part(k, g, 0.0f, 0.045f, 0.012f, 0.008f, 0.01f, kBlack, kMetal, white);    // top lever
+    part(k, g, 0.0f, 0.045f, 0.012f, 0.008f, 0.01f, kBlack, kMetal, white);    // top lever
     part(k, g, -0.035f, -0.05f, 0.03f, 0.05f, 0.022f, wood, kMatte, white, -28);
     part(k, g, -0.058f, -0.086f, 0.022f, 0.018f, 0.021f, dark, kMatte, white, -28);  // the hooked end
     k.ring(g.at(0.03f, -0.025f), g.r, 0.018f, 0.003f, maybe(kBlack, white), kMetal);
     return {g.at(-0.03f, -0.045f), g.at(0.2f, -0.03f), g.at(0.38f, 0.02f)};
 }
 
-Hands handCannon(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
+Hands handCannon(gfx::Kit& k, const GunFrame& g, bool white) {
     const Color brass{196, 160, 82, 255};
     // A heavy square slide, a long barrel with a vented rib, a brass cylinder-shaped
     // chamber band, and a big rubber grip.
@@ -226,26 +247,31 @@ Hands handCannon(gfx::Kit& k, const GunFrame& g, bool white, bool aimed) {
     k.ring(g.at(0.02f, 0.03f), g.f, 0.03f, 0.008f, maybe(brass, white), kMetal);
     part(k, g, 0.07f, -0.006f, 0.1f, 0.012f, 0.02f, kGunmetal, kMatte, white);  // frame
     part(k, g, 0.245f, 0.085f, 0.005f, 0.012f, 0.004f, maybe(kBanana, white), kMatte, white);
-    if (!aimed) part(k, g, -0.035f, 0.08f, 0.006f, 0.01f, 0.014f, kBlack, kMetal, white);
+    part(k, g, -0.035f, 0.08f, 0.006f, 0.01f, 0.014f, kBlack, kMetal, white);
     part(k, g, -0.01f, -0.065f, 0.026f, 0.065f, 0.02f, kRubber, kMatte, white, -16);
     part(k, g, -0.045f, 0.03f, 0.012f, 0.014f, 0.01f, kBlack, kMetal, white, 30);  // hammer
     k.ring(g.at(0.05f, -0.035f), g.r, 0.02f, 0.004f, maybe(kBlack, white), kMetal);
     return {g.at(-0.01f, -0.055f), g.at(-0.015f, -0.095f), g.at(0.27f, 0.032f)};
 }
 
-Hands club(gfx::Kit& k, const GunFrame& g, bool white, bool) {
-    const Color handle{150, 110, 64, 255}, wrap{196, 50, 44, 255}, shell{96, 64, 38, 255}, fibre{160, 122, 78, 255};
-    // A wooden handle with a red grip wrap, and a whole coconut on the end.
-    k.rod(g.at(-0.05f, 0.0f), g.at(0.42f, 0.0f), 0.018f, maybe(handle, white), kMatte);
-    for (int i = 0; i < 4; ++i)
-        k.ring(g.at(-0.03f + 0.03f * static_cast<float>(i), 0.0f), g.f, 0.021f, 0.006f, maybe(wrap, white), kCloth);
-    k.ellipsoid(g.at(0.5f, 0.0f), g.r, g.u, g.f, {0.075f, 0.075f, 0.085f}, maybe(shell, white), kMatte);
-    for (int i = 0; i < 3; ++i)  // fibres round the shell
-        k.ring(g.at(0.47f + 0.03f * static_cast<float>(i), 0.0f), g.f, 0.072f - 0.006f * std::fabs(static_cast<float>(i) - 1),
-               0.005f, maybe(fibre, white), kMatte);
-    for (const float a : {-0.02f, 0.0f, 0.02f})  // the three dark "eyes" on the end
-        k.ellipsoid(g.at(0.585f, 0.012f, a), g.r, g.u, g.f, {0.009f, 0.009f, 0.004f}, maybe(kDark, white), kMatte);
-    return {g.at(0.0f, 0.0f), g.at(0.07f, 0.0f), g.at(0.5f, 0.0f)};
+// The banana, held like a claw knife: a finger through the ring in its stem, the fruit
+// curving up and forwards from the fist. `g.origin` is the middle of the ring, so turning
+// the frame about its right axis spins it on the finger.
+Hands banana(gfx::Kit& k, const GunFrame& g, bool white) {
+    k.ring(g.origin, g.r, 0.02f, 0.006f, maybe(kBananaTip, white), kMatte);
+    Vec3 p = g.at(0.012f, 0.018f);
+    constexpr int kParts = 16;
+    for (int i = 0; i < kParts; ++i) {
+        const float x = static_cast<float>(i) / (kParts - 1);
+        const float a = sim::radians(98 - 105 * x);  // from nearly straight up round to forwards
+        const Vec3 along = g.f * std::cos(a) + g.u * std::sin(a);
+        const Vec3 next = p + along * 0.0165f;
+        const float thick = 0.009f + 0.013f * std::sin(sim::kPi * std::min(1.0f, 0.12f + x * 0.85f));
+        const Color c = i == 0 ? Color{176, 160, 60, 255} : i == kParts - 1 ? kBananaTip : kBanana;
+        k.limb(p, next, thick, maybe(c, white), kMatte);
+        p = next;
+    }
+    return {g.at(0.0f, -0.012f), g.at(-0.1f, -0.3f, -0.2f), p};
 }
 
 }  // namespace
@@ -262,18 +288,18 @@ Look lookFor(int slot, int team) {
     return {furs[i], {234, 198, 160, 255}, frames[i], t, dark};
 }
 
-Hands drawGun(gfx::Kit& kit, int gun, Vec3 grip, Vec3 forward, Vec3 up, float flash, bool white, bool aimed) {
+Hands drawGun(gfx::Kit& kit, int gun, Vec3 grip, Vec3 forward, Vec3 up, float flash, bool white, float pump) {
     const GunFrame g{grip, forward, up, cross(forward, up)};
     Hands h;
     switch (gun) {
-    case sim::kCarbine: h = carbine(kit, g, white, aimed); break;
-    case sim::kSmg: h = smg(kit, g, white, aimed); break;
-    case sim::kScattergun: h = scattergun(kit, g, white, aimed); break;
-    case sim::kPeashooter: h = peashooter(kit, g, white, aimed); break;
-    case sim::kSawnOff: h = sawnOff(kit, g, white, aimed); break;
-    case sim::kHandCannon: h = handCannon(kit, g, white, aimed); break;
-    case sim::kClub: return club(kit, g, white, aimed);  // no muzzle, no flash
-    default: h = longshot(kit, g, white, aimed); break;
+    case sim::kCarbine: h = carbine(kit, g, white); break;
+    case sim::kSmg: h = smg(kit, g, white); break;
+    case sim::kScattergun: h = scattergun(kit, g, white, pump); break;
+    case sim::kLongshot: h = longshot(kit, g, white); break;
+    case sim::kPeashooter: h = peashooter(kit, g, white); break;
+    case sim::kSawnOff: h = sawnOff(kit, g, white); break;
+    case sim::kHandCannon: h = handCannon(kit, g, white); break;
+    default: h = banana(kit, g, white); break;
     }
     if (flash > 0) {
         const float s = 0.05f + 0.06f * flash;
@@ -339,11 +365,15 @@ void drawMonkey(gfx::Kit& k, const Look& lookIn, const Pose& pose, float muzzleF
     const Vec3 aimUp = sim::forwardFrom(pose.yaw, pose.pitch + sim::kPi / 2);
     const Vec3 grip = P(0.16f, 1.2f + 0.08f * pose.lower * -1, 0.26f) - aim * (0.04f * pose.kick);
     const Vec3 gunForward = sim::normalize(aim - aimUp * (0.6f * pose.lower));
-    const Hands h = drawGun(k, pose.gun, grip, gunForward, sim::normalize(aimUp + aim * (0.6f * pose.lower)),
-                            muzzleFlash, w);
+    const Vec3 gunUp = sim::normalize(aimUp + aim * (0.6f * pose.lower));
+    const float turn = sim::radians(pose.hold.spin);  // the banana's flourish shows to everyone
+    const Hands h = drawGun(k, pose.gun, grip, gunForward * std::cos(turn) + gunUp * std::sin(turn),
+                            gunUp * std::cos(turn) - gunForward * std::sin(turn), muzzleFlash, w, pose.hold.pump);
     for (const float side : {1.0f, -1.0f}) {
         const Vec3 shoulder = P(side * 0.25f, 1.33f, 0);
-        const Vec3 hand = side > 0 ? h.trigger : h.support;
+        const Vec3 hand = pose.gun == sim::kBanana ? (side > 0 ? grip : P(-0.24f, 0.98f, 0.2f))
+                          : side > 0               ? h.trigger
+                                                   : h.support;
         const Vec3 elbow = (shoulder + hand) * 0.5f - U * 0.1f + R * (side * 0.09f);
         k.capsule(shoulder, elbow, 0.066f, look.fur, kFur);
         k.capsule(elbow, hand, 0.058f, look.fur, kFur);
@@ -387,38 +417,48 @@ void drawMonkey(gfx::Kit& k, const Look& lookIn, const Pose& pose, float muzzleF
     k.rod(H(-0.018f, 0.052f, 0.185f), H(0.018f, 0.052f, 0.185f), 0.008f, look.frames, kMetal);
 }
 
-void drawViewModel(gfx::Kit& k, const Look& look, Vec3 eye, float yaw, float pitch, int gun, float kick,
-                   float lower, float bob, float flash, float ads) {
+void drawViewModel(gfx::Kit& k, const Look& look, Vec3 eye, float yaw, float pitch, const ViewModel& v) {
     const Vec3 dir = sim::forwardFrom(yaw, pitch), up = sim::forwardFrom(yaw, pitch + sim::kPi / 2);
     const Vec3 right = cross(dir, up);
-    const float hip = 1 - ads;
-    const float b = std::sin(bob) * 0.008f * hip, sway = std::cos(bob * 0.5f) * 0.006f * hip;
-    const Vec3 hipGrip = eye + dir * 0.44f + right * (0.17f + sway) - up * (0.2f + b);
-    const Vec3 adsGrip = eye + dir * 0.34f - up * 0.135f;  // the sight just under the crosshair
-    Vec3 grip = sim::lerp(hipGrip, adsGrip, ads) - dir * (0.05f * kick) - up * (0.12f * lower);
-    Vec3 gunDir = sim::normalize(dir + up * (0.04f * kick * hip) - up * (0.35f * lower));
-    Vec3 gunUp = sim::normalize(up - dir * (0.04f * kick * hip) + dir * (0.35f * lower));
-    const bool sidearm = gun == sim::kPeashooter || gun == sim::kSawnOff || gun == sim::kHandCannon;
-    if (sidearm) {
-        // Held out further and kicked up more: a pistol has no stock to soak it up.
-        grip = grip + dir * 0.06f - right * (0.05f * hip) + up * (0.03f * hip);
-        gunDir = sim::normalize(gunDir + up * (0.25f * kick));
+    const bool melee = v.gun == sim::kBanana;
+    const float hip = 1 - v.ads;
+    const viewmodel::Hold a = viewmodel::scaled(v.hold, hip);  // aiming brings the sight straight up
+    const float b = std::sin(v.bob) * 0.008f * hip, sway = std::cos(v.bob * 0.5f) * 0.006f * hip;
+
+    // Aiming puts the grip exactly `height` below the line you look along, so the sight, which
+    // is modelled that far above the grip, lands on the aim point. Kick only pushes the gun
+    // back along the same line, so the sight stays on it while you spray.
+    const viewmodel::Sight& sight = viewmodel::sightOf(v.gun);
+    const Vec3 hipGrip = melee ? eye + dir * 0.42f + right * (0.2f + sway) - up * (0.16f + b)
+                               : eye + dir * 0.44f + right * (0.17f + sway) - up * (0.2f + b);
+    const Vec3 adsGrip = eye + dir * sight.grip - up * sight.height;
+    const Vec3 grip = sim::lerp(hipGrip, adsGrip, v.ads) - dir * (0.05f * v.kick * (1 - 0.6f * v.ads)) -
+                      up * (0.12f * v.lower) + right * a.right + up * a.up + dir * a.forward;
+
+    // Turn the weapon: yaw and pitch about the grip, then roll about its barrel.
+    // The banana is held side-on, so its curve and its spin are seen from the side.
+    const float yw = sim::radians(a.yaw - (melee ? 68 : 0));
+    const float pt = sim::radians(a.pitch) + 0.04f * v.kick * hip - 0.35f * v.lower;
+    const float rl = sim::radians(a.roll) + (melee ? -0.15f : 0.0f);
+    const Vec3 ahead = dir * std::cos(yw) + right * std::sin(yw), side = right * std::cos(yw) - dir * std::sin(yw);
+    const Vec3 gunDir = ahead * std::cos(pt) + up * std::sin(pt), upright = up * std::cos(pt) - ahead * std::sin(pt);
+    const Vec3 gunUp = upright * std::cos(rl) - side * std::sin(rl);
+    const float turn = sim::radians(a.spin);
+    const Hands h = drawGun(k, v.gun, grip, gunDir * std::cos(turn) + gunUp * std::sin(turn),
+                            gunUp * std::cos(turn) - gunDir * std::sin(turn), v.flash * (1 - 0.8f * v.ads), false, a.pump);
+
+    if (v.gun == 0) {
+        // The red dot floats in the window: a tint you can see through, and a glowing point.
+        const Vec3 r = cross(gunDir, gunUp), at = grip + gunDir * 0.06f + gunUp * sight.height;
+        k.block(at, r, gunUp, gunDir, {0.026f, 0.0235f, 0.0004f}, Color{120, 210, 225, 26}, kGlowing);
+        k.ellipsoid(at - gunDir * 0.002f, r, gunUp, gunDir, {0.0027f, 0.0027f, 0.0004f}, Color{255, 40, 30, 80}, kGlowing);
+        k.ellipsoid(at - gunDir * 0.003f, r, gunUp, gunDir, {0.0013f, 0.0013f, 0.0004f}, Color{255, 36, 28, 255}, kGlowing);
     }
-    if (gun == sim::kClub) {
-        // Resting on the shoulder, angled up and across. A swing (kick from 1 down to 0)
-        // brings it down and across in front of you.
-        const float swing = kick > 0 ? std::sin(sim::kPi * (1 - kick)) : 0.0f;
-        const Vec3 rest = sim::normalize(dir * 0.45f + up * 0.75f - right * 0.35f);
-        const Vec3 hit = sim::normalize(dir * 1.0f - up * 0.25f - right * 0.55f);
-        gunDir = sim::normalize(sim::lerp(rest, hit, swing) - up * (0.35f * lower));
-        gunUp = sim::normalize(cross(right, gunDir));
-        grip = eye + dir * (0.34f + 0.12f * swing) + right * (0.2f - 0.12f * swing) - up * (0.24f - 0.06f * swing);
-    }
-    const Hands h = drawGun(k, gun, grip, gunDir, gunUp, flash, false);
     // Furry forearms reaching up from below the screen, with team wristbands.
-    for (const float side : {1.0f, -1.0f}) {
-        const Vec3 hand = side > 0 ? h.trigger : h.support;
-        const Vec3 elbow = eye - up * 0.45f + right * (side > 0 ? 0.32f : -0.02f) + dir * (side > 0 ? 0.12f : 0.22f);
+    for (const float s : {1.0f, -1.0f}) {
+        if (melee && s < 0) continue;  // one-handed
+        const Vec3 hand = melee ? grip - up * 0.012f : s > 0 ? h.trigger : h.support;
+        const Vec3 elbow = eye - up * 0.45f + right * (s > 0 ? 0.32f : -0.02f) + dir * (s > 0 ? 0.12f : 0.22f);
         k.capsule(elbow, hand, 0.034f, look.fur, kFur);
         k.ring(sim::lerp(elbow, hand, 0.78f), hand - elbow, 0.036f, 0.01f, look.team, kCloth);
         k.ellipsoid(hand, right, up, dir, {0.03f, 0.028f, 0.034f}, look.skin, kSkin);
