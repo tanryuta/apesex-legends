@@ -134,13 +134,14 @@ and sight, so a shut door is cover and a sound you can't hear yet. Shots break a
 
 | Measure | Result |
 |---|---|
-| Rounds won | west 298, east 291 (51% to 49%, well within chance for 589 rounds) |
-| Matches won | west 52, east 48 |
-| Round length | 13.7 s of live play on average |
-| How rounds ended | 588 elimination, 1 zone, 19 draws (last two fighters trading Scattergun blasts) |
-| Where people died | Packhouse ground floor 56%, roof 24%, upper floor 15%, yard 5% |
-| Kills by gun | Carbine 28%, SMG 39%, Scattergun 32% |
-| Moves used | 1,189 rope rides, 2,415 doors opened, 303 slide hops, 81 wall bounces, 71 rope jumps |
+| Rounds won | west 300, east 279 (52% to 48%, within chance for 579 decided rounds) |
+| Matches won | west 54, east 46 |
+| Round length | 14.0 s of live play on average |
+| How rounds ended | 575 elimination, 4 zone, 10 draws (the last two fighters trading blasts) |
+| Where people died | Packhouse ground floor 51%, roof 26%, upper floor 17%, yard 5% |
+| Kills by gun | Carbine 29%, SMG 38%, Scattergun 30%, Longshot 3% |
+| Longshot | taken in 508 of 589 rounds |
+| Moves used | 1,216 rope rides, 2,343 doors opened, 273 slide hops, 75 wall bounces, 67 rope jumps |
 | Bots stuck | 8.2 replans per minute of play across all six bots, each one a short pause |
 
 Bots use doors, stairs, the atrium climb, the ropes and the hatches, but they don't
@@ -157,12 +158,27 @@ Each gun owns a range band, so where you choose to fight decides what you hold.
 | Carbine | 16 m and out: the yard, roof to roof | 18 damage, 640 RPM, 28 rounds | A learnable spray, "the hook" |
 | SMG | 7 to 16 m: the floors and the stairs | 13 damage, 1000 RPM, 27 rounds | Shreds, but falls off fast |
 | Scattergun | Under 7 m: doorways, the hatch, the atrium | 9 pellets of 12, 72 RPM, 5 shells | 108 point blank, so two blasts or a blast and a burst |
+| Longshot | Anywhere you can see, once you hold it | 95 damage (180 to the head), 48 RPM, 4 rounds, no reload | The power weapon: one per round, on the roof |
 
 The Scattergun's pellets leave in the same ring every time (a centre pellet, an inner ring
 and an outer ring), so close range is about aim, not luck. One blast never kills from full
 health and shield, which keeps a doorway ambush beatable: the person who walked in can still
 answer. It settles between pumps, so the view is back on target for the next blast. Q swaps
 to the last gun you held, so "Scattergun out for the door, Carbine back for the roof" is one key.
+
+### The Longshot
+
+Arena shooters give a round a second objective by putting one strong gun somewhere risky.
+The Longshot appears in the middle of the Packhouse roof four seconds into each round, under
+a gold ring and a beam you can see from the yard, and the HUD counts it down. Walk over it to
+take it. Two body shots or one headshot kills; hip fire is wild; the scope zooms in and slows
+the mouse; four rounds and it is thrown away. Both spawns are the same climb from it, so the
+first decision of every round is who goes up for it and who covers them.
+
+Bots send one player a team for it and take it in most rounds, but they rarely land its
+slow, precise shots (3% of kills), so in practice it is a weapon for people. If it starts to
+decide too many rounds against people, the dials are `longshotAt` in `MatchConfig` and its
+damage in `weapons()`.
 
 ## The bots
 
@@ -182,8 +198,7 @@ team doesn't always take the same door.
 
 ## What to try next
 
-- A fourth gun worth climbing for: a marksman rifle that appears on the roof halfway through
-  the round.
+- Teach the bots to lead and wait with the Longshot, so it is a threat in their hands too.
 - Route timing from each spawn to each entrance, from `match_sim`, as a table.
 - Teach the bots to wall bounce onto the container roofs, so the tech routes are contested.
 - Footsteps that sound different on metal, wood and concrete.

@@ -18,6 +18,8 @@ window.
 **3v3 Arena on Bananaworks.** You and two bot teammates against three bots. Rounds are
 elimination with no respawns; 40 seconds in, a capture zone opens on the upper floor of the
 Packhouse, and holding it alone for 5 seconds wins the round. First to four rounds wins.
+Everyone carries a Carbine, an SMG and a Scattergun, and four seconds into each round a
+Longshot power weapon appears on the Packhouse roof for whoever gets there first.
 [docs/ARENA_DESIGN.md](docs/ARENA_DESIGN.md) explains the mode, the movement tuning and how
 the map plays, with a plan of every floor.
 
@@ -58,6 +60,7 @@ On Linux the commands are the same, after installing the packages listed in
 | E | Open or close the door in front of you, or grab a rope |
 | Left / right mouse | Fire / aim |
 | R, 1, 2, 3, Q | Reload, Carbine, SMG, Scattergun, back to the last gun |
+| 4 | The Longshot, once you've taken it from the roof |
 | P | Show the spray pattern around the crosshair |
 | H | Hide the help lines |
 | [ and ] | Mouse sensitivity down and up |
@@ -87,13 +90,13 @@ number is what it is, is in [docs/MOVEMENT_AND_GUNPLAY.md](docs/MOVEMENT_AND_GUN
     apesex_legends --seed 12               a different match
     apesex_legends --bots hard             easy, normal or hard bots
     apesex_legends --showcase F.png        a close-up of the characters
-    apesex_legends --guns F.png            a close-up of the three guns
+    apesex_legends --guns F.png            a close-up of the guns
     apesex_legends --gun 2                 start holding the Scattergun
     apesex_legends --overview F.png        the whole map from above
     apesex_legends --demo --shot F.png 600 a picture after 600 frames
     apesex_legends --sounds folder         write every sound effect out as a WAV file
 
-![The Carbine, the SMG and the Scattergun](docs/guns.png)
+![The Carbine, the SMG, the Scattergun and the Longshot](docs/guns.png)
 
 ## Other programs
 

@@ -100,6 +100,7 @@ describe it to a player in one sentence.
 |---|---|---|
 | Carbine | The hook | hard climb, drift right, swing back left past centre, gentle settle |
 | SMG | The zigzag | short climb, then left, right, left, right with less climb each time |
+| Longshot | The bolt | one hard kick per shot; four shots and it's gone |
 | Scattergun | The pump | one big kick per blast that settles before the next; 9 pellets in a fixed ring (`pelletOffset`) |
 
 `patternPoint(def, n)` is where shot `n` lands relative to the crosshair if you don't pull

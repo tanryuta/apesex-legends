@@ -302,6 +302,7 @@ void drawSelf(const sim::Fighter& f, const Hud& hud) {
     const float speed = sim::length(sim::horizontal(f.body.velocity));
     const int gap = hud.ads ? 3 : 8 + static_cast<int>(std::min(8.0f, speed));
     for (const int s : {-1, 1}) {
+        if (hud.scoped && hud.fovy < 40) break;  // the scope has its own cross
         DrawRectangle(s < 0 ? cx - gap - 8 : cx + gap, cy - 1, 8, 2, RAYWHITE);
         DrawRectangle(cx - 1, s < 0 ? cy - gap - 8 : cy + gap, 2, 8, RAYWHITE);
     }
