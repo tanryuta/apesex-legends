@@ -82,10 +82,12 @@ number is what it is, is in [docs/MOVEMENT_AND_GUNPLAY.md](docs/MOVEMENT_AND_GUN
     apesex_legends --watch 3               the same, through fighter 3
     apesex_legends --chase 3               the same, from behind fighter 3
     apesex_legends --seed 12               a different match
+    apesex_legends --bots hard             easy, normal or hard bots
     apesex_legends --showcase F.png        a close-up of the characters
     apesex_legends --guns F.png            a close-up of the two guns
     apesex_legends --overview F.png        the whole map from above
     apesex_legends --demo --shot F.png 600 a picture after 600 frames
+    apesex_legends --sounds folder         write every sound effect out as a WAV file
 
 ![The Carbine and the SMG](docs/guns.png)
 
@@ -117,7 +119,8 @@ number is what it is, is in [docs/MOVEMENT_AND_GUNPLAY.md](docs/MOVEMENT_AND_GUN
   identical fights.
 - **Models from shapes.** Every model is built from four lit unit meshes (cube, sphere,
   cylinder, torus), so there are no model files to load and the hit boxes stay where the
-  rules put them.
+  rules put them. The level never moves, so it is baked into one mesh per colour.
+- **Sounds from code.** Every sound effect is synthesised when the game starts.
 
 ## What I built
 

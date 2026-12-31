@@ -134,13 +134,13 @@ and sight, so a shut door is cover and a sound you can't hear yet. Shots break a
 
 | Measure | Result |
 |---|---|
-| Rounds won | west 306, east 271 (53% to 47%; with 577 rounds, a gap this size happens by chance about one time in seven) |
-| Matches won | west 56, east 44 |
-| Round length | 14.1 s of live play on average |
-| How rounds ended | 575 elimination, 2 zone, 4 draws |
+| Rounds won | west 303, east 286 (51% to 49%, well within chance for 589 rounds) |
+| Matches won | west 55, east 45 |
+| Round length | 14.3 s of live play on average |
+| How rounds ended | 586 elimination, 3 zone, 4 draws |
 | Where people died | Packhouse ground floor 54%, roof 24%, upper floor 17%, yard 5% |
-| Moves used | 1,137 rope rides, 2,311 doors opened, 262 slide hops, 78 wall bounces, 42 rope jumps |
-| Bots stuck | 8.3 replans per minute of play across all six bots, each one a short pause |
+| Moves used | 1,167 rope rides, 2,358 doors opened, 262 slide hops, 71 wall bounces, 45 rope jumps |
+| Bots stuck | 8.2 replans per minute of play across all six bots, each one a short pause |
 
 Bots use doors, stairs, the atrium climb, the ropes and the hatches, but they don't
 wall bounce or tap strafe on purpose (the counts above come from them changing direction in

@@ -31,8 +31,8 @@ Match::Match(const ArenaMap& m, std::shared_ptr<const NavGraph> n, MatchConfig c
                          (i % config.teamSize) == 1 ? 1 : 0);
         BotConfig bc;
         const auto slot = static_cast<float>(i % config.teamSize);
-        bc.reactionSeconds = 0.32f + 0.04f * slot;
-        bc.aimError = 1.5f + 0.2f * slot;
+        bc.reactionSeconds = config.botReaction + 0.04f * slot;
+        bc.aimError = config.botAimError + 0.2f * slot;
         bc.recoilControl = 0.55f;
         bc.turnRate = 6.5f;
         bc.preferredRange = 12;

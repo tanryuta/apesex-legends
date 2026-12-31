@@ -18,6 +18,9 @@ struct MatchConfig {
     float zoneOpensAt = 40;       // seconds into the round
     float captureSeconds = 5;     // in the zone alone for this long
     float roundOverSeconds = 4;
+    // Bot skill: how far their aim wanders (degrees) and how long they take to react (s).
+    float botAimError = 1.5f;
+    float botReaction = 0.32f;
 };
 
 enum class Phase { Countdown, Live, RoundOver, MatchOver };

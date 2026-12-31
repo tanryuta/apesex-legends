@@ -6,6 +6,7 @@
 //   apesex_legends --watch N            in a demo, ride with fighter N (0 to 5)
 //   apesex_legends --chase N            in a demo, follow fighter N from behind
 //   apesex_legends --seed S             a different match
+//   apesex_legends --bots easy          easy, normal or hard bots
 //   apesex_legends --shot F N           save a picture to file F after N frames, then quit
 //   apesex_legends --overview F         save a picture of the whole map to F
 //   apesex_legends --showcase F         save a close-up of the characters to F
@@ -30,8 +31,17 @@
 #include "models.hpp"
 #include "sound.hpp"
 
+// One OpenGL call that raylib doesn't wrap: clearing only the depth buffer, so your own arms
+// and gun draw over the world even when you stand against a wall.
+#ifdef _WIN32
+extern "C" __declspec(dllimport) void __stdcall glClear(unsigned int mask);
+#else
+extern "C" void glClear(unsigned int mask);
+#endif
+
 namespace {
 
+constexpr unsigned int kDepthBufferBit = 0x00000100;
 constexpr int kPlayer = 0;
 const Color kSky{164, 196, 224, 255};
 
@@ -41,6 +51,7 @@ struct Options {
     bool demo = false, practice = false, pattern = false, chase = false;
     int watch = 0;
     std::uint64_t seed = 7;
+    sim::MatchConfig config;
     std::string showcase, guns, overview, shotFile;
     int shotFrame = 0;
 };
@@ -62,6 +73,16 @@ Options parse(int argc, char** argv) {
             o.watch = std::atoi(argv[++i]);
         }
         if (is("--seed") && more) o.seed = std::strtoull(argv[++i], nullptr, 10);
+        if (is("--bots") && more) {
+            const std::string level = argv[++i];
+            if (level == "easy") {
+                o.config.botAimError = 2.6f;
+                o.config.botReaction = 0.5f;
+            } else if (level == "hard") {
+                o.config.botAimError = 0.9f;
+                o.config.botReaction = 0.22f;
+            }
+        }
         if (is("--showcase") && more) o.showcase = argv[++i];
         if (is("--guns") && more) o.guns = argv[++i];
         if (is("--overview") && more) o.overview = argv[++i];
@@ -149,6 +170,13 @@ struct Look {
 struct Mark {
     Vec3 position;
     float age = 0;
+};
+
+// A number that floats up from where your shot landed, and a spark where any shot hit.
+struct Floater {
+    Vec3 position;
+    float damage = 0, age = 0;
+    bool headshot = false;
 };
 
 const char* techName(sim::Tech t) {
@@ -487,7 +515,7 @@ int main(int argc, char** argv) {
     const auto newMatch = [&] {
         std::vector<bool> bots(6, true);
         if (!watching) bots[kPlayer] = false;
-        match = std::make_unique<sim::Match>(map, nav, sim::MatchConfig{}, seed++, bots);
+        match = std::make_unique<sim::Match>(map, nav, options.config, seed++, bots);
     };
     if (options.practice) {
         practice = std::make_unique<sim::World>(sim::makeArena(), options.seed);
@@ -518,7 +546,8 @@ int main(int argc, char** argv) {
     PlayerInput input(options.practice ? 0.0f : map.spawnYaw[0]);
     std::vector<Look> looks(static_cast<std::size_t>(fighters));
     std::vector<float> respawnIn(static_cast<std::size_t>(fighters), 0);
-    std::vector<Mark> marks;
+    std::vector<Mark> marks, sparks;
+    std::vector<Floater> floaters;
     Hud hud;
     hud.showPattern = options.pattern;
     hud.help = !watching;
@@ -572,8 +601,14 @@ int main(int argc, char** argv) {
             hud.techAge += sim::kStep;
             for (Mark& m : marks) m.age += sim::kStep;
             std::erase_if(marks, [](const Mark& m) { return m.age > 8; });
-            for (const sim::ImpactEvent& impact : w.impacts)
+            for (Mark& m : sparks) m.age += sim::kStep;
+            std::erase_if(sparks, [](const Mark& m) { return m.age > 0.15f; });
+            for (Floater& f : floaters) f.age += sim::kStep;
+            std::erase_if(floaters, [](const Floater& f) { return f.age > 0.9f; });
+            for (const sim::ImpactEvent& impact : w.impacts) {
                 if (impact.owner == me && marks.size() < 200) marks.push_back({impact.position});
+                if (sparks.size() < 100) sparks.push_back({impact.position});
+            }
             for (std::size_t i = 0; i < w.fighters.size(); ++i) {
                 const sim::Fighter& f = w.fighters[i];
                 Look& l = looks[i];
@@ -587,6 +622,7 @@ int main(int argc, char** argv) {
                 if (hit.attacker == me) {
                     hud.hitMarker = hit.killed ? 0.35f : 0.12f;
                     hud.headshot = hit.headshot;
+                    floaters.push_back({hit.position, hit.damage, 0, hit.headshot});
                 }
                 if (practice && hit.killed) respawnIn[static_cast<std::size_t>(hit.victim)] = 2.5f;
             }
@@ -751,7 +787,14 @@ int main(int argc, char** argv) {
             models::drawMonkey(scene.kit, models::lookFor(slot, f.team), p, f.gun().sinceShot < 0.035f ? 1.0f : 0.0f);
         }
         drawShots(scene, w, blend, viewer, marks);
+        for (const Mark& m : sparks) {
+            const float r = 0.05f + 0.25f * m.age;
+            scene.kit.sphere({{r, 0, 0}, {0, r, 0}, {0, 0, r}, m.position},
+                             Color{255, 226, 150, static_cast<unsigned char>(255 * (1 - m.age / 0.15f))}, {0, 0, 1, 0});
+        }
         if (!overview && !options.chase && view.health.alive() && view.body.rope < 0) {
+            rlDrawRenderBatchActive();
+            glClear(kDepthBufferBit);
             const Look& l = looks[static_cast<std::size_t>(viewer)];
             const float kick = std::clamp(1 - view.gun().sinceShot / 0.08f, 0.0f, 1.0f);
             const int slot = match ? viewer % match->config.teamSize : viewer;
@@ -762,6 +805,14 @@ int main(int argc, char** argv) {
         EndMode3D();
 
         if (!overview) {
+            for (const Floater& f : floaters) {
+                if (sim::dot(f.position - cameraAt, sim::forwardFrom(yaw, pitch)) < 0.2f) continue;  // behind you
+                const Vector2 at = GetWorldToScreen(gfx::rl(f.position + Vec3{0, 0.4f + f.age * 0.8f, 0}), camera);
+                const auto a = static_cast<unsigned char>(255 * std::clamp(1.2f - f.age / 0.9f, 0.0f, 1.0f));
+                text(TextFormat("%d", static_cast<int>(std::round(f.damage))), static_cast<int>(at.x),
+                     static_cast<int>(at.y), f.headshot ? 26 : 20,
+                     f.headshot ? Color{255, 210, 80, a} : Color{255, 255, 255, a}, true);
+            }
             drawSelf(view, hud);
             if (match) {
                 drawScoreboard(*match, self.team);

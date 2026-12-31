@@ -7,6 +7,7 @@ namespace sim {
 
 void ArenaBot::reset() {
     variety_ = rng_.next() | 1;  // a new taste in routes each round
+    swapWait_ = 0;
     target_ = -1;
     visibleFor_ = 0;
     route_.clear();
@@ -175,6 +176,7 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
     cmd.pitch = me.pitch;
     if (!me.health.alive()) return cmd;
     pulse_ += kStep;
+    swapWait_ = std::max(0.0f, swapWait_ - kStep);
 
     // The nearest enemy it can see, keeping the current one while it stays in view.
     int target = -1;
@@ -199,9 +201,13 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
     if (target >= 0) {
         const Fighter& enemy = world.fighters[static_cast<std::size_t>(target)];
         const float distance = length(enemy.body.position - me.body.position);
-        // The SMG up close, the Carbine further out, with a gap so it doesn't flip-flop.
-        if (distance < 11) preferredGun_ = 1;
-        if (distance > 16) preferredGun_ = 0;
+        // The SMG up close, the Carbine further out, with a gap and a pause between changes so
+        // it doesn't flip-flop when two enemies are at different ranges.
+        const int want = distance < 11 ? 1 : distance > 16 ? 0 : preferredGun_;
+        if (want != preferredGun_ && swapWait_ <= 0) {
+            preferredGun_ = want;
+            swapWait_ = 2.5f;
+        }
         aim(me, enemy, cmd);
         cmd.ads = distance > 7;
 
@@ -234,7 +240,8 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
         lookAlong(me, move, cmd);
         cmd.sprint = true;
     }
-    if (preferredGun_ != me.activeGun && !cmd.fire) cmd.selectWeapon = preferredGun_;
+    // Swap only with a full enough magazine to be worth it, never mid-spray.
+    if (preferredGun_ != me.activeGun && !cmd.fire && me.gun().burstIndex == 0) cmd.selectWeapon = preferredGun_;
 
     cmd.forward = dot(move, forwardFrom(cmd.yaw, 0));
     cmd.strafe = dot(move, rightFrom(cmd.yaw));

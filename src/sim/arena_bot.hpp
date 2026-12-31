@@ -46,6 +46,7 @@ private:
     float strafeSign_ = 1, strafeTimer_ = 0;
     float errorYaw_ = 0, errorPitch_ = 0;
     int preferredGun_ = 0;
+    float swapWait_ = 0;
 
     std::vector<int> route_;
     std::size_t next_ = 0;
