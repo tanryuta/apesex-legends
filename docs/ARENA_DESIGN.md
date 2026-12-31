@@ -41,13 +41,14 @@ scratch.
 | Rule | Value | Why |
 |---|---|---|
 | Teams | 3 against 3 | Small enough that every player matters, big enough to flank |
-| Countdown | 3 s, frozen at spawn | Time to pick a gun and a route; nobody gets a head start |
+| Buy phase | 10 s, held in your spawn room, no shooting | Time to buy and pick a route; nobody gets a head start |
+| Health | 150, no shield; heals 10 a second after 5 s without a hit | One number to read; a won fight that was close can still be recovered from |
 | Round length | 90 s | Long enough to try a flank, short enough that a bad round is soon over |
 | Zone opens | 40 s into the round | Bots meet after about 14 s, so most rounds end before it; when they don't, it forces the issue |
 | Capture | 5 s alone in the zone; your progress drains at half speed while they hold it alone | A full hold is a commitment you can be punished for |
-| Time out | The team with more health and shield left wins | No draws for playing safe |
+| Time out | The team with more health left wins | No draws for playing safe |
 | Match | First to 4 rounds | 4 to 7 rounds, about 3 to 5 minutes |
-| Loadout | Everyone carries the Carbine, the SMG and the Scattergun | The fight is about position and movement, not who rolled the better gun |
+| Loadout | One primary and one secondary, bought with credits, plus the club | Winning pays, so the team that is behind has to choose when to save |
 | Doors | Shut at the start of each round | The same building every round |
 
 Kills appear in the feed, the scoreboard shows a pip for each living fighter, and the HUD
@@ -155,14 +156,18 @@ Each gun owns a range band, so where you choose to fight decides what you hold.
 
 | Gun | Band | Numbers | Feel |
 |---|---|---|---|
-| Carbine | 16 m and out: the yard, roof to roof | 18 damage, 640 RPM, 28 rounds | A learnable spray, "the hook" |
+| Carbine | 16 m and out: the yard, roof to roof | 20 damage, 640 RPM, 28 rounds, 2900 | A learnable spray, "the hook". 8 body shots kill |
 | SMG | 7 to 16 m: the floors and the stairs | 13 damage, 1000 RPM, 27 rounds | Shreds, but falls off fast |
 | Scattergun | Under 7 m: doorways, the hatch, the atrium | 9 pellets of 12, 72 RPM, 5 shells | 108 point blank, so two blasts or a blast and a burst |
 | Longshot | Anywhere you can see, once you hold it | 95 damage (180 to the head), 48 RPM, 4 rounds, no reload | The power weapon: one per round, on the roof |
+| Peashooter | Secondary, free | 26 damage (52 to the head), 400 RPM semi-automatic, 12 rounds | Three headshots kill. The gun you start every match with |
+| Sawn-Off | Secondary, under 5 m | 12 pellets of 10, two shells, 2.2 s reload, 300 | A cheap ambush: two blasts and then you're exposed |
+| Hand Cannon | Secondary, any range standing still | 55 damage (151 to the head), 140 RPM semi-automatic, 6 rounds, 800 | One headshot kills, but every m/s you move adds 0.55 degrees of spread, aimed or not |
+| Coconut Club | Melee, 2.3 m | 50 damage (75 to the head), a swing every 0.6 s | Always carried, never runs out |
 
 The Scattergun's pellets leave in the same ring every time (a centre pellet, an inner ring
 and an outer ring), so close range is about aim, not luck. One blast never kills from full
-health and shield, which keeps a doorway ambush beatable: the person who walked in can still
+health, which keeps a doorway ambush beatable: the person who walked in can still
 answer. It settles between pumps, so the view is back on target for the next blast. Q swaps
 to the last gun you held, so "Scattergun out for the door, Carbine back for the roof" is one key.
 

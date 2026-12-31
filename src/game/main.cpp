@@ -1244,9 +1244,9 @@ bool play(Scene& scene, const Options& options, Settings& settings) {
             for (int team = 0; team < 2; ++team) {
                 const sim::Box& room = map.spawnRooms[static_cast<std::size_t>(team)];
                 const float x = team == 0 ? room.max.x : room.min.x;
-                const auto a = static_cast<unsigned char>(34 + 12 * std::sin(time * 3));
+                const auto a = static_cast<unsigned char>(20 + 8 * std::sin(time * 3));
                 scene.kit.box({x - 0.02f, 0, room.min.z}, {x + 0.02f, 3.2f, room.max.z},
-                              Color{255, 214, 90, a}, {0, 0, 0.8f, 0});
+                              Color{255, 214, 90, a}, {0, 0, 0.3f, 0});
             }
         }
         if (match && match->zoneOpen())
