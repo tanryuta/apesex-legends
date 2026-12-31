@@ -23,6 +23,7 @@ struct ArenaMap {
     std::array<std::vector<Vec3>, 2> spawns;
     std::array<float, 2> spawnYaw{};
     Vec3 zoneCentre;
+    Vec3 longshotSpot;  // where the power weapon appears
     float zoneRadius = 4.5f;
     float zoneHeight = 2.4f;        // how far above zoneCentre still counts as inside
     Box bounds;                     // the playable floor

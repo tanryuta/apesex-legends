@@ -16,6 +16,7 @@ struct Sighting {
 // What the match wants from a bot this step, besides staying alive.
 struct BotOrders {
     std::optional<Vec3> zone;   // go and stand in the zone
+    std::optional<Vec3> pickup; // go and take the power weapon
     const std::vector<Sighting>* intel = nullptr;
     Vec3 push;                  // where to head when there is nothing better to do
 };

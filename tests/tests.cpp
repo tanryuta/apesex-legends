@@ -592,6 +592,7 @@ std::vector<ShotAngle> spray(int gun, bool ads, std::uint64_t seed, int bursts =
             w.step(commands);
             for (const Projectile& p : w.projectiles) {
                 if (p.age != kStep || p.owner != 0 || p.pellet != 0) continue;  // shots fired this step
+                if (p.weapon != &def) continue;  // a dropped Longshot hands over to another gun
                 const Vec3 dir = p.velocity + Vec3{0, p.weapon->projectileGravity * kStep, 0};
                 shots.push_back({yawOf(dir) * 180 / kPi, pitchOf(dir) * 180 / kPi});
             }
@@ -970,4 +971,65 @@ TEST_CASE("gunplay: the Scattergun wins up close and fades with range") {
     CHECK(close >= 90);     // most of the 108 lands point blank
     CHECK(close < 175);     // but one blast never kills from full health and shield
     CHECK(far < close * 0.45f);
+}
+
+namespace {
+
+Match longshotMatch() {
+    static const ArenaMap map = makeBananaworks();
+    static const auto nav = std::make_shared<const NavGraph>(NavGraph::build(map));
+    MatchConfig config;
+    config.countdownSeconds = 0.1f;
+    return Match(map, nav, config, 3, std::vector<bool>(6, false));
+}
+
+}  // namespace
+
+TEST_CASE("arena: the Longshot appears on the roof, is picked up, and is dropped when empty") {
+    Match m = longshotMatch();
+    std::vector<Command> idle(6);
+    while (m.phase != Phase::Live) m.step(idle);
+    CHECK(m.longshot == Match::Longshot::Waiting);
+    // Nobody can pull it out before they have it.
+    std::vector<Command> pick(6);
+    pick[0].selectWeapon = kLongshot;
+    m.step(pick);
+    CHECK(m.world.fighters[0].activeGun != kLongshot);
+
+    while (m.roundClock < m.config.longshotAt + 0.1f) m.step(idle);
+    CHECK(m.longshot == Match::Longshot::Ready);
+    Fighter& f = m.world.fighters[0];
+    f.body.position = f.previousPosition = m.map.longshotSpot + Vec3{0.3f, 0.05f, 0};
+    m.step(idle);
+    REQUIRE(m.longshot == Match::Longshot::Taken);
+    CHECK(m.longshotTakenBy == 0);
+    CHECK(f.carryingLongshot);
+    CHECK(f.activeGun == kLongshot);
+    CHECK(m.feed.back().victim == -1);
+
+    // Four shots, then it is gone and you are back on your own gun.
+    std::vector<Command> fire(6);
+    fire[0].fire = true;
+    fire[0].pitch = radians(60);  // into the sky
+    for (int i = 0; i < 60 * 8; ++i) m.step(fire);
+    CHECK_FALSE(f.carryingLongshot);
+    CHECK(f.activeGun != kLongshot);
+    CHECK(f.stats.shotsFired > 4);  // kept shooting with the next gun
+
+    // Coming back for a new round, nobody holds it, even if they died with it out.
+    m.world.giveLongshot(1);
+    m.world.respawn(1, {0, 1, 30}, 0);
+    CHECK_FALSE(m.world.fighters[1].carryingLongshot);
+    CHECK(m.world.fighters[1].activeGun != kLongshot);
+}
+
+TEST_CASE("nav: the Longshot spot on the roof can be reached from both spawns") {
+    const ArenaMap map = makeBananaworks();
+    const NavGraph nav = NavGraph::build(map);
+    const int goal = nav.nearest(map.longshotSpot);
+    REQUIRE(goal >= 0);
+    for (int team = 0; team < 2; ++team) {
+        const int from = nav.nearest(map.spawns[static_cast<std::size_t>(team)][0]);
+        CHECK_FALSE(nav.path(from, goal).empty());
+    }
 }

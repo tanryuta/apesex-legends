@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
     const ArenaMap map = makeBananaworks();
     const auto nav = std::make_shared<const NavGraph>(NavGraph::build(map));
 
-    int wins[2] = {0, 0}, roundWins[2] = {0, 0}, rounds = 0, kills = 0, stuck = 0, ropes = 0, doorsOpened = 0;
+    int wins[2] = {0, 0}, roundWins[2] = {0, 0}, rounds = 0, kills = 0, longshots = 0, stuck = 0, ropes = 0, doorsOpened = 0;
     double roundSeconds = 0, liveSteps = 0;
     std::map<RoundEnd, int> ends;
     std::map<std::string, int> where, techs, byGun;
@@ -95,10 +95,13 @@ int main(int argc, char** argv) {
                 doorsOpened += openBefore[i] == 0 && match.world.doors[i].open != 0 ? 1 : 0;
             if (match.phase == Phase::Live) ++liveSteps;
             for (; fed < match.feed.size(); ++fed) {
+                if (match.feed[fed].victim < 0) {  // someone took the Longshot
+                    ++longshots;
+                    continue;
+                }
                 ++kills;
                 ++where[place(match.world.fighters[static_cast<std::size_t>(match.feed[fed].victim)].body.position)];
-                const int killer = match.feed[fed].attacker;
-                if (killer >= 0) ++byGun[match.world.fighters[static_cast<std::size_t>(killer)].weapon().name];
+                ++byGun[weapons()[static_cast<std::size_t>(match.feed[fed].gun)].name];
             }
             for (std::size_t i = 0; i < match.world.fighters.size(); ++i) {
                 const Body& b = match.world.fighters[i].body;
@@ -130,6 +133,7 @@ int main(int argc, char** argv) {
     std::cout << rounds << " rounds, " << roundSeconds / std::max(1, rounds) << " s of play each on average\n";
     std::cout << "Rounds ended by elimination " << ends[RoundEnd::Elimination] << ", zone " << ends[RoundEnd::Zone]
               << ", time " << ends[RoundEnd::Time] << ", draw " << ends[RoundEnd::Draw] << "\n";
+    std::cout << "Longshot taken in " << longshots << " of " << rounds << " rounds\n";
     std::cout << "Kills by gun:";
     for (const auto& [name, n] : byGun) std::cout << "  " << name << " " << 100.0 * n / std::max(1, kills) << "%";
     std::cout << "\n" << kills << " kills. Where people died:\n";

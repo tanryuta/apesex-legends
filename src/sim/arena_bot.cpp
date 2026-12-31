@@ -203,9 +203,13 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
         const float distance = length(enemy.body.position - me.body.position);
         // The Scattergun point blank, the SMG up close, the Carbine further out, with gaps and
         // a pause between changes so it doesn't flip-flop between enemies at different ranges.
-        const int want = distance < 5 ? 2 : distance > 7.5f && distance < 11 ? 1 : distance > 16 ? 0
-                         : preferredGun_ == 2 && distance > 7.5f ? 1 : preferredGun_;
-        if (want != preferredGun_ && swapWait_ <= 0) {
+        int want = distance < 5 ? 2 : distance > 7.5f && distance < 11 ? 1 : distance > 16 ? 0
+                   : preferredGun_ == 2 && distance > 7.5f ? 1 : preferredGun_;
+        if (me.carryingLongshot && distance > 6) want = kLongshot;
+        if (preferredGun_ == kLongshot && !me.carryingLongshot) preferredGun_ = me.activeGun;
+        if (want == kLongshot && preferredGun_ != kLongshot) {
+            preferredGun_ = kLongshot;  // always worth pulling out
+        } else if (want != preferredGun_ && swapWait_ <= 0) {
             preferredGun_ = want;
             swapWait_ = 2.5f;
         }
@@ -227,7 +231,9 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
     } else {
         if (me.gun().ammo < me.weapon().magazine / 2) cmd.reload = true;
         Vec3 goal = orders.push;
-        if (orders.zone) {
+        if (orders.pickup) {
+            goal = *orders.pickup;
+        } else if (orders.zone) {
             goal = *orders.zone;
         } else if (orders.intel) {
             float closest = 1e9f;
@@ -241,6 +247,8 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
         lookAlong(me, move, cmd);
         cmd.sprint = true;
     }
+    // Holding the Longshot between fights: keep it out for the next one.
+    if (target < 0 && me.carryingLongshot) preferredGun_ = kLongshot;
     // Swap only with a full enough magazine to be worth it, never mid-spray.
     if (preferredGun_ != me.activeGun && !cmd.fire && me.gun().burstIndex == 0) cmd.selectWeapon = preferredGun_;
 

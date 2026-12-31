@@ -120,6 +120,10 @@ int World::addFighter(int team, Vec3 position, float yaw, int gun) {
     fighters.push_back(f);
     const int id = static_cast<int>(fighters.size()) - 1;
     respawn(id, position, yaw);
+    if (gun == kLongshot) {  // for tests: start already holding it
+        fighters.back().activeGun = kLongshot;
+        fighters.back().carryingLongshot = true;
+    }
     return id;
 }
 
@@ -134,6 +138,10 @@ void World::respawn(int id, Vec3 position, float yaw) {
         f.guns[i] = WeaponState{};
         f.guns[i].ammo = weapons()[i].magazine;
     }
+    // Nobody comes back holding the power weapon.
+    f.carryingLongshot = false;
+    if (f.lastGun == kLongshot) f.lastGun = 1;
+    if (f.activeGun == kLongshot) f.activeGun = f.lastGun;
 }
 
 void World::step(const std::vector<Command>& commands) {
@@ -173,7 +181,7 @@ void World::updateFighter(int id, const Command& cmd) {
     updateShieldRecharge(f.health, kStep);
 
     if (cmd.selectWeapon >= 0 && cmd.selectWeapon < static_cast<int>(f.guns.size()) &&
-        cmd.selectWeapon != f.activeGun) {
+        cmd.selectWeapon != f.activeGun && (cmd.selectWeapon != kLongshot || f.carryingLongshot)) {
         f.gun().reloadTimer = 0;  // putting a gun away cancels its reload
         f.lastGun = f.activeGun;
         f.activeGun = cmd.selectWeapon;
@@ -194,6 +202,27 @@ void World::updateFighter(int id, const Command& cmd) {
     const TriggerInput trigger{cmd.fire && f.swapTimer <= 0 && !f.body.mantling, cmd.reload};
     const int shots = updateWeapon(f.gun(), f.weapon(), trigger, kStep);
     for (int i = 0; i < shots; ++i) fireShot(id, cmd.ads);
+    // A power weapon is thrown away when it runs dry.
+    if (f.weapon().pickup && f.gun().ammo == 0) {
+        f.gun().reloadTimer = 0;
+        f.carryingLongshot = false;
+        f.activeGun = f.lastGun == kLongshot ? 0 : f.lastGun;
+        f.lastGun = f.activeGun == 0 ? 1 : 0;
+        f.swapTimer = kSwapSeconds;
+    }
+}
+
+void World::giveLongshot(int id) {
+    Fighter& f = fighters[static_cast<std::size_t>(id)];
+    f.carryingLongshot = true;
+    f.guns[static_cast<std::size_t>(kLongshot)] = WeaponState{};
+    f.guns[static_cast<std::size_t>(kLongshot)].ammo = weapons()[static_cast<std::size_t>(kLongshot)].magazine;
+    if (f.activeGun != kLongshot) {
+        f.gun().reloadTimer = 0;
+        f.lastGun = f.activeGun;
+        f.activeGun = kLongshot;
+        f.swapTimer = kSwapSeconds;
+    }
 }
 
 void World::fireShot(int id, bool ads) {

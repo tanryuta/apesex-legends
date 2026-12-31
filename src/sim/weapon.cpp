@@ -71,7 +71,27 @@ const std::vector<WeaponDef>& weapons() {
         scatter.falloffEnd = 20;
         scatter.falloffMinimum = 0.5f;
 
-        return std::vector<WeaponDef>{carbine, smg, scatter};
+        // The power weapon on the Packhouse roof. Two body shots or one headshot kills, but
+        // hip fire is wild and it holds four rounds, so it has to be taken and then used well.
+        WeaponDef longshot;
+        longshot.name = "Longshot";
+        longshot.pickup = true;
+        longshot.damage = 95;
+        longshot.headMultiplier = 1.9f;
+        longshot.roundsPerMinute = 48;
+        longshot.magazine = 4;
+        longshot.reloadSeconds = 3;
+        longshot.projectileSpeed = 600;
+        longshot.projectileGravity = 3;
+        longshot.hipSpread = 5;
+        longshot.firstShotHipScale = 1;
+        longshot.airborneSpreadScale = 1.5f;
+        longshot.recoil = buildPattern({{4, 3.5f, 0.0f}});
+        longshot.recoveryDelay = 0.1f;
+        longshot.recoveryRate = 6;
+        longshot.patternReset = 1.5f;
+
+        return std::vector<WeaponDef>{carbine, smg, scatter, longshot};
     }();
     return defs;
 }

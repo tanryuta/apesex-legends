@@ -118,8 +118,8 @@ public:
     explicit PlayerInput(float yaw) : yaw_(yaw) {}
 
     // Call once per drawn frame.
-    void poll(bool zoomed) {
-        const float sensitivity = (zoomed ? 0.0013f : 0.0022f) * scale;
+    void poll(bool zoomed, bool scoped) {
+        const float sensitivity = (scoped ? 0.0006f : zoomed ? 0.0013f : 0.0022f) * scale;
         const Vector2 mouse = GetMouseDelta();
         yaw_ = sim::wrapAngle(yaw_ + mouse.x * sensitivity);
         pitch_ = std::clamp(pitch_ - mouse.y * sensitivity, sim::radians(-89), sim::radians(89));
@@ -132,6 +132,7 @@ public:
         if (IsKeyPressed(KEY_ONE)) select_ = 0;
         if (IsKeyPressed(KEY_TWO)) select_ = 1;
         if (IsKeyPressed(KEY_THREE)) select_ = 2;
+        if (IsKeyPressed(KEY_FOUR)) select_ = sim::kLongshot;
         if (IsKeyPressed(KEY_Q)) select_ = kSwapBack;
     }
 
@@ -279,6 +280,7 @@ void drawPattern(const sim::Fighter& f, float fovy) {
 
 struct Hud {
     float hitMarker = 0, fovy = 60, techAge = 99;
+    bool scoped = false;  // looking down the Longshot's scope
     bool headshot = false, ads = false, showPattern = false, help = true;
     double stepMicroseconds = 0;
     std::string tech, prompt;
@@ -287,6 +289,16 @@ struct Hud {
 void drawSelf(const sim::Fighter& f, const Hud& hud) {
     const int w = GetScreenWidth(), h = GetScreenHeight(), cx = w / 2, cy = h / 2;
     if (hud.showPattern && f.health.alive()) drawPattern(f, hud.fovy);
+    if (hud.scoped && hud.fovy < 40) {
+        // The scope: a round window with a fine cross, black outside it.
+        const float r = static_cast<float>(h) * 0.46f;
+        DrawRing({static_cast<float>(cx), static_cast<float>(cy)}, r, static_cast<float>(w), 0, 360, 72, BLACK);
+        DrawRing({static_cast<float>(cx), static_cast<float>(cy)}, r - 6, r, 0, 360, 72, Color{40, 34, 20, 255});
+        DrawRectangle(cx - static_cast<int>(r), cy, static_cast<int>(2 * r), 1, BLACK);
+        DrawRectangle(cx, cy - static_cast<int>(r), 1, static_cast<int>(2 * r), BLACK);
+        DrawRectangle(cx - 60, cy - 1, 120, 3, BLACK);
+        DrawRectangle(cx - 1, cy, 3, 60, BLACK);
+    }
     const float speed = sim::length(sim::horizontal(f.body.velocity));
     const int gap = hud.ads ? 3 : 8 + static_cast<int>(std::min(8.0f, speed));
     for (const int s : {-1, 1}) {
@@ -323,8 +335,8 @@ void drawSelf(const sim::Fighter& f, const Hud& hud) {
     const std::string ammo = reloading ? "RELOADING" : TextFormat("%d / %d", f.gun().ammo, f.weapon().magazine);
     DrawRectangle(w - 250, h - 116, 230, 96, Color{10, 14, 20, 130});
     text(ammo.c_str(), w - 36 - MeasureText(ammo.c_str(), 34), h - 64, 34, RAYWHITE);
-    static const char* const kGunNames[] = {"Carbine  [1]", "SMG  [2]", "Scattergun  [3]"};
-    const char* gunName = kGunNames[std::clamp(f.activeGun, 0, 2)];
+    static const char* const kGunNames[] = {"Carbine  [1]", "SMG  [2]", "Scattergun  [3]", "LONGSHOT  [4]"};
+    const char* gunName = kGunNames[std::clamp(f.activeGun, 0, 3)];
     text(gunName, w - 36 - MeasureText(gunName, 20), h - 100, 20, Color{200, 206, 214, 255});
 
     if (!hud.prompt.empty()) text(hud.prompt.c_str(), cx, cy + 40, 22, RAYWHITE, true);
@@ -378,15 +390,46 @@ void drawFeed(const sim::Match& m, int player) {
     for (auto it = m.feed.rbegin(); it != m.feed.rend() && shown < 5; ++it, ++shown) {
         if (m.matchTime - it->time > 7) break;
         const char* a = nameOf(it->attacker, it->attacker == player);
+        if (it->victim < 0) {  // a Longshot pickup
+            const char* took = "  took the Longshot";
+            const int aw = MeasureText(a, 18), tw = MeasureText(took, 18);
+            const int x = w - 24 - aw - tw;
+            DrawRectangle(x - 8, y - 4, aw + tw + 16, 26, Color{10, 14, 20, 140});
+            text(a, x, y, 18, models::teamColour(m.teamOf(it->attacker)), false, false);
+            text(took, x + aw, y, 18, Color{255, 214, 90, 255}, false, false);
+            y += 30;
+            continue;
+        }
         const char* v = nameOf(it->victim, it->victim == player);
-        const char* mid = it->headshot ? "  >> " : "  > ";
-        const int aw = MeasureText(a, 18), mw = MeasureText(mid, 18), vw = MeasureText(v, 18);
+        const std::string mid = std::string("  ") + sim::weapons()[static_cast<std::size_t>(it->gun)].name +
+                                (it->headshot ? " (head)  " : "  ");
+        const int aw = MeasureText(a, 18), mw = MeasureText(mid.c_str(), 18), vw = MeasureText(v, 18);
         int x = w - 24 - aw - mw - vw;
         DrawRectangle(x - 8, y - 4, aw + mw + vw + 16, 26, Color{10, 14, 20, 140});
         text(a, x, y, 18, models::teamColour(m.teamOf(it->attacker)), false, false);
-        text(mid, x += aw, y, 18, it->headshot ? Color{255, 210, 80, 255} : RAYWHITE, false, false);
+        text(mid.c_str(), x += aw, y, 18, it->headshot ? Color{255, 210, 80, 255} : Color{200, 206, 214, 255}, false,
+             false);
         text(v, x += mw, y, 18, models::teamColour(m.teamOf(it->victim)), false, false);
         y += 30;
+    }
+}
+
+// Under the zone line: where the Longshot is.
+void drawLongshotStatus(const sim::Match& m, int player) {
+    if (m.phase != sim::Phase::Live || gFreeRoam) return;
+    const int cx = GetScreenWidth() / 2, y = m.zoneOpen() ? 122 : 104;
+    const Color gold{255, 214, 90, 255};
+    if (m.longshot == sim::Match::Longshot::Waiting) {
+        const int n = static_cast<int>(std::ceil(m.config.longshotAt - m.roundClock));
+        text(TextFormat("Longshot on the roof in %d", n), cx, y, 16, gold, true);
+    } else if (m.longshot == sim::Match::Longshot::Ready) {
+        text("LONGSHOT ON THE ROOF", cx, y, 18, gold, true);
+    } else if (m.longshotTakenBy >= 0) {
+        const sim::Fighter& f = m.world.fighters[static_cast<std::size_t>(m.longshotTakenBy)];
+        if (!f.carryingLongshot || !f.health.alive()) return;
+        const bool mine = m.longshotTakenBy == player;
+        text(mine ? "You have the Longshot: 4 rounds, aim down sights" : TextFormat("%s has the Longshot", nameOf(m.longshotTakenBy, false)),
+             cx, y, 16, models::teamColour(f.team), true);
     }
 }
 
@@ -429,7 +472,7 @@ void drawBanner(const sim::Match& m, int myTeam) {
 
 void drawHelp() {
     const char* lines[] = {
-        "WASD move   SHIFT sprint   CTRL or C slide   SPACE or wheel down jump   E doors and ropes   R reload   1 2 3 Q guns",
+        "WASD move   SHIFT sprint   CTRL or C slide   SPACE or wheel down jump   E doors and ropes   R reload   1 2 3 4 Q guns",
         "Air strafe: hold A or D and turn the mouse the same way.   Tap strafe: tap W (or wheel up) in the air and turn.",
         "Wall bounce: jump just after you hit a wall, or let go of W and jump as a mantle starts.   Mantle jump: jump at the top.",
         "P spray pattern   H hide this   [ ] mouse sensitivity   ESC pause",
@@ -483,24 +526,26 @@ void saveShowcase(Scene& s, const std::string& file) {
 }
 
 void saveGuns(Scene& s, const std::string& file) {
-    const Vec3 eye{0.05f, 0.05f, 1.7f};
+    const Vec3 eye{0.1f, -0.12f, 2.2f};
     for (int frame = 0; frame < 3; ++frame) {
         Camera3D camera{};
         camera.position = gfx::rl(eye);
-        camera.target = {0.05f, 0.0f, 0};
+        camera.target = {0.1f, -0.16f, 0};
         camera.up = {0, 1, 0};
         camera.fovy = 36;
         BeginDrawing();
         ClearBackground(Color{62, 72, 86, 255});
         BeginMode3D(camera);
         s.kit.begin(eye, kSky, 0.0f);
-        models::drawGun(s.kit, 0, {-0.12f, 0.3f, 0}, {1, 0, 0}, {0, 1, 0});
-        models::drawGun(s.kit, 1, {-0.02f, -0.06f, 0}, {1, 0, 0}, {0, 1, 0});
-        models::drawGun(s.kit, 2, {-0.07f, -0.36f, 0}, {1, 0, 0}, {0, 1, 0});
+        models::drawGun(s.kit, 0, {0.0f, 0.3f, 0}, {1, 0, 0}, {0, 1, 0});
+        models::drawGun(s.kit, 1, {0.1f, -0.06f, 0}, {1, 0, 0}, {0, 1, 0});
+        models::drawGun(s.kit, 2, {0.05f, -0.36f, 0}, {1, 0, 0}, {0, 1, 0});
+        models::drawGun(s.kit, sim::kLongshot, {-0.1f, -0.66f, 0}, {1, 0, 0}, {0, 1, 0});
         EndMode3D();
-        text("Carbine: 28 rounds in a banana magazine", 40, 36, 22, RAYWHITE);
-        text("SMG: suppressed, folding stock, 27 rounds", 40, GetScreenHeight() / 2 - 40, 22, RAYWHITE);
-        text("Scattergun: coconut pump, 5 shells, 9 pellets", 40, GetScreenHeight() - 64, 22, RAYWHITE);
+        text("Carbine: 28 rounds in a banana magazine", 40, 40, 20, RAYWHITE);
+        text("SMG: suppressed, folding stock, 27 rounds", 40, GetScreenHeight() * 33 / 100, 20, RAYWHITE);
+        text("Scattergun: coconut pump, 5 shells, 9 pellets", 40, GetScreenHeight() * 55 / 100, 20, RAYWHITE);
+        text("Longshot: the power weapon on the roof, 4 rounds", 40, GetScreenHeight() * 72 / 100, 20, RAYWHITE);
         EndDrawing();
     }
     savePicture(file);
@@ -613,7 +658,9 @@ int main(int argc, char** argv) {
         sensitivityToast += GetFrameTime();
         const float frameTime = paused ? 0.0f : fixedSteps ? sim::kStep : GetFrameTime();
         time += frameTime;
-        if (!watching && !paused) input.poll(IsMouseButtonDown(MOUSE_BUTTON_RIGHT));
+        if (!watching && !paused)
+            input.poll(IsMouseButtonDown(MOUSE_BUTTON_RIGHT),
+                       IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && world().fighters[kPlayer].activeGun == sim::kLongshot);
         if (IsKeyPressed(KEY_P)) hud.showPattern = !hud.showPattern;
         if (IsKeyPressed(KEY_H)) hud.help = !hud.help;
         if (match && match->phase == sim::Phase::MatchOver && IsKeyPressed(KEY_ENTER)) {
@@ -695,7 +742,8 @@ int main(int argc, char** argv) {
             for (std::size_t i = 0; i < w.fighters.size(); ++i) {
                 const sim::Fighter& f = w.fighters[i];
                 if (f.stats.shotsFired > shotsBefore[i]) {
-                    const Sfx gun = f.activeGun == 0 ? Sfx::Carbine : f.activeGun == 1 ? Sfx::Smg : Sfx::Scatter;
+                    static const Sfx kShotSounds[] = {Sfx::Carbine, Sfx::Smg, Sfx::Scatter, Sfx::Longshot};
+                    const Sfx gun = kShotSounds[std::clamp(f.activeGun, 0, 3)];
                     if (static_cast<int>(i) == me) scene.sound.play(gun, 0.55f);
                     else scene.sound.playAt(gun, f.body.eye(), ear.body.eye(), ear.yaw, 0.9f);
                 }
@@ -794,7 +842,8 @@ int main(int argc, char** argv) {
         // Camera feel. The view widens a little with speed, leans into strafes, and dips on a
         // hard landing. All of it is drawing only: aim and hit boxes never move.
         const float speed = sim::length(sim::horizontal(view.body.velocity));
-        const float wantFov = hud.ads ? 62.0f : 95.0f + std::clamp((speed - 7.2f) * 1.3f, 0.0f, 9.0f);
+        hud.scoped = hud.ads && view.activeGun == sim::kLongshot && view.swapTimer <= 0;
+        const float wantFov = hud.scoped ? 26.0f : hud.ads ? 62.0f : 95.0f + std::clamp((speed - 7.2f) * 1.3f, 0.0f, 9.0f);
         fov += (wantFov - fov) * std::min(1.0f, 8.0f * frameTime);
         const float lateral = sim::dot(view.body.velocity, sim::rightFrom(view.yaw));
         const float wantRoll = std::clamp(-lateral * 0.004f, -0.045f, 0.045f) * (view.body.grounded ? 0.6f : 1.0f);
@@ -836,6 +885,16 @@ int main(int argc, char** argv) {
         scene.level.draw(scene.kit, w, time);
         if (match && match->zoneOpen())
             scene.level.drawZone(scene.kit, map.zoneCentre, map.zoneRadius, match->zoneHolder(), time);
+        if (match && match->longshot == sim::Match::Longshot::Ready) {
+            // The Longshot floats and turns over a gold ring until someone takes it.
+            const Vec3 at = map.longshotSpot + Vec3{0, 1.0f + 0.08f * std::sin(time * 2.5f), 0};
+            const Vec3 f = sim::forwardFrom(time * 1.2f, 0);
+            models::drawGun(scene.kit, sim::kLongshot, at - f * 0.3f, f, {0, 1, 0});
+            scene.kit.ring(map.longshotSpot + Vec3{0, 0.04f, 0}, {0, 1, 0}, 0.9f, 0.05f, Color{255, 214, 90, 255},
+                           {0, 0, 0.9f, 0});
+            scene.kit.rod(map.longshotSpot, map.longshotSpot + Vec3{0, 6, 0}, 0.04f, Color{255, 214, 90, 255},
+                          {0, 0, 1.0f, 0});  // a beam you can see from the yard
+        }
         for (std::size_t i = 0; i < w.fighters.size(); ++i) {
             const sim::Fighter& f = w.fighters[i];
             if ((static_cast<int>(i) == viewer && !overview && !options.chase) || !f.health.alive()) continue;
@@ -850,7 +909,7 @@ int main(int argc, char** argv) {
             scene.kit.sphere({{r, 0, 0}, {0, r, 0}, {0, 0, r}, m.position},
                              Color{255, 226, 150, static_cast<unsigned char>(255 * (1 - m.age / 0.15f))}, {0, 0, 1, 0});
         }
-        if (!overview && !options.chase && view.health.alive() && view.body.rope < 0) {
+        if (!overview && !options.chase && view.health.alive() && view.body.rope < 0 && !(hud.scoped && ads > 0.8f)) {
             rlDrawRenderBatchActive();
             glClear(kDepthBufferBit);
             const Look& l = looks[static_cast<std::size_t>(viewer)];
@@ -875,6 +934,7 @@ int main(int argc, char** argv) {
             if (match) {
                 drawScoreboard(*match, self.team);
                 drawFeed(*match, watching ? -1 : kPlayer);
+                drawLongshotStatus(*match, watching ? -1 : kPlayer);
                 drawBanner(*match, self.team);
                 if (viewer != me)
                     text(TextFormat("You're out. Watching %s (click to switch)", nameOf(viewer, false)),

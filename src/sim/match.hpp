@@ -18,6 +18,7 @@ struct MatchConfig {
     float zoneOpensAt = 40;       // seconds into the round
     float captureSeconds = 5;     // in the zone alone for this long
     float roundOverSeconds = 4;
+    float longshotAt = 4;         // seconds into the round the Longshot appears on the roof
     // Bot skill: how far their aim wanders (degrees) and how long they take to react (s).
     float botAimError = 1.5f;
     float botReaction = 0.32f;
@@ -27,9 +28,10 @@ enum class Phase { Countdown, Live, RoundOver, MatchOver };
 enum class RoundEnd { None, Elimination, Zone, Time, Draw };
 
 struct KillFeedItem {
-    int attacker = 0, victim = 0;
+    int attacker = 0, victim = 0;  // victim -1: attacker picked up the Longshot
     bool headshot = false;
     float time = 0;  // match time
+    int gun = 0;     // what the attacker was holding
 };
 
 class Match {
@@ -65,6 +67,8 @@ public:
     int lastWinner = -1;     // -1 for a draw
     RoundEnd lastEnd = RoundEnd::None;
     std::vector<KillFeedItem> feed;
+    enum class Longshot { Waiting, Ready, Taken } longshot = Longshot::Waiting;
+    int longshotTakenBy = -1;
     std::array<std::vector<Sighting>, 2> intel;  // [team][fighter]
     std::vector<Command> commands;               // what each fighter did this step
 
@@ -73,6 +77,7 @@ private:
     void endRound(int winner, RoundEnd why);
     void updateIntel();
     void updateZone();
+    void updateLongshot();
 
     std::vector<std::unique_ptr<ArenaBot>> bots_;
 };

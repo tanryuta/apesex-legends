@@ -49,7 +49,8 @@ struct Fighter {
     Health health;
     float yaw = 0, pitch = 0;
     float recoilYaw = 0, recoilPitch = 0;  // added on top of aim, fades away
-    std::array<WeaponState, 3> guns;  // Carbine, SMG, Scattergun
+    std::array<WeaponState, 4> guns;  // Carbine, SMG, Scattergun, Longshot
+    bool carryingLongshot = false;     // slot 3 only works while you hold the pickup
     int lastGun = 1;                   // what Q swaps back to
     int activeGun = 0;
     float swapTimer = 0;
@@ -95,6 +96,8 @@ public:
 
     int addFighter(int team, Vec3 position, float yaw, int gun = 0);
     void respawn(int id, Vec3 position, float yaw);
+    // Hands fighter `id` a full Longshot and switches to it.
+    void giveLongshot(int id);
 
     // commands[i] drives fighters[i].
     void step(const std::vector<Command>& commands);

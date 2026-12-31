@@ -261,6 +261,7 @@ ArenaMap makeBananaworks() {
     for (const Vec3 p : m.spawns[0]) m.spawns[1].push_back(turned(p));
     m.spawnYaw = {kPi / 2, -kPi / 2};  // facing the Packhouse
     m.zoneCentre = {0, kFloor, 0};
+    m.longshotSpot = {0, kRoof, 0};  // the middle of the roof, the same climb for both teams
     return m;
 }
 

@@ -70,6 +70,8 @@ void Match::startRound() {
     }
     for (auto& team : intel) team.assign(world.fighters.size(), Sighting{});
     capture = {0, 0};
+    longshot = Longshot::Waiting;
+    longshotTakenBy = -1;
     roundClock = 0;
     phase = Phase::Countdown;
     phaseTime = 0;
@@ -120,6 +122,21 @@ void Match::updateZone() {
         if (capture[static_cast<std::size_t>(holder)] >= config.captureSeconds) endRound(holder, RoundEnd::Zone);
 }
 
+void Match::updateLongshot() {
+    if (longshot == Longshot::Waiting && roundClock >= config.longshotAt) longshot = Longshot::Ready;
+    if (longshot != Longshot::Ready) return;
+    for (std::size_t i = 0; i < world.fighters.size(); ++i) {
+        const Fighter& f = world.fighters[i];
+        const Vec3 d = f.body.position - map.longshotSpot;
+        if (!f.health.alive() || length(horizontal(d)) > 1.0f || std::fabs(d.y) > 1.2f) continue;
+        world.giveLongshot(static_cast<int>(i));
+        longshot = Longshot::Taken;
+        longshotTakenBy = static_cast<int>(i);
+        feed.push_back({static_cast<int>(i), -1, false, matchTime, kLongshot});
+        return;
+    }
+}
+
 void Match::step(const std::vector<Command>& human) {
     for (std::size_t i = 0; i < world.fighters.size(); ++i) {
         if (!bots_[i]) {
@@ -133,6 +150,8 @@ void Match::step(const std::vector<Command>& human) {
         orders.push = lane(slot, team, roundClock > 22);
         // The zone matters once it's open, unless this team already holds it alone.
         if (zoneOpen() && zoneHolder() != team) orders.zone = map.zoneCentre + Vec3{0, 0, slot == 1 ? 2.5f : -2.5f};
+        // One bot a team climbs for the Longshot a little before it appears.
+        if (slot == 2 && longshot != Longshot::Taken && roundClock > config.longshotAt - 6) orders.pickup = map.longshotSpot;
         commands[i] = bots_[i]->think(world, static_cast<int>(i), *nav, orders);
     }
     if (phase == Phase::Countdown) {
@@ -152,7 +171,9 @@ void Match::step(const std::vector<Command>& human) {
     matchTime += kStep;
     phaseTime += kStep;
     for (const HitEvent& hit : world.hits)
-        if (hit.killed) feed.push_back({hit.attacker, hit.victim, hit.headshot, matchTime});
+        if (hit.killed)
+            feed.push_back({hit.attacker, hit.victim, hit.headshot, matchTime,
+                            world.fighters[static_cast<std::size_t>(hit.attacker)].activeGun});
 
     switch (phase) {
     case Phase::Countdown:
@@ -165,6 +186,7 @@ void Match::step(const std::vector<Command>& human) {
         roundClock += kStep;
         updateIntel();
         updateZone();
+        updateLongshot();
         if (phase != Phase::Live) break;
         const int a0 = aliveOn(0), a1 = aliveOn(1);
         if (a0 == 0 || a1 == 0) {

@@ -48,6 +48,8 @@ struct WeaponDef {
     // Pellet guns fire several projectiles per shot in a fixed ring, the same every time,
     // so a close blast can be learned as well as a spray. damage is per pellet.
     int pellets = 1;
+    // A power weapon is picked up, not carried: one magazine, no reload, dropped when empty.
+    bool pickup = false;
     float pelletSpread = 0;  // degrees from the centre to the ring
 
     // Used by Exercise 2.
@@ -58,6 +60,7 @@ struct WeaponDef {
 };
 
 const std::vector<WeaponDef>& weapons();
+inline constexpr int kLongshot = 3;  // the index of the power weapon in weapons()
 
 struct WeaponState {
     int ammo = 0;

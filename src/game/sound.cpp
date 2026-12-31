@@ -56,6 +56,11 @@ Wave make(Sfx s) {
                 if (t > at) v += 0.35f * n.dull(0.4f) * decay(t - at, 90);
             return v;
         });
+    case Sfx::Longshot:  // a hard crack and a long rolling echo
+        return synth(1.1f, [n](float t) mutable {
+            return 0.9f * n.dull(0.85f) * decay(t, 30) + 0.5f * sine(48 - 20 * t, t) * decay(t, 6) +
+                   0.22f * n.dull(0.05f) * decay(t, 3.2f) * (0.6f + 0.4f * sine(3, t));
+        });
     case Sfx::Hit:
         return synth(0.06f, [](float t) { return 0.5f * sine(1900, t) * decay(t, 70); });
     case Sfx::Headshot:
@@ -163,7 +168,7 @@ void Sounds::playAt(Sfx s, sim::Vec3 where, sim::Vec3 listener, float listenerYa
 }
 
 void Sounds::exportAll(const char* folder) {
-    static const char* names[] = {"carbine", "smg", "scattergun", "hit", "headshot", "kill", "step", "jump", "land",
+    static const char* names[] = {"carbine", "smg", "scattergun", "longshot", "hit", "headshot", "kill", "step", "jump", "land",
                                   "door", "rope", "tech", "round_start", "round_won", "round_lost"};
     for (std::size_t i = 0; i < static_cast<std::size_t>(Sfx::Count); ++i) {
         Wave w = make(static_cast<Sfx>(i));
