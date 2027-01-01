@@ -120,7 +120,14 @@ where they are; walking is quieter than sprinting, and crouching is silent.
 
 ![In a match](docs/hud.png)
 
-![Choosing a loadout](docs/loadout.png)
+![Choosing a loadout, with the cursor on the Hand Cannon](docs/loadout.png)
+
+The loadout menu is a grid of weapon tiles: sidearms on the left, primaries on the right, the
+banana underneath. Click a tile to carry it; what you carry has a gold frame. Point at any tile
+and the panel on the right explains that weapon: what kind it is, bars for damage, fire rate,
+range and mobility, the shots it takes to knock someone out, its full-damage distance, magazine
+and reload, and a few lines on how to use it. The numbers are read from the weapon, so they stay
+right when it is tuned.
 
 ![Each kill in a round adds a banana to the banner](docs/kill_banner.png)
 
@@ -158,6 +165,7 @@ add them after the path in a shortcut's Target box.
     apesex_legends --gun 2                 start holding the Scattergun (0 to 7, as in weapon.hpp)
     apesex_legends --pick 1 --pick 6       start with the SMG and the Hand Cannon
     apesex_legends --nomenu                don't open the loadout menu
+    apesex_legends --hover 6               show the Hand Cannon's details in the loadout menu (for pictures)
     apesex_legends --ads                   hold aim, for pictures of the sights
     apesex_legends --overview F.png        the whole map from above
     apesex_legends --demo --shot F.png 600 a picture after 600 frames

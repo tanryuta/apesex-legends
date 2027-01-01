@@ -19,6 +19,7 @@ struct Options {
     int gun = -1;                // start holding this weapon
     std::vector<int> picks;       // chosen for you at the start
     bool loadoutMenu = true;         // open the loadout menu by itself each round
+    int hover = -1;              // show this weapon's details in the loadout menu, as if hovered
     bool ads = false;            // hold aim
     bool pattern = false;        // show the spray pattern
     std::string shotFile;        // save a picture here...

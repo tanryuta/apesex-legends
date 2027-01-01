@@ -219,7 +219,7 @@ bool play(Stage& stage, const Options& options) {
         hud.choosing = choosing && !paused;
         if (!paused) drawHud(session, feedback, stage.scene, settings, hud);
         if (hud.choosing)
-            if (const int gun = drawLoadoutMenu(session, stage.scene, settings); gun >= 0) input.choose(gun);
+            if (const int gun = drawLoadoutMenu(session, stage.scene, settings, options.hover); gun >= 0) input.choose(gun);
         if (noticeAge < 1.5f)
             ui::label(TextFormat("Mouse speed %.2f", static_cast<double>(settings.sensitivity)), ui::width() / 2, 460, 22);
         if (debug && !paused) drawDebug(session, viewer, timing);

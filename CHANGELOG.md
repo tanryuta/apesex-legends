@@ -2,6 +2,18 @@
 
 Newest first. "Measured" numbers come from `match_sim`, which plays bots against bots.
 
+## Unreleased: a new loadout menu
+
+- **The loadout menu is a grid of weapon tiles**, one column for sidearms and one for primaries,
+  with the banana in a strip underneath. The one-line descriptions on each card are gone.
+- **Pointing at a tile explains the weapon** in a panel on the right: its kind and firing mode,
+  bars for damage, fire rate, range and mobility, shots to knock out (body and head), full-damage
+  distance, magazine and reload, and a short paragraph on how to use it. With nothing under the
+  cursor it shows your primary. The numbers come from `WeaponDef`, so tuning a weapon updates
+  them; only the paragraph is written by hand, in `howItWorks()` in `hud.cpp`.
+- Option: `--hover N` shows weapon N's panel as if the cursor were on it, for pictures.
+- No weapon numbers changed.
+
 ## Unreleased: falloff, run speeds and free weapons
 
 Every number is in `docs/TUNING.md`.
