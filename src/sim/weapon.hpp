@@ -45,6 +45,9 @@ struct WeaponDef {
     float adsSpread = 0;            // keep at 0 for a fully learnable spray
     float firstShotHipScale = 0.5f; // the first hip-fire shot of a burst is tighter
     float airborneSpreadScale = 1.6f;
+    // Seconds to bring the sight up to the eye. On the way, the hip-fire cone shrinks to
+    // adsSpread, as it does in Apex Legends: a shot taken half way up is half way accurate.
+    float adsSeconds = 0.22f;
 
     // Recoil. The pattern only plays while you hold the trigger; nothing random touches it.
     std::vector<RecoilKick> recoil; // one kick per shot; the last one repeats if you run out

@@ -184,6 +184,7 @@ void World::respawn(int id, Vec3 position, float yaw) {
     f.activeGun = f.primary = f.stowedPrimary;
     f.lastGun = f.secondary;
     f.equippedFrom = -1;
+    f.aim = 0;
     f.sinceEquip = 0;
     f.sinceSwing = 1000;
     f.swingLanded = true;
@@ -377,6 +378,7 @@ void World::updateMelee() {
         FighterStats& stats = fighters[static_cast<std::size_t>(attacker)].stats;
         const float damage = applyDamage(target.health, kMelee.damage);
         if (damage <= 0) continue;  // someone else's swing got there first
+        target.recoilPitch += radians(std::min(kFlinch.most, damage * kFlinch.perDamage));
         const bool killed = !target.health.alive();
         stats.damageDealt += damage;
         stats.kills += killed ? 1 : 0;
@@ -416,6 +418,10 @@ void World::updateFighter(int id, const Command& cmd) {
     f.sinceSwing += kStep;
     if (cmd.selectWeapon >= 0 && cmd.selectWeapon != f.activeGun && f.owns(cmd.selectWeapon)) draw(f, cmd.selectWeapon);
     f.swapTimer = std::max(0.0f, f.swapTimer - kStep);
+    // Raising the sight takes the weapon's adsSeconds; lowering it, two thirds of that.
+    const bool raising = cmd.ads && !f.weapon().melee && f.swapTimer <= 0 && !f.body.mantling;
+    const float rate = kStep / std::max(0.01f, f.weapon().adsSeconds);
+    f.aim = std::clamp(f.aim + (raising ? rate : -1.5f * rate), 0.0f, 1.0f);
 
     // Recoil only drifts back once you stop shooting. While the trigger is held nothing
     // pulls the view back, so the n-th shot of a spray always lands at the same place
@@ -455,8 +461,9 @@ void World::fireShot(int id, bool ads) {
 
     // Hip fire is a random cone: tighter for the first shot of a burst, wider in the air.
     // sqrt() spreads shots evenly over the circle; without it they bunch in the middle.
-    float spread = ads ? def.adsSpread : def.hipSpread;
-    if (!ads && f.gun().burstIndex == 0) spread *= def.firstShotHipScale;
+    float hip = def.hipSpread;
+    if (f.gun().burstIndex == 0) hip *= def.firstShotHipScale;
+    float spread = ads ? hip + (def.adsSpread - hip) * f.aim : hip;
     if (!f.body.grounded) spread *= def.airborneSpreadScale;
     if (f.body.grounded) spread += def.moveSpread * length(horizontal(f.body.velocity));
     const float radius = radians(spread) * std::sqrt(rng_.unit());
@@ -532,6 +539,7 @@ bool World::advance(Projectile& p) {
             float damage = p.weapon->damage * (headshot ? p.weapon->headMultiplier : 1.0f) * falloff;
             damage = applyDamage(target.health, damage);
             if (damage <= 0) return false;  // guarded: the shot stops, and does nothing
+            target.recoilPitch += radians(std::min(kFlinch.most, damage * kFlinch.perDamage));
             const bool killed = !target.health.alive();
             attacker.damageDealt += damage;
             ++attacker.shotsHit;

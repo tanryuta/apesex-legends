@@ -34,6 +34,7 @@ const char* techName(Tech t) {
     case Tech::WallBounce: return "wall bounce";
     case Tech::MantleJump: return "mantle jump";
     case Tech::RopeJump: return "rope jump";
+    case Tech::Superglide: return "superglide";
     default: return "none";
     }
 }

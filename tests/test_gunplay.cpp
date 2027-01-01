@@ -95,7 +95,7 @@ std::vector<ShotAngle> spray(int gun, bool ads, std::uint64_t seed, int bursts =
     std::vector<ShotAngle> shots;
     std::vector<Command> commands(2);
     commands[0].ads = ads;
-    for (int i = 0; i < 6; ++i) w.step(commands);  // land and settle
+    for (int i = 0; i < 30; ++i) w.step(commands);  // land, settle and raise the sight
     for (int burst = 0; burst < bursts; ++burst) {
         const int steps = static_cast<int>((def.shotInterval() * def.magazine + 0.2f) / kStep);
         for (int i = 0; i < steps; ++i) {
@@ -298,4 +298,50 @@ TEST_CASE("weapon: what you hold sets how fast you run, and switching can't chea
     CHECK(speedOf(w.fighters[0].body) == Approx(sprint * weaponAt(kCarbine).runSpeed).epsilon(0.01));
     for (int i = 0; i < 60; ++i) w.step({c});
     CHECK(speedOf(w.fighters[0].body) == Approx(sprint * weaponAt(kBanana).runSpeed).epsilon(0.01));
+}
+
+TEST_CASE("gunplay: raising the sight takes the weapon's ADS time, and lowering it is quicker") {
+    World w(makeDuelField(), 1);
+    w.addFighter(0, {0, 0.01f, 0}, 0, kCarbine);
+    std::vector<Command> c(1);
+    for (int i = 0; i < 30; ++i) w.step(c);  // land, and finish drawing
+    c[0].ads = true;
+    const float ads = weaponAt(kCarbine).adsSeconds;
+    const int half = static_cast<int>(ads / 2 / kStep + 0.5f);
+    for (int i = 0; i < half; ++i) w.step(c);
+    CHECK(w.fighters[0].aim == Approx(0.5f).epsilon(0.1));
+    for (int i = 0; i < half + 1; ++i) w.step(c);
+    CHECK(w.fighters[0].aim == 1);
+    c[0].ads = false;
+    for (int i = 0; i < static_cast<int>(ads / 1.5f / kStep) + 1; ++i) w.step(c);
+    CHECK(w.fighters[0].aim == 0);
+    // The banana has no sight.
+    w.draw(w.fighters[0], kBanana);
+    c[0].ads = true;
+    for (int i = 0; i < 60; ++i) w.step(c);
+    CHECK(w.fighters[0].aim == 0);
+}
+
+TEST_CASE("gunplay: being hit nudges your view up (flinch), and it settles again") {
+    World w(makeDuelField(), 1);
+    w.addFighter(0, {0, 0.01f, 0}, 0, kCarbine);
+    w.addFighter(1, {0, 0.01f, -6}, 0, kCarbine);  // in front of fighter 0, facing away
+    std::vector<Command> c(2);
+    c[0].yaw = 0;  // facing -Z, at fighter 1
+    for (int i = 0; i < 30; ++i) w.step(c);
+    CHECK(w.fighters[1].recoilPitch == 0);
+    c[0].fire = true;
+    c[0].ads = true;
+    bool hit = false;
+    for (int i = 0; i < 60 && !hit; ++i) {
+        w.step(c);
+        hit = !w.hits.empty();
+    }
+    REQUIRE(hit);
+    const float kick = w.fighters[1].recoilPitch;
+    CHECK(kick > 0);
+    CHECK(kick <= radians(kFlinch.most) + 1e-5f);
+    c[0].fire = false;
+    for (int i = 0; i < 120; ++i) w.step(c);
+    CHECK(std::fabs(w.fighters[1].recoilPitch) < kick * 0.05f);
 }

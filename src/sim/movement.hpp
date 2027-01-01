@@ -20,17 +20,20 @@ struct Command {
 // Every number that changes how movement feels, in one place. docs/MOVEMENT_AND_GUNPLAY.md
 // explains what each group does and why it has the value it has.
 struct MoveTuning {
+    // Speeds are Apex Legends' own, with a gun out (docs/MOVEMENT_AND_GUNPLAY.md gives the
+    // source): 173.5, 260 and 80 units a second at one inch a unit. Holstered, Apex moves 15%
+    // faster, which is the banana's runSpeed. Marked "est." where no published figure was found.
     // Running
-    float walkSpeed = 4.8f;
-    float sprintSpeed = 7.2f;
-    float crouchSpeed = 2.4f;
-    float adsSpeedScale = 0.6f;
+    float walkSpeed = 4.41f;
+    float sprintSpeed = 6.60f;
+    float crouchSpeed = 2.03f;
+    float adsSpeedScale = 0.6f;  // est.
     float groundAccel = 55;      // m/s^2 towards the speed you are asking for
     float overspeedDecay = 4.0f; // per second; how fast speed above your run speed bleeds off
 
     // Jumping
-    float jumpSpeed = 5.6f;
-    float gravity = 15;
+    float jumpSpeed = 7.24f;     // 285 units a second
+    float gravity = 19.05f;      // est.: 750 units a second squared, the Source-family value
     float coyoteTime = 0.10f;    // you can still jump this long after running off a ledge
     float jumpBuffer = 0.12f;    // a jump pressed this long before landing still happens
 
@@ -56,11 +59,13 @@ struct MoveTuning {
     float wallBounceOut = 5.0f;     // at least this fast away from the wall
     float wallBounceKeep = 0.85f;   // of the speed you hit it with
     float wallBounceUp = 5.4f;
+    float wallBounceMinSpeed = 8.89f;   // whole speed of a bounce: 350 to 484 units a second
+    float wallBounceMaxSpeed = 12.29f;
 
     // Sliding
     float slideMinSpeed = 5.5f;  // must be moving this fast to start a slide
-    float slideBoost = 2.5f;
-    float slideMaxSpeed = 10;    // the boost never pushes you past this
+    float slideBoost = 3.81f;    // 150 units a second
+    float slideMaxSpeed = 10.16f;  // the boost never pushes you past this: 400 units a second
     float slideFriction = 4.0f;  // m/s of speed lost per second
     float slideEndSpeed = 3.0f;
     float slideBoostCooldown = 2;
@@ -73,13 +78,18 @@ struct MoveTuning {
     float mantleMinHeight = 0.5f;   // ledge height above your feet
     float mantleMaxHeight = 1.7f;
     float mantleReach = 0.5f;    // how far ahead of you a ledge can be
-    float mantleClimbSpeed = 4.5f;  // m/s up
+    float mantleClimbSpeed = 5.72f; // m/s up: 225 units a second
     float mantleExitSpeed = 4.0f;   // m/s forward when the climb ends
     // Mantle jump: jump near the top of a climb, holding forward, to launch over the ledge.
     // Let go of forward and jump early in a climb instead, and you wall bounce off it.
     float mantleJumpWindow = 0.45f; // metres below the top where it works
     float mantleJumpForward = 7.5f;
     float mantleJumpUp = 4.6f;
+    // Superglide: jump and crouch together (in the same step, or one straight after the other)
+    // at the top of a climb, and you launch over the ledge far faster than a mantle jump.
+    float superglideSpeed = 13.72f; // about 540 units a second
+    float superglideUp = 3.0f;      // est.
+    float superglideWindow = 0.025f;  // seconds between the two presses: one step at 60 a second
 
     // Ropes and ziplines
     float ropeClimbSpeed = 6.5f;    // vertical ropes always carry you up
@@ -97,7 +107,7 @@ struct MoveTuning {
 };
 
 // A move that only skilled play triggers. The game flashes its name on screen.
-enum class Tech { None, SlideHop, TapStrafe, WallBounce, MantleJump, RopeJump };
+enum class Tech { None, SlideHop, TapStrafe, WallBounce, MantleJump, RopeJump, Superglide };
 
 struct Body {
     Vec3 position;  // centre of the feet
@@ -118,6 +128,9 @@ struct Body {
     Vec3 mantleDirection;
     float mantleForwardLeft = 0;
     float mantleEntrySpeed = 0;  // how fast you were going when the climb started
+    float sinceCrouchPress = 1000;  // seconds, for superglides
+    float sinceMantleJump = 1000;
+    bool crouchPressHeld = false;
 
     // Wall contact, for wall bounces
     Vec3 wallNormal;             // points out of the wall you last hit hard

@@ -51,8 +51,9 @@ PlanScores scorePlans(const Situation& s) {
         at(Plan::Regroup) = 0.60f;
 
     if (s.pickupMine) at(Plan::Pickup) = 0.55f;
-    // Search and destroy: the charge is the round. Enough to beat regrouping, not a fight in view.
-    if (s.objectiveMine) at(Plan::Pickup) = 0.65f;
+    // Search and destroy: the charge is the round. It beats regrouping and an even fight at range,
+    // but not a fight up close or against someone hurt.
+    if (s.objectiveMine) at(Plan::Pickup) = 0.72f;
 
     // Rescue: a third gun is worth more than the Longshot or standing together. Not with an enemy
     // in view, because it means putting the gun away; but once the banana is in hand, keep running

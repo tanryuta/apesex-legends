@@ -160,7 +160,7 @@ Vec3 ArenaBot::follow(const World& world, const Fighter& me, const NavGraph& nav
 
     // Slide-hop down a long, flat, straight run, like a player would.
     const float speed = length(horizontal(body.velocity));
-    if (next_ + 4 < route_.size() && speed > 6.5f) {
+    if (next_ + 4 < route_.size() && speed > 0.9f * world.tuning.sprintSpeed) {
         bool straight = true;
         const Vec3 a = feet, b = node(next_ + 4);
         for (std::size_t k = next_; k <= next_ + 4 && straight; ++k) {

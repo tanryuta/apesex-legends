@@ -34,6 +34,7 @@ const std::vector<WeaponDef>& weapons() {
         carbine.runSpeed = 0.95f;
         carbine.projectileSpeed = 320;
         carbine.hipSpread = 2.2f;
+        carbine.adsSeconds = 0.24f;  // est., like its Apex class
         // "The hook": a hard climb, a drift right, a swing back left past the centre,
         // then a gentle settle. Shots: 7 + 7 + 7 + 7 = the whole 28-round magazine.
         carbine.recoil = buildPattern({{7, 0.55f, 0.04f},
@@ -51,6 +52,7 @@ const std::vector<WeaponDef>& weapons() {
         smg.runSpeed = 1.00f;
         smg.projectileSpeed = 220;
         smg.hipSpread = 1.4f;
+        smg.adsSeconds = 0.18f;  // est., like its Apex class
         // "The zigzag": a short climb, then left-right-left-right with less climb each time.
         // Shots: 5 + 5 + 6 + 6 + 5 = 27.
         smg.recoil = buildPattern({{5, 0.45f, 0.0f},
@@ -73,6 +75,7 @@ const std::vector<WeaponDef>& weapons() {
         scatter.projectileSpeed = 170;
         scatter.projectileGravity = 6;
         scatter.hipSpread = 0.6f;
+        scatter.adsSeconds = 0.20f;  // est., like its Apex class
         scatter.firstShotHipScale = 1;
         scatter.airborneSpreadScale = 1.3f;
         // One big kick per blast that has time to settle before the next.
@@ -97,6 +100,7 @@ const std::vector<WeaponDef>& weapons() {
         longshot.projectileSpeed = 600;
         longshot.projectileGravity = 3;
         longshot.hipSpread = 5;
+        longshot.adsSeconds = 0.38f;  // est., like its Apex class
         longshot.firstShotHipScale = 1;
         longshot.airborneSpreadScale = 1.5f;
         longshot.recoil = buildPattern({{4, 3.5f, 0.0f}});
@@ -119,6 +123,7 @@ const std::vector<WeaponDef>& weapons() {
         pea.runSpeed = 1.06f;
         pea.projectileSpeed = 260;
         pea.hipSpread = 1.0f;
+        pea.adsSeconds = 0.16f;  // est., like its Apex class
         pea.airborneSpreadScale = 2.0f;
         // Each shot climbs a little and leans right, then left: tap it slowly and the
         // pattern resets, click as fast as you can and it walks up.
@@ -144,6 +149,7 @@ const std::vector<WeaponDef>& weapons() {
         sawn.projectileSpeed = 150;
         sawn.projectileGravity = 6;
         sawn.hipSpread = 0.8f;
+        sawn.adsSeconds = 0.16f;  // est., like its Apex class
         sawn.firstShotHipScale = 1;
         sawn.airborneSpreadScale = 1.2f;
         sawn.recoil = buildPattern({{2, 4.0f, 0.0f}});
@@ -168,6 +174,7 @@ const std::vector<WeaponDef>& weapons() {
         cannon.projectileSpeed = 380;
         cannon.projectileGravity = 4;
         cannon.hipSpread = 1.4f;
+        cannon.adsSeconds = 0.20f;  // est., like its Apex class
         cannon.firstShotHipScale = 0.25f;
         cannon.airborneSpreadScale = 4;
         cannon.moveSpread = 0.55f;  // walking (4.8 m/s) adds 2.6 degrees, sprinting about 4

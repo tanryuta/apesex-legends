@@ -58,6 +58,7 @@ struct Fighter {
     Health health;
     float yaw = 0, pitch = 0;
     float recoilYaw = 0, recoilPitch = 0;  // added on top of aim, fades away
+    float aim = 0;                         // 0 hip fire to 1 fully aimed down the sight
     std::array<WeaponState, kWeaponCount> guns;  // one per entry in weapons()
     // The inventory: one primary, one secondary, and the banana, always. The Longshot is a
     // primary while you hold it; your own waits in `stowedPrimary` and comes back after.
@@ -88,6 +89,14 @@ struct Fighter {
     Box headBox() const;
     Box torsoBox() const;
 };
+
+// Being hit nudges your view up a little, so trading shots costs some aim: flinch. It fades
+// away the same way recoil does. est.: no published figure for Apex's.
+struct FlinchRules {
+    float perDamage = 0.02f;   // degrees of kick for each point of damage taken
+    float most = 1.5f;         // degrees, from one hit
+};
+inline constexpr FlinchRules kFlinch{};
 
 // Coming back from the dead. Knocked out, you become a banana on the floor. A teammate picks it
 // up, which takes their own banana out and both hands, and holds it in your team's spawn.
