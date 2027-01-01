@@ -31,6 +31,7 @@ hit, look in `src/sim`. If it only looks or sounds wrong, look in `src/game`.
 | A key does nothing, or does it twice | `game/input.cpp` |
 | Mouse speed, zoom, weapon sway | `game/camera.cpp`, `game/input.cpp` |
 | Health bar, ammo, crosshair, loadout menu, kill banner | `game/hud.cpp` |
+| What the loadout menu says about a weapon | numbers: `drawDetails()` in `game/hud.cpp`, from the weapon itself; the paragraph: `howItWorks()` beside it |
 | Main menu, settings, controls page | `game/menu.cpp`; `game/play.cpp` for what the buttons do |
 | Text size, colours, scaling with the window | `game/ui.cpp`, `game/ui.hpp` |
 | Damage numbers, hit marker, red edges: when they appear | `game/feedback.cpp` |

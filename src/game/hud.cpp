@@ -381,54 +381,195 @@ void drawHud(const Session& session, const Feedback& fb, const Scene& scene, con
 }
 
 // ---- Loadout menu ------------------------------------------------------------------------
+//
+// A grid of weapon tiles on the left, one column for sidearms and one for primaries, with the
+// banana in a strip underneath. Hovering a tile fills the panel on the right with how that
+// weapon works. Clicking a tile carries it. Weapons are free, so there are no prices.
 
 namespace {
-// What each weapon is for, in a line.
-const char* blurb(int gun) {
+
+constexpr int kSidearms[] = {sim::kPeashooter, sim::kSawnOff, sim::kHandCannon};
+constexpr int kPrimaries[] = {sim::kSmg, sim::kScattergun, sim::kCarbine};
+
+// How a weapon is used, in the player's terms. The numbers under it come from the weapon
+// itself, so they stay right when a weapon is tuned; keep this text free of numbers.
+const char* howItWorks(int gun) {
     switch (gun) {
-    case sim::kCarbine: return "Steady at any range. 8 body shots.";
-    case sim::kSmg: return "Fast and light. Best up close.";
-    case sim::kScattergun: return "Pump shotgun. 2 blasts point blank.";
-    case sim::kPeashooter: return "Light sidearm. 3 headshots.";
-    case sim::kSawnOff: return "2 wide blasts, then a long reload.";
-    case sim::kHandCannon: return "1 headshot kills. Stand still to aim.";
+    case sim::kCarbine:
+        return "Fully automatic, with a spray that is the same every time: it climbs, drifts right, then "
+               "swings back left. Learn it and it stays on target across the yard and roof to roof.";
+    case sim::kSmg:
+        return "Fully automatic and very fast, with a zigzag spray. Strong inside the Packhouse, on the "
+               "stairs and round corners, but its damage drops off quickly with distance.";
+    case sim::kScattergun:
+        return "A pump shotgun. Each blast fires its pellets in the same ring every time, so close up it "
+               "is about aim, not luck. One blast never kills from full health: follow it with a second.";
+    case sim::kPeashooter:
+        return "A light sidearm that fires once per click. Tap it slowly and it barely kicks; click "
+               "fast and the shots walk upwards. Headshots make it a real threat.";
+    case sim::kSawnOff:
+        return "Two barrels with a wide spread, then a long reload. Deadly at arm's length, useless "
+               "across a room. Fire both, then get out of sight to reload.";
+    case sim::kHandCannon:
+        return "A heavy pistol, one shot per click. Standing still it is exact, and a headshot kills "
+               "from full health. Every step you take while shooting throws the shot wide, aimed or not.";
+    case sim::kBanana:
+        return "Always carried and never runs out. Swing at anyone within reach in front of you. Holding "
+               "it is also the fastest way to run, so put your gun away to cross open ground.";
     default: return "";
     }
 }
+
+const char* kindOf(const sim::WeaponDef& def) {
+    if (def.melee) return "MELEE";
+    const char* slot = def.slot == sim::Slot::Secondary ? "SIDEARM" : "PRIMARY";
+    const char* fire = def.pellets > 1 ? (def.semiAuto ? "SHOTGUN, ONE PER CLICK" : "PUMP SHOTGUN")
+                     : def.semiAuto      ? "ONE SHOT PER CLICK"
+                                         : "AUTOMATIC";
+    return TextFormat("%s  /  %s", slot, fire);
+}
+
+// Breaks `s` into lines no wider than `w` and draws them. Returns where the next line would go.
+float paragraph(const std::string& s, float x, float y, float w, float size, Color c) {
+    std::string line, word;
+    const auto flush = [&] {
+        ui::text(line, x, y, size, c);
+        y += size * 1.3f;
+        line.clear();
+    };
+    for (std::size_t i = 0; i <= s.size(); ++i) {
+        if (i < s.size() && s[i] != ' ') {
+            word += s[i];
+            continue;
+        }
+        const std::string tryLine = line.empty() ? word : line + " " + word;
+        if (!line.empty() && ui::textWidth(tryLine, size) > w) {
+            flush();
+            line = word;
+        } else {
+            line = tryLine;
+        }
+        word.clear();
+    }
+    if (!line.empty()) flush();
+    return y;
+}
+
+// One labelled bar, 0 to 1, for comparing weapons at a glance.
+void statBar(const char* name, float fraction, float x, float y, float w) {
+    ui::text(name, x, y, 18, ui::kDim);
+    const float bx = x + 110, bw = w - 110;
+    DrawRectangleRec({bx, y + 6, bw, 8}, Color{255, 255, 255, 30});
+    ui::bar(bx, y + 6, bw, 8, fraction, ui::kGold);
+}
+
+// The right-hand panel: everything about one weapon.
+void drawDetails(const Scene& scene, int gun, float x, float y, float w, float h) {
+    ui::panel(x, y, w, h, Color{22, 28, 38, 240});
+    const sim::WeaponDef& def = sim::weaponAt(gun);
+    const float pad = 20, inner = w - 2 * pad;
+    float at = y + pad;
+    ui::text(kindOf(def), x + pad, at, 16, ui::kGold);
+    ui::text(def.name, x + pad, at += 20, 36, ui::kInk);
+    scene.icons.weapon(gun, {x + pad, at += 44, inner, 92}, WHITE);
+    at += 104;
+
+    // Bars, scaled against the guns you can choose. The banana has no bars but run speed.
+    const auto most = [](auto value) {
+        float best = 0;
+        for (const int g : kSidearms) best = std::max(best, value(sim::weaponAt(g)));
+        for (const int g : kPrimaries) best = std::max(best, value(sim::weaponAt(g)));
+        return best;
+    };
+    const auto perPull = [](const sim::WeaponDef& d) { return d.damage * static_cast<float>(d.pellets); };
+    const auto rate = [](const sim::WeaponDef& d) { return d.roundsPerMinute; };
+    const auto reach = [](const sim::WeaponDef& d) { return d.falloffStart; };
+    if (!def.melee) {
+        statBar("Damage", perPull(def) / most(perPull), x + pad, at, inner);
+        statBar("Fire rate", rate(def) / most(rate), x + pad, at += 24, inner);
+        statBar("Range", reach(def) / most(reach), x + pad, at += 24, inner);
+        at += 24;
+    }
+    // Mobility: 0.8x is an empty bar, 1.15x (the banana) a full one.
+    statBar("Mobility", (def.runSpeed - 0.8f) / 0.35f, x + pad, at, inner);
+    at += 34;
+
+    // The numbers, worked out from the weapon so they match the game.
+    const auto row = [&](const char* name, const std::string& value) {
+        ui::text(name, x + pad, at, 18, ui::kDim);
+        ui::text(value, x + w - pad, at, 18, ui::kInk, Align::Right);
+        at += 23;
+    };
+    if (def.melee) {
+        row("Damage", TextFormat("%.0f a hit", static_cast<double>(sim::kMelee.damage)));
+        row("To knock out", TextFormat("%d hits", static_cast<int>(std::ceil(sim::kMaxHealth / sim::kMelee.damage))));
+        row("Reach", TextFormat("%.1f m", static_cast<double>(sim::kMelee.range)));
+        row("Swings", TextFormat("one every %.1f s", static_cast<double>(sim::kMelee.interval)));
+    } else {
+        const float body = perPull(def), head = body * def.headMultiplier;
+        const char* unit = def.pellets > 1 ? "blasts" : "shots";
+        if (def.pellets > 1) row("Damage", TextFormat("%d pellets of %.0f", def.pellets, static_cast<double>(def.damage)));
+        else row("Damage", TextFormat("%.0f, head %.0f", static_cast<double>(body), static_cast<double>(head)));
+        row(def.pellets > 1 ? "To knock out, close" : "To knock out",
+            TextFormat("%d %s, %d to the head", static_cast<int>(std::ceil(sim::kMaxHealth / body)), unit,
+                       static_cast<int>(std::ceil(sim::kMaxHealth / head))));
+        row("Full damage to", TextFormat("%.0f m, then %.0f%%", static_cast<double>(def.falloffStart),
+                                         static_cast<double>(def.falloffMinimum * 100)));
+        row("Magazine", TextFormat("%d, reload %.1f s", def.magazine, static_cast<double>(def.reloadSeconds)));
+    }
+    paragraph(howItWorks(gun), x + pad, at + 10, inner, 18, ui::kDim);
+}
+
 }  // namespace
 
-int drawLoadoutMenu(const Session& session, const Scene& scene, const Settings& settings) {
+int drawLoadoutMenu(const Session& session, const Scene& scene, const Settings& settings, int preview) {
     const sim::Fighter& f = session.fighter(session.me());
-    constexpr float kCardW = 330, kCardH = 112, kGap = 14, kPad = 24;
-    constexpr float kW = 2 * kCardW + kGap + 2 * kPad, kH = 3 * (kCardH + kGap) + 136;
-    const float x = (ui::width() - kW) / 2, y = 96;
+    constexpr float kTileW = 236, kTileH = 90, kGap = 12, kPad = 24, kDetailW = 380, kMeleeH = 58;
+    constexpr float kGridW = 2 * kTileW + kGap, kGridH = 3 * kTileH + 2 * kGap;
+    constexpr float kW = kPad + kGridW + kPad + kDetailW + kPad;
+    constexpr float kTop = 74, kH = kTop + 28 + kGridH + 18 + 28 + kMeleeH + 48;
+    const float x = (ui::width() - kW) / 2, y = 88;  // below the round clock
     ui::panel(x, y, kW, kH, ui::kPanelSolid);
-    ui::text("LOADOUT", x + kPad, y + 12, 42, ui::kGold);
-    ui::text("Pick one of each", x + kW - kPad, y + 24, 24, ui::kDim, Align::Right);
+    ui::text("LOADOUT", x + kPad, y + 14, 42, ui::kGold);
+    ui::text("Free: pick a sidearm and a primary", x + kPad + kGridW, y + 28, 22, ui::kDim, Align::Right);
 
-    static const int columns[2][3] = {{sim::kSmg, sim::kScattergun, sim::kCarbine}, {sim::kPeashooter, sim::kSawnOff, sim::kHandCannon}};
     const Vector2 mouse = ui::mouse();
-    int clicked = -1;
-    for (int col = 0; col < 2; ++col) {
-        const float cx = x + kPad + static_cast<float>(col) * (kCardW + kGap);
-        ui::text(col == 0 ? "PRIMARY" : "SECONDARY", cx, y + 62, 22, ui::kDim);
-        for (int row = 0; row < 3; ++row) {
-            const int gun = columns[col][row];
-            const sim::WeaponDef& def = sim::weaponAt(gun);
-            const Rectangle card{cx, y + 92 + static_cast<float>(row) * (kCardH + kGap), kCardW, kCardH};
-            const bool carried = gun == f.stowedPrimary || gun == f.secondary;
-            const bool hover = !carried && CheckCollisionPointRec(mouse, card);
-            ui::panel(card.x, card.y, card.width, card.height, hover ? Color{58, 52, 26, 245} : carried ? Color{30, 58, 43, 240} : Color{27, 34, 46, 235});
-            if (carried || hover) DrawRectangleRec({card.x, card.y + 14, 4, card.height - 28}, carried ? ui::kGood : ui::kGold);
-            scene.icons.weapon(gun, {card.x + 18, card.y + 14, 140, 54}, WHITE);
-            ui::text(def.name, card.x + 176, card.y + 8, 28, carried ? ui::kGood : ui::kInk);
-            ui::text(TextFormat("Speed %.0f%%", static_cast<double>(def.runSpeed * 100)), card.x + 176, card.y + 37, 18, ui::kGold);
-            ui::text(TextFormat("Full damage to %.0f m", static_cast<double>(def.falloffStart)), card.x + 176, card.y + 56, 18, ui::kGold);
-            ui::text(blurb(gun), card.x + 14, card.y + 82, 20, ui::kDim);
-            if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) clicked = gun;
+    int hovered = -1, clicked = -1;
+    const auto tile = [&](int gun, Rectangle r, bool choosable) {
+        const bool carried = !choosable || gun == f.stowedPrimary || gun == f.secondary;
+        const bool hover = CheckCollisionPointRec(mouse, r) || gun == preview;
+        if (hover) hovered = gun;
+        ui::panel(r.x, r.y, r.width, r.height, hover ? Color{44, 52, 66, 245} : Color{27, 34, 46, 235});
+        if (carried) {
+            // Carried: a gold frame round the tile.
+            DrawRectangleRoundedLinesEx({r.x, r.y, r.width, r.height}, std::min(1.0f, 12 / r.height), 6, 2, ui::kGold);
+            ui::text(choosable ? "EQUIPPED" : "ALWAYS", r.x + r.width - 12, r.y + r.height - 24, 14, ui::kGold, Align::Right);
         }
+        // The icon sits above the name, except in the wide banana strip, where it has the middle to itself.
+        const float iconH = r.height - (choosable ? 34.0f : 12.0f), iconW = std::min(r.width - 28, 2.5f * kTileH);
+        scene.icons.weapon(gun, {r.x + (r.width - iconW) / 2, r.y + 6, iconW, iconH}, hover || carried ? WHITE : Color{210, 214, 222, 235});
+        ui::text(sim::weaponAt(gun).name, r.x + 14, r.y + r.height - 28, 20, carried ? ui::kGold : ui::kInk);
+        if (choosable && !carried && hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) clicked = gun;
+    };
+
+    const float gx = x + kPad, gy = y + kTop;
+    ui::text("SIDEARMS", gx, gy, 18, ui::kDim);
+    ui::text("PRIMARY", gx + kTileW + kGap, gy, 18, ui::kDim);
+    for (int row = 0; row < 3; ++row) {
+        const float ty = gy + 28 + static_cast<float>(row) * (kTileH + kGap);
+        tile(kSidearms[row], {gx, ty, kTileW, kTileH}, true);
+        tile(kPrimaries[row], {gx + kTileW + kGap, ty, kTileW, kTileH}, true);
     }
-    ui::text(std::string(keyName(settings.key(Action::Loadout))) + " or Esc to close. The banana is always with you.", x + kW / 2, y + kH - 34,
-             20, ui::kDim, Align::Centre);
+    const float my = gy + 28 + kGridH + 18;
+    ui::text("MELEE", gx, my, 18, ui::kDim);
+    tile(sim::kBanana, {gx, my + 28, kGridW, kMeleeH}, false);
+
+    // The panel on the right: the weapon under the cursor, or else your primary.
+    const int shown = hovered >= 0 ? hovered : f.stowedPrimary;
+    const float dx = gx + kGridW + kPad;
+    drawDetails(scene, shown, dx, y + 18, kDetailW, kH - 18 - 48);
+
+    ui::text("Point at a weapon to see how it works.   " + std::string(keyName(settings.key(Action::Loadout))) + " or Esc to close.",
+             x + kW / 2, y + kH - 36, 20, ui::kDim, Align::Centre);
     return clicked;
 }

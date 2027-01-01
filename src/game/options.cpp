@@ -46,6 +46,7 @@ Options parseOptions(int argc, char** argv) {
         else if (is("--gun")) o.gun = weapon();
         else if (is("--pick")) o.picks.push_back(weapon());
         else if (is("--nomenu")) o.loadoutMenu = false;
+        else if (is("--hover")) o.hover = weapon();
         else if (is("--ads")) o.ads = true;
         else if (is("--pattern")) o.pattern = true;
         else if (is("--shot")) {

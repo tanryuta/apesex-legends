@@ -17,6 +17,6 @@ struct HudFrame {
 void drawHud(const Session& session, const Feedback& feedback, const Scene& scene, const Settings& settings,
              const HudFrame& frame);
 
-// Two columns of cards: click one to carry it.
-// Returns the weapon clicked, or -1.
-int drawLoadoutMenu(const Session& session, const Scene& scene, const Settings& settings);
+// Weapon tiles to click, with a panel that explains whichever one the cursor is over.
+// `preview` shows that weapon's panel as if hovered (for pictures). Returns the weapon clicked, or -1.
+int drawLoadoutMenu(const Session& session, const Scene& scene, const Settings& settings, int preview = -1);
