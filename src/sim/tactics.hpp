@@ -34,6 +34,7 @@ struct Situation {
     bool rescueMine = false;       // it is this bot's job to bring a teammate back
     bool carrying = false;         // a teammate's banana is in its hands
     bool pickupMine = false;       // it is this bot's job to take the power weapon
+    bool objectiveMine = false;    // ...or to carry, plant or defuse the charge
 };
 
 // Below this share of health a fighter counts as hurt: worth finishing off, or worth

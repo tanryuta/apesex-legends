@@ -430,6 +430,7 @@ void World::updateFighter(int id, const Command& cmd) {
         if (cmd.fire && f.swapTimer <= 0 && !f.body.mantling && f.sinceSwing >= kMelee.interval) {
             f.sinceSwing = 0;
             f.swingLanded = false;
+            f.health.guard = 0;  // attacking gives up a respawn guard
             ++f.swings;
         }
         return;
@@ -439,6 +440,7 @@ void World::updateFighter(int id, const Command& cmd) {
     const TriggerInput trigger{cmd.fire && f.swapTimer <= 0 && !f.body.mantling, cmd.reload};
     const int shots = updateWeapon(f.gun(), f.weapon(), trigger, kStep);
     for (int i = 0; i < shots; ++i) fireShot(id, cmd.ads);
+    if (shots > 0) f.health.guard = 0;  // shooting gives up a respawn guard
     // A power weapon is thrown away when it runs dry.
     if (f.weapon().pickup && f.gun().ammo == 0) {
         f.primary = f.stowedPrimary;
@@ -529,6 +531,7 @@ bool World::advance(Projectile& p) {
             FighterStats& attacker = fighters[static_cast<std::size_t>(p.owner)].stats;
             float damage = p.weapon->damage * (headshot ? p.weapon->headMultiplier : 1.0f) * falloff;
             damage = applyDamage(target.health, damage);
+            if (damage <= 0) return false;  // guarded: the shot stops, and does nothing
             const bool killed = !target.health.alive();
             attacker.damageDealt += damage;
             ++attacker.shotsHit;

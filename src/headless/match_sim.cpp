@@ -2,7 +2,7 @@
 // questions a level designer asks: do both teams win as often, how long are rounds, how do
 // they end, where do the fights happen, and does anyone get stuck?
 //
-//   match_sim [matches] [first seed]
+//   match_sim [matches] [first seed] [--mode arena|tdm|snd]
 //   match_sim --map         print the map as CSV, for tools/map_plan.py
 #include <algorithm>
 #include <chrono>
@@ -67,12 +67,24 @@ int main(int argc, char** argv) {
         printMap(makeBananaworks());
         return 0;
     }
-    const int matches = argc > 1 ? std::atoi(argv[1]) : 20;
-    const std::uint64_t firstSeed = argc > 2 ? std::strtoull(argv[2], nullptr, 10) : 1;
+    GameMode mode = GameMode::Arena;
+    std::vector<std::string> numbers;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--mode" && i + 1 < argc) {
+            const std::string m = argv[++i];
+            mode = m == "tdm" ? GameMode::Deathmatch : m == "snd" ? GameMode::SearchAndDestroy : GameMode::Arena;
+        } else {
+            numbers.push_back(a);
+        }
+    }
+    const int matches = numbers.size() > 0 ? std::atoi(numbers[0].c_str()) : 20;
+    const std::uint64_t firstSeed = numbers.size() > 1 ? std::strtoull(numbers[1].c_str(), nullptr, 10) : 1;
     if (matches <= 0) {
-        std::cerr << "usage: match_sim [matches] [first seed]\n";
+        std::cerr << "usage: match_sim [matches] [first seed] [--mode arena|tdm|snd]\n";
         return 1;
     }
+    std::cout << modeName(mode) << "\n";
     const ArenaMap map = makeBananaworks();
     const auto nav = std::make_shared<const NavGraph>(NavGraph::build(map));
 
@@ -81,14 +93,14 @@ int main(int argc, char** argv) {
     std::map<RoundEnd, int> ends;
     std::map<std::string, int> where, techs, byGun, diedHolding;
     double ttkTotal = 0;
-    int ttkCount = 0, revives = 0, pickedUp = 0;
+    int ttkCount = 0, revives = 0, pickedUp = 0, plants = 0;
     std::vector<float> hitDistances;
     std::map<std::string, double> planSteps;
     std::map<std::pair<int, int>, int> stuckAt;  // 2 m squares
     std::vector<float> lengths;
     const auto start = std::chrono::steady_clock::now();
     for (int m = 0; m < matches; ++m) {
-        Match match(map, nav, MatchConfig{}, firstSeed + static_cast<std::uint64_t>(m), {});
+        Match match(map, nav, configFor(mode), firstSeed + static_cast<std::uint64_t>(m), {});
         std::vector<int> techSeen(match.world.fighters.size(), 0);
         std::vector<int> wasOnRope(match.world.fighters.size(), -1);
         std::vector<int> stuckSeen(match.world.fighters.size(), 0);
@@ -156,6 +168,13 @@ int main(int argc, char** argv) {
                 if (b.rope >= 0 && wasOnRope[i] < 0) ++ropes;
                 wasOnRope[i] = b.rope;
             }
+            if (before == Phase::Live && match.phase != Phase::Live && match.charge.plantedAt > 0) ++plants;
+            if (before == Phase::Live && match.phase != Phase::Live && match.deathmatch()) {
+                ++ends[match.lastEnd];
+                lengths.push_back(match.roundClock);
+                roundSeconds += match.roundClock;
+                ++rounds;
+            }
             if (before == Phase::Live && match.phase == Phase::RoundOver) {
                 ++rounds;
                 ++ends[match.lastEnd];
@@ -175,7 +194,11 @@ int main(int argc, char** argv) {
     std::cout << "\nWest won " << wins[0] << ", east won " << wins[1] << " of " << matches << " matches ("
               << roundWins[0] << " rounds to " << roundWins[1] << ")\n";
     std::cout << rounds << " rounds, " << roundSeconds / std::max(1, rounds) << " s of play each on average\n";
-    std::cout << "Rounds ended by elimination " << ends[RoundEnd::Elimination] << ", time " << ends[RoundEnd::Time] << ", draw " << ends[RoundEnd::Draw] << "\n";
+    std::cout << "Rounds ended by elimination " << ends[RoundEnd::Elimination] << ", time " << ends[RoundEnd::Time] << ", draw " << ends[RoundEnd::Draw];
+    if (mode == GameMode::SearchAndDestroy)
+        std::cout << ", blast " << ends[RoundEnd::Detonated] << ", defuse " << ends[RoundEnd::Defused] << " (" << plants << " plants)";
+    if (mode == GameMode::Deathmatch) std::cout << ", knockout limit " << ends[RoundEnd::KnockoutLimit];
+    std::cout << "\n";
     std::sort(lengths.begin(), lengths.end());
     if (!lengths.empty())
         std::cout << "Half of rounds last under " << lengths[lengths.size() / 2] << " s\n";

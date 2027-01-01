@@ -266,6 +266,10 @@ ArenaMap makeBananaworks() {
     m.spawnRooms[0] = box(-37.6f, -31.0f, -1, 8, -6.0f, 6.0f);
     m.spawnRooms[1] = turned(m.spawnRooms[0]);
     m.longshotSpot = {0, kRoof, 0};  // the middle of the roof, the same climb for both teams
+    // Search and destroy sites: A in the open north yard behind the long container, B its twin
+    // in the south. Each is 7 x 6 m of open ground, centred on half metres.
+    m.sites[0] = box(-3.5f, 3.5f, 0, 3, 18.5f, 24.5f);
+    m.sites[1] = turned(m.sites[0]);
     return m;
 }
 

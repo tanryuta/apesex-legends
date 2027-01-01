@@ -45,7 +45,7 @@ target_link_libraries(match_sim PRIVATE sim warnings)
 
 enable_testing()
 add_executable(tests
-  tests/main.cpp tests/test_arena.cpp tests/test_exercises.cpp tests/test_gunplay.cpp tests/test_map.cpp
+  tests/main.cpp tests/test_arena.cpp tests/test_exercises.cpp tests/test_gunplay.cpp tests/test_map.cpp tests/test_modes.cpp
   tests/test_movement.cpp tests/test_revive.cpp tests/test_settings.cpp tests/test_tactics.cpp tests/test_weapons_in_hand.cpp
   tests/test_world.cpp
   src/game/settings.cpp src/game/viewmodel.cpp)

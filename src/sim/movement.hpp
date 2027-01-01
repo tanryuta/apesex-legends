@@ -12,7 +12,7 @@ struct Command {
     float yaw = 0, pitch = 0;       // where to aim, radians
     bool jump = false, crouch = false, sprint = false;  // held, not "just pressed"
     bool fire = false, ads = false, reload = false;
-    bool use = false;               // held: open doors, grab ropes
+    bool use = false;               // held: open doors, grab ropes, plant and defuse
     int selectWeapon = -1;          // -1 keeps the current one
     int choose = -1;                // in the loadout phase: a weapon to carry, or -1
 };

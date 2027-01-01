@@ -16,7 +16,9 @@ struct Sighting {
 
 // What the match wants from a bot this step, besides staying alive.
 struct BotOrders {
-    std::optional<Vec3> pickup; // go and take the power weapon
+    std::optional<Vec3> pickup; // go and take the power weapon, or the charge, or go plant or defuse it
+    bool hold = false;          // once at `pickup`, stand there holding use (plant, defuse)
+    bool objective = false;     // `pickup` is what the round is about: it beats standing together
     std::optional<Vec3> rescue; // a teammate's banana to fetch, or the spawn to carry it to
     const std::vector<Sighting>* intel = nullptr;
     Vec3 push;                  // where to head when there is nothing better to do

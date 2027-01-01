@@ -24,6 +24,14 @@ struct ArenaMap {
     // During the loadout phase each team is held inside its spawn room.
     std::array<Box, 2> spawnRooms{};
     Vec3 longshotSpot;  // where the power weapon appears
+    // Search and destroy: the two places the charge can be planted, A then B. Both lie on the
+    // line halfway between the spawns, so neither team is closer to either site.
+    std::array<Box, 2> sites{};
+    // The middle of a site's floor: where bots stand to plant.
+    Vec3 siteSpot(int site) const {
+        const Box& s = sites[static_cast<std::size_t>(site)];
+        return {(s.min.x + s.max.x) / 2, s.min.y, (s.min.z + s.max.z) / 2};
+    }
     Box bounds;                     // the playable floor
 
     bool inSpawnRoom(int team, Vec3 feet) const {
