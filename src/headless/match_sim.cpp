@@ -81,7 +81,7 @@ int main(int argc, char** argv) {
     std::map<RoundEnd, int> ends;
     std::map<std::string, int> where, techs, byGun, diedHolding;
     double ttkTotal = 0;
-    int ttkCount = 0;
+    int ttkCount = 0, revives = 0, pickedUp = 0;
     std::vector<float> hitDistances;
     std::map<std::string, double> planSteps;
     std::map<std::pair<int, int>, int> stuckAt;  // 2 m squares
@@ -99,7 +99,12 @@ int main(int argc, char** argv) {
             const Phase before = match.phase;
             std::vector<int> openBefore;
             for (const Door& d : match.world.doors) openBefore.push_back(d.open);
+            std::vector<int> carriedBefore;
+            for (const Fallen& b : match.world.fallen)
+                if (b.carrier >= 0) carriedBefore.push_back(b.owner);
             match.step({});
+            for (const Fallen& b : match.world.fallen)
+                pickedUp += b.carrier >= 0 && std::find(carriedBefore.begin(), carriedBefore.end(), b.owner) == carriedBefore.end();
             if (match.phase == Phase::Countdown && match.phaseTime < kStep * 1.5f) {
                 std::fill(hurtAt.begin(), hurtAt.end(), -1.0f);
             }
@@ -124,6 +129,10 @@ int main(int argc, char** argv) {
             for (; fed < match.feed.size(); ++fed) {
                 if (match.feed[fed].victim < 0) {  // someone took the Longshot
                     ++longshots;
+                    continue;
+                }
+                if (match.feed[fed].revived) {
+                    ++revives;
                     continue;
                 }
                 ++kills;
@@ -180,6 +189,7 @@ int main(int argc, char** argv) {
     // Kills with a gun over deaths while holding it: above 1, it wins more fights than it loses.
     std::cout << "\nKills per death while holding it:";
     for (const auto& [name, n] : byGun) std::cout << "  " << name << " " << static_cast<double>(n) / std::max(1, diedHolding[name]);
+    std::cout << "\nBananas picked up " << pickedUp << " times, " << revives << " brought all the way back";
     std::cout << "\nTime to kill (first hit to death) " << ttkTotal / std::max(1, ttkCount) << " s on average";
     std::sort(hitDistances.begin(), hitDistances.end());
     if (const std::size_t n = hitDistances.size())

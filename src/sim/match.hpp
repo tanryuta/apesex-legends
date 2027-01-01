@@ -7,7 +7,8 @@
 
 namespace sim {
 
-// 3v3 Arena: pick your weapons, then fight until one team is out. No respawns, first to four rounds wins.
+// 3v3 Arena: pick your weapons, then fight until one team is out, first to four rounds. The
+// only way back into a round is a teammate carrying your banana home: see kRevive in world.hpp.
 struct MatchConfig {
     int teamSize = 3;
     int roundsToWin = 4;
@@ -31,6 +32,7 @@ struct KillFeedItem {
     bool headshot = false;
     float time = 0;  // match time
     int gun = 0;     // what killed them
+    bool revived = false;  // not a kill: `attacker` brought `victim` back
 };
 
 class Match {
@@ -75,9 +77,15 @@ private:
     void endRound(int winner, RoundEnd why);
     void updateIntel();
     void updateLongshot();
+    void updateRevives();
+    std::optional<Vec3> rescueFor(int fighter) const;
+    std::optional<Vec3> standingSpot(const Fallen& banana) const;
     void holdInSpawn();
 
     std::vector<std::unique_ptr<ArenaBot>> bots_;
+    // Where a bot can stand to pick up each fighter's banana, worked out once when it settles.
+    std::vector<std::optional<Vec3>> spots_;
+    std::vector<bool> spotKnown_;
 };
 
 }  // namespace sim

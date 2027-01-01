@@ -97,6 +97,55 @@ void drawHitFeedback(const Feedback& fb, const HudFrame& frame) {
     }
 }
 
+// A ring that fills as you hold something, with what it is for underneath.
+void drawProgress(float fraction, const std::string& what, Color c) {
+    const Vector2 at{ui::width() / 2, ui::height() / 2 + 92};
+    DrawRing(at, 20, 27, 0, 360, 48, Color{0, 0, 0, 150});
+    DrawRing(at, 20, 27, -90, -90 + 360 * std::clamp(fraction, 0.0f, 1.0f), 48, c);
+    if (!what.empty()) ui::label(what, at.x, at.y + 36, 20);
+}
+
+// Everything about bringing people back: where your team's bananas are, how a pick-up or a
+// revive is going, and, while you are out, what is happening to you.
+void drawRevives(const Session& session, const Icons& icons, const HudFrame& frame) {
+    const sim::World& w = session.world();
+    const sim::Fighter& f = session.fighter(frame.viewer);
+    const Camera3D& cam = frame.camera;
+    const sim::Vec3 eye{cam.position.x, cam.position.y, cam.position.z};
+    const sim::Vec3 ahead = sim::normalize(sim::Vec3{cam.target.x, cam.target.y, cam.target.z} - eye);
+    const auto seconds = [](float left) { return TextFormat("%.1f", static_cast<double>(std::max(0.0f, left))); };
+    for (const sim::Fallen& b : w.fallen) {
+        // Watching your own rescue, the line at the bottom already says what is going on.
+        const bool mine = b.owner == session.me() && frame.viewer != session.me();
+        const std::string name = mine ? "You" : fighterName(b.owner);
+        if (session.fighter(b.owner).team != f.team) continue;
+        if (b.carrier == frame.viewer) {
+            if (b.held > 0) drawProgress(b.held / sim::kRevive.holdSeconds, mine ? "" : "Stay here: " + name + " is back in " + seconds(sim::kRevive.holdSeconds - b.held), ui::kGood);
+            else if (!mine) ui::label("Take " + name + " to your spawn and hold them there.   Drawing a gun drops them.", ui::width() / 2, 128, 20, ui::kGold);
+            continue;
+        }
+        if (b.picker == frame.viewer) drawProgress(b.pickup / sim::kRevive.pickupSeconds, mine ? "" : "Picking up " + name, ui::kGold);
+        if (b.owner == frame.viewer) continue;  // the camera is already on it
+
+        // A marker you can see through walls, for your own team only.
+        const sim::Vec3 top = b.position + sim::Vec3{0, b.carrier >= 0 ? 1.5f : 0.75f, 0};
+        if (sim::dot(top - eye, ahead) < 0.5f) continue;
+        const Vector2 p = ui::fromScreen(GetWorldToScreen(gfx::rl(top), cam));
+        const Color c = b.carrier >= 0 ? ui::kGood : ui::kGold;
+        icons.weapon(sim::kBanana, {p.x - 16, p.y - 52, 32, 28}, c);
+        ui::text(name + TextFormat("  %.0f m", static_cast<double>(sim::length(top - eye))), p.x, p.y - 22, 21, c, Align::Centre);
+    }
+}
+
+// What is happening to your banana, in a line, or nothing.
+std::string rescueNews(const Session& session) {
+    const sim::Fallen* b = session.world().fallenOf(session.me());
+    if (!b || b->carrier < 0) return "";
+    const std::string who = fighterName(b->carrier);
+    if (b->held > 0) return who + TextFormat(" is bringing you back: %.1f", static_cast<double>(std::max(0.0f, sim::kRevive.holdSeconds - b->held)));
+    return who + " is carrying you home";
+}
+
 // ---- The corners -------------------------------------------------------------------------
 
 // Bottom left: health as a number and a bar, and your speed.
@@ -210,14 +259,15 @@ void drawFeed(const Session& session, const Icons& icons) {
         const bool pickup = it->victim < 0;
         const Vector2 gun = icons.weaponSize(it->gun, 72, 22);
         const Vector2 skull = icons.headshotSize(44, 28);
-        const std::string who = name(it->attacker) + (pickup ? std::string(" took") : ""), victim = pickup ? "" : name(it->victim);
+        const Color tone = it->revived ? ui::kGood : it->gun == sim::kLongshot ? ui::kGold : WHITE;
+        const std::string who = name(it->attacker) + (it->revived ? std::string(" brought back") : pickup ? std::string(" took") : ""), victim = pickup ? "" : name(it->victim);
         const float width = ui::textWidth(who, kSize) + kSpace + gun.x + (it->headshot ? kSpace + skull.x : 0) +
                             (pickup ? 0 : kSpace + ui::textWidth(victim, kSize));
         float x = ui::width() - kMargin - width;
         ui::panel(x - 12, y, width + 24, kRow, ui::fade(ui::kPanel, strength));
         ui::text(who, x, y + 5, kSize, ui::fade(models::teamColour(m.teamOf(it->attacker)), strength));
         x += ui::textWidth(who, kSize) + kSpace;
-        icons.weapon(it->gun, {x, y, gun.x, kRow}, ui::fade(it->gun == sim::kLongshot ? ui::kGold : WHITE, strength));
+        icons.weapon(it->gun, {x, y, gun.x, kRow}, ui::fade(tone, strength));
         x += gun.x + kSpace;
         if (it->headshot) {
             icons.headshot({x, y + (kRow - skull.y) / 2, skull.x, skull.y}, ui::fade(WHITE, strength));
@@ -331,7 +381,7 @@ void drawKeyHints(const Settings& s) {
     const auto k = [&](Action a) { return std::string(keyName(s.key(a))); };
     const std::string lines[] = {
         k(Action::Sprint) + " sprint    " + k(Action::Slide) + " slide    " + k(Action::Jump) + " or wheel down jump    " +
-            k(Action::Use) + " doors and ropes    " + k(Action::Reload) + " reload    " + k(Action::Loadout) + " loadout",
+            k(Action::Use) + " doors, ropes, pick up    " + k(Action::Reload) + " reload    " + k(Action::Loadout) + " loadout",
         "Air strafe: hold left or right and turn the mouse the same way.   Tap strafe: tap forward (or wheel up) in the air and turn.",
         "Wall bounce: jump just after hitting a wall in the air.   Mantle jump: jump near the top of a climb.",
         "Tab scores    P spray pattern    H hide this    F3 debug    Esc pause"};
@@ -357,9 +407,12 @@ void drawHud(const Session& session, const Feedback& fb, const Scene& scene, con
     if (frame.showPattern && !f.weapon().melee) drawPattern(f, frame.camera.fovy);
     drawHitFeedback(fb, frame);
 
-    drawHealth(f, fb);
-    drawInventory(scene, f, settings);
+    if (f.health.alive() || !match) {  // a banana has neither
+        drawHealth(f, fb);
+        drawInventory(scene, f, settings);
+    }
     if (match) {
+        if (match->phase == sim::Phase::Live && !frame.choosing) drawRevives(session, scene.icons, frame);
         drawScore(session);
         drawFeed(session, scene.icons);
         drawRoundBanner(session, frame.choosing);
@@ -373,7 +426,9 @@ void drawHud(const Session& session, const Feedback& fb, const Scene& scene, con
 
     if (!session.fighter(session.me()).health.alive() && !session.watching()) {
         const float y = ui::height() - 150;
-        if (!fb.deathNote.empty()) ui::label(fb.deathNote, cx, y, 26, ui::kBad);
+        const std::string news = rescueNews(session);
+        if (!news.empty()) ui::label(news, cx, y, 26, ui::kGood);
+        else if (!fb.deathNote.empty()) ui::label(fb.deathNote, cx, y, 26, ui::kBad);
         if (spectating) ui::label(TextFormat("Watching %s    Click to switch", fighterName(frame.viewer)), cx, y + 38, 20);
         else if (!match) ui::label("Respawning...", cx, y + 38, 20);
     }

@@ -15,6 +15,10 @@ struct Look {
 Look lookFor(int slot, int team);
 Color teamColour(int team);
 
+// A knocked out player: a big banana with a ribbon and a fruit label in their team's colour. `middle` is
+// its centre, `along` runs from stalk to tip, and `belly` is the way the curve bulges.
+void drawFallen(gfx::Kit& kit, const Look& look, sim::Vec3 middle, sim::Vec3 along, sim::Vec3 belly, float size);
+
 struct Pose {
     sim::Vec3 feet;
     float yaw = 0, pitch = 0;

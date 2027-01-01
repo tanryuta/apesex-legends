@@ -52,10 +52,12 @@ void Session::step(const sim::Command& human) {
         return;
     }
     const int round = match_->round;
+    const bool wasOut = !fighter(me_).health.alive();
     std::vector<sim::Command> commands(match_->world.fighters.size());
     if (!watching()) commands[kPlayer] = human;
     match_->step(commands);
     roundStarted_ = match_->round != round;
+    revived_ = wasOut && fighter(me_).health.alive() && !roundStarted_;
 }
 
 void Session::stepPractice(const sim::Command& human) {

@@ -56,6 +56,22 @@ than these, and move the numbers out if guns feel weak there.
 One threshold to know: a Hand Cannon headshot does 151 against 150 health, so it only kills in one
 hit up to 15 m. Raise its `start` if that feels wrong.
 
+## Bringing teammates back
+
+`ReviveRules` in `src/sim/world.hpp`.
+
+| Number | Now | What it does |
+|---|---|---|
+| `pickupSeconds` | 0.5 s | Holding E beside the banana. Letting go starts it again |
+| `reach` | 1.7 m | How close you have to be |
+| `holdSeconds` | 3 s | Standing in your spawn room with it. Stepping out starts it again |
+
+The carrier runs at banana speed, 1.15x, because the banana is what is in their hands. If revives come
+too easily, lengthen `holdSeconds` first; it is the part the other team can interrupt.
+
+How long your view stays on your own banana before moving to a teammate is `kOwnBananaSeconds` (2.2 s)
+in `src/game/play.cpp`.
+
 ## Everything else
 
 | What | Where |

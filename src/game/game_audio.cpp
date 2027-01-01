@@ -63,6 +63,16 @@ void GameAudio::update(const Session& session, const Feedback& feedback) {
     if (feedback.techAge == 0) sounds_.play(Sfx::Tech, 0.6f);
 
     for (const sim::Vec3& where : feedback.doorsBroken) from(Sfx::DoorBreak, where, 1);
+    for (const sim::Vec3& where : feedback.popped) from(Sfx::Pop, where, 1);
+    for (const int who : feedback.revived)
+        if (session.fighter(who).team == ear.team) sounds_.play(Sfx::Revive, 0.7f);
+    std::vector<int> carriers(w.fighters.size(), -1);
+    for (const sim::Fallen& b : w.fallen) {
+        const auto i = static_cast<std::size_t>(b.owner);
+        carriers[i] = b.carrier;
+        if (b.carrier >= 0 && carriers_.size() == carriers.size() && carriers_[i] < 0) from(Sfx::PickUp, b.position, 0.9f);
+    }
+    carriers_ = carriers;
     doors_.resize(w.doors.size(), 0);
     for (std::size_t i = 0; i < w.doors.size(); ++i) {
         if (w.doors[i].open != doors_[i]) from(Sfx::Door, w.doors[i].centre(), 1);
@@ -83,6 +93,7 @@ void GameAudio::update(const Session& session, const Feedback& feedback) {
 void GameAudio::reset() {
     before_.clear();
     doors_.clear();
+    carriers_.clear();
     carried_ = {-1, -1};
     phase_ = sim::Phase::Countdown;
 }

@@ -28,7 +28,7 @@ jobs:
       - name: Quick arena run (bot matches on Bananaworks)
         run: ./build/bin/match_sim 6
 
-  # The download for players: a zip with ApesexLegends.exe, which opens straight into the game
+  # The download for players: a zip with ApexArena.exe, which opens straight into the game
   # with no terminal. Cross-compiled with MinGW-w64, linked so it needs no extra DLLs.
   windows-exe:
     runs-on: ubuntu-24.04
@@ -46,7 +46,7 @@ jobs:
         run: cmake --build build-win --target package_windows
       - name: Check the .exe is a windowed program that needs only Windows' own DLLs
         run: |
-          exe=build-win/package/ApesexLegends/ApesexLegends.exe
+          exe=build-win/package/ApexArena/ApexArena.exe
           x86_64-w64-mingw32-objdump -p "$exe" > imports.txt
           grep -q 'Windows GUI' imports.txt
           dlls=$(grep 'DLL Name' imports.txt | awk '{print toupper($3)}' | sort | tr '\n' ' ')
@@ -59,8 +59,8 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: ApesexLegends-windows-x64
-          path: build-win/package/ApesexLegends/
+          name: ApexArena-windows-x64
+          path: build-win/package/ApexArena/
       - uses: actions/upload-artifact@v4
         with:
           name: windows-test-programs
@@ -104,13 +104,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: ApesexLegends-windows-x64
-          path: ApesexLegends
+          name: ApexArena-windows-x64
+          path: ApexArena
       - name: Zip and publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          zip -r ApesexLegends-windows-x64.zip ApesexLegends
-          gh release create "$GITHUB_REF_NAME" ApesexLegends-windows-x64.zip \
-            --repo "$GITHUB_REPOSITORY" --title "Apesex Legends $GITHUB_REF_NAME" \
-            --notes "Windows: download ApesexLegends-windows-x64.zip, unzip it and double-click ApesexLegends.exe."
+          zip -r ApexArena-windows-x64.zip ApexArena
+          gh release create "$GITHUB_REF_NAME" ApexArena-windows-x64.zip \
+            --repo "$GITHUB_REPOSITORY" --title "APEx ARENA $GITHUB_REF_NAME" \
+            --notes "Windows: download ApexArena-windows-x64.zip, unzip it and double-click ApexArena.exe."

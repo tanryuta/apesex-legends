@@ -1,7 +1,7 @@
 """Draw the Windows icon (a monkey in glasses) and save it as an .ico file.
 
     pip install pillow
-    python tools/make_icon.py src/game/windows/apesex.ico
+    python tools/make_icon.py src/game/windows/apex.ico
 """
 import sys
 
@@ -42,7 +42,7 @@ def draw() -> Image.Image:
 
 
 def main() -> None:
-    out = sys.argv[1] if len(sys.argv) > 1 else "apesex.ico"
+    out = sys.argv[1] if len(sys.argv) > 1 else "apex.ico"
     sizes = [(s, s) for s in (16, 24, 32, 48, 64, 128, 256)]
     draw().save(out, sizes=sizes)
     print("wrote", out)

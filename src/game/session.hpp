@@ -30,6 +30,7 @@ public:
     int me() const { return me_; }              // whose game this is
     float spawnYaw() const;                     // where the player faces at the start of a round
     bool roundStarted() const { return roundStarted_; }  // true for the step that began a round
+    bool revived() const { return revived_; }   // true for the step that brought you back
     bool isAiming(int fighter) const;           // a bot's aim, for watching through its eyes
     std::uint64_t seed() const { return seed_; }
 
@@ -47,5 +48,5 @@ private:
     std::uint64_t seed_;
     int me_ = kPlayer;
     int respawns_ = 0;
-    bool roundStarted_ = false;
+    bool roundStarted_ = false, revived_ = false;
 };

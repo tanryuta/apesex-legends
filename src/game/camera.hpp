@@ -22,6 +22,8 @@ public:
 
     Camera3D firstPerson() const;
     Camera3D chase(const sim::World& world) const;
+    // After a knock-out: rises out of your eyes and circles slowly round your banana.
+    Camera3D fallen(const sim::World& world, const sim::Fallen& banana, sim::Vec3 at);
 
     float aim() const { return aim_; }          // 0 at the hip, 1 with the sight at the eye
     bool scoped() const { return scoped_; }     // the scope fills the screen
@@ -36,4 +38,5 @@ private:
     float fov_, aim_ = 0, roll_ = 0, dip_ = 0, falling_ = 0, scopeAge_ = 0, scopeClear_ = 0;
     float yaw_ = 0, pitch_ = 0;
     viewmodel::Hold sway_;
+    sim::Vec3 watched_;  // the banana, followed smoothly
 };

@@ -113,6 +113,8 @@ Vec3 ArenaBot::follow(const World& world, const Fighter& me, const NavGraph& nav
     Vec3 dir = normalize(horizontal(wp - feet));
     const bool tap = pulse_ > 0.3f;
 
+    // Dropping on purpose: steer gently. Pushing back at the edge would grab it and climb up again.
+    if (link && link->move == NavMove::Drop && !body.grounded) return dir * 0.4f;
     if (link && link->move == NavMove::Climb && d < 1.6f && body.grounded && tap) {
         cmd.jump = true;  // run at the ledge and jump: the mantle does the rest
         pulse_ = 0;
@@ -150,8 +152,10 @@ Vec3 ArenaBot::follow(const World& world, const Fighter& me, const NavGraph& nav
         (door.along == 0 ? out.z : out.x) = static_cast<float>(door.open);
         (door.along == 0 ? latch.x : latch.z) = door.width > 0 ? 1.0f : -1.0f;
         const Vec3 from = feet - door.hinge;
-        if (dot(from, latch) > 0 || dot(from, out) < 0) dir = normalize(dir + latch);  // brushing it on the way through
-        else dir = normalize(horizontal(door.hinge + out * (std::fabs(door.width) + 0.7f) + latch * 0.7f - feet));
+        const float mySide = dot(from, latch) > 0 ? 1.0f : -1.0f, goalSide = dot(wp - door.hinge, latch) > 0 ? 1.0f : -1.0f;
+        if (mySide != goalSide && dot(from, out) > 0)  // it is behind the leaf: round the end of it
+            dir = normalize(horizontal(door.hinge + out * (std::fabs(door.width) + 0.7f) + latch * (goalSide * 0.7f) - feet));
+        else dir = normalize(dir + latch * mySide);    // brushing past it: keep off
     }
 
     // Slide-hop down a long, flat, straight run, like a player would.
@@ -215,7 +219,7 @@ int ArenaBot::chooseTarget(const World& world, const Fighter& me) const {
 void ArenaBot::chooseGun(const Fighter& me, float distance) {
     if (!me.owns(preferredGun_)) preferredGun_ = me.activeGun;
     // Caught reloading a few steps from someone: the banana is quicker than the magazine.
-    if (preferredGun_ == kBanana ? distance < 5.0f : distance < 3.5f && me.gun().reloadTimer > 0.9f) {
+    if (preferredGun_ == kBanana ? distance < 2.5f : distance < 3.5f && me.gun().reloadTimer > 0.9f) {
         preferredGun_ = kBanana;
         return;
     }
@@ -262,6 +266,8 @@ void ArenaBot::decide(const World& world, int self, const NavGraph& nav, const B
     s.sinceHurt = me.health.sinceDamage;
     s.retreatReady = retreatCooldown_ <= 0;
     s.pickupMine = orders.pickup.has_value();
+    s.rescueMine = orders.rescue.has_value();
+    s.carrying = world.carrying(self) >= 0;
     s.aliveUs = s.aliveThem = 0;
 
     std::vector<Vec3> threats;
@@ -370,6 +376,25 @@ Vec3 ArenaBot::carryOut(const World& world, int self, const NavGraph& nav, const
         }
         return goTo(mate ? mate->body.position : orders.push, 3);
     }
+    case Plan::Rescue: {
+        if (!orders.rescue) return goTo(lastKnown.value_or(orders.push), 0.8f);
+        const bool carrying = world.carrying(self) >= 0;
+        if (enemy && !carrying) return goTo(*orders.rescue, 1.0f);
+        // Hands free for the last few metres, and all the way home. Firing would drop it.
+        if (carrying || length(*orders.rescue - feet) < 7) preferredGun_ = kBanana;
+        if (!carrying && world.bananaInReach(self) >= 0) {
+            cmd.use = true;
+            return {};
+        }
+        if (length(horizontal(*orders.rescue - feet)) < 0.7f && std::fabs(orders.rescue->y - feet.y) < 1) {
+            if (lastKnown) lookAlong(me, *lastKnown - feet, cmd);
+            return {};
+        }
+        const Vec3 move = follow(world, me, nav, *orders.rescue, cmd);
+        lookAlong(me, move, cmd);
+        cmd.sprint = true;
+        return move;
+    }
     case Plan::Pickup: return goTo(orders.pickup.value_or(orders.push), 0.4f);
     default: return goTo(lastKnown.value_or(orders.push), 0.8f);
     }
@@ -400,9 +425,9 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
     Vec3 move = carryOut(world, self, nav, orders, cmd);
 
     // Holding the Longshot between fights: keep it out for the next one.
-    if (target < 0 && me.hasLongshot()) preferredGun_ = kLongshot;
+    if (target < 0 && me.hasLongshot() && plan_ != Plan::Rescue) preferredGun_ = kLongshot;
     // Nobody near: put the banana away. This also covers a new round with other guns.
-    if ((target < 0 && preferredGun_ == kBanana) || !me.owns(preferredGun_)) preferredGun_ = me.primary;
+    if ((target < 0 && preferredGun_ == kBanana && plan_ != Plan::Rescue) || !me.owns(preferredGun_)) preferredGun_ = me.primary;
     // A semi-automatic needs the trigger let go between shots.
     if (me.weapon().semiAuto && me.gun().triggerHeld) cmd.fire = false;
     // A gun that is only accurate standing still: plant your feet to shoot.
