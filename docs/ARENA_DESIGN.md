@@ -41,13 +41,14 @@ scratch.
 | Rule | Value | Why |
 |---|---|---|
 | Teams | 3 against 3 | Small enough that every player matters, big enough to flank |
-| Countdown | 3 s, frozen at spawn | Time to pick a gun and a route; nobody gets a head start |
+| Buy phase | 10 s, held in your spawn room, no shooting | Time to buy and pick a route; nobody gets a head start |
+| Health | 150, no shield; heals 10 a second after 5 s without a hit | One number to read; a won fight that was close can still be recovered from |
 | Round length | 90 s | Long enough to try a flank, short enough that a bad round is soon over |
 | Zone opens | 40 s into the round | Bots meet after about 14 s, so most rounds end before it; when they don't, it forces the issue |
 | Capture | 5 s alone in the zone; your progress drains at half speed while they hold it alone | A full hold is a commitment you can be punished for |
-| Time out | The team with more health and shield left wins | No draws for playing safe |
+| Time out | The team with more health left wins | No draws for playing safe |
 | Match | First to 4 rounds | 4 to 7 rounds, about 3 to 5 minutes |
-| Loadout | A main weapon, a secondary and the banana; pick any two of the three guns | Each pair leaves one range uncovered, so it is a choice about where you mean to fight |
+| Loadout | One primary and one secondary, bought with credits, plus the banana | Winning pays, so the team that is behind has to choose when to save |
 | Doors | Shut at the start of each round | The same building every round |
 
 Kills appear in the feed, the scoreboard shows a pip for each living fighter, and the HUD
@@ -134,15 +135,15 @@ and sight, so a shut door is cover and a sound you can't hear yet. Shots break a
 
 | Measure | Result |
 |---|---|
-| Rounds won | west 304, east 283 (52% to 48%) |
-| Matches won | west 57, east 43 |
-| Round length | 12.4 s of live play on average |
-| How rounds ended | 586 elimination, 1 zone, 3 draws (the last two fighters trading blasts) |
-| Where people died | Packhouse ground floor 51%, roof 29%, upper floor 17%, yard 3% |
-| Kills by gun | Carbine 32%, SMG 35%, Scattergun 31%, Longshot 3%, banana 0% (one kill) |
-| Longshot | taken in 472 of 590 rounds |
-| Moves used | 1246 rope rides, 2332 doors opened, 261 slide hops, 79 wall bounces, 49 rope jumps |
-| Bots stuck | 3.0 replans per minute of play across all six bots, each one a short pause |
+| Rounds won | west 296, east 291 (50% to 50%) |
+| Matches won | west 53, east 47 |
+| Round length | 13.4 s of live play on average |
+| How rounds ended | 582 elimination, 5 zone, 9 draws (the last two fighters trading blasts) |
+| Where people died | Packhouse ground floor 49%, roof 30%, upper floor 17%, yard 4% |
+| Kills by gun | SMG 28%, Hand Cannon 20%, Sawn-Off 18%, Carbine 16%, Scattergun 9%, Peashooter 4%, Longshot 3%, banana 1% |
+| Longshot | taken in 522 of 596 rounds |
+| Moves used | 1310 rope rides, 2310 doors opened, 265 slide hops, 58 wall bounces, 58 rope jumps |
+| Bots stuck | 4.3 replans per minute of play across all six bots, each one a short pause |
 
 Bots use doors, stairs, the atrium climb, the ropes and the hatches, but they don't
 wall bounce or tap strafe on purpose (the counts above come from them changing direction in
@@ -155,14 +156,18 @@ Each gun owns a range band, so where you choose to fight decides what you hold.
 
 | Gun | Band | Numbers | Feel |
 |---|---|---|---|
-| Carbine | 16 m and out: the yard, roof to roof | 18 damage, 640 RPM, 28 rounds | A learnable spray, "the hook" |
+| Carbine | 16 m and out: the yard, roof to roof | 20 damage, 640 RPM, 28 rounds, 2900 | A learnable spray, "the hook". 8 body shots kill |
 | SMG | 7 to 16 m: the floors and the stairs | 13 damage, 1000 RPM, 27 rounds | Shreds, but falls off fast |
 | Scattergun | Under 7 m: doorways, the hatch, the atrium | 9 pellets of 12, 72 RPM, 5 shells | 108 point blank, so two blasts or a blast and a burst |
 | Longshot | Anywhere you can see, once you hold it | 95 damage (180 to the head), 48 RPM, 4 rounds, no reload | The power weapon: one per round, on the roof |
+| Peashooter | Secondary, free | 26 damage (52 to the head), 400 RPM semi-automatic, 12 rounds | Three headshots kill. The gun you start every match with |
+| Sawn-Off | Secondary, under 5 m | 12 pellets of 10, two shells, 2.2 s reload, 300 | A cheap ambush: two blasts and then you're exposed |
+| Hand Cannon | Secondary, any range standing still | 55 damage (151 to the head), 140 RPM semi-automatic, 6 rounds, 800 | One headshot kills, but every m/s you move adds 0.55 degrees of spread, aimed or not |
+| Banana | Melee, 2.1 m | 60 damage, a swing every 0.6 s; three hits finish a fresh fighter | Always carried, never runs out |
 
 The Scattergun's pellets leave in the same ring every time (a centre pellet, an inner ring
 and an outer ring), so close range is about aim, not luck. One blast never kills from full
-health and shield, which keeps a doorway ambush beatable: the person who walked in can still
+health, which keeps a doorway ambush beatable: the person who walked in can still
 answer. It settles between pumps, so the view is back on target for the next blast. Q swaps
 to the last weapon you held, so "Scattergun out for the door, Carbine back for the roof" is
 one key, if those are the two you brought.

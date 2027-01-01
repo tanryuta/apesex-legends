@@ -19,10 +19,16 @@ struct RecoilStroke {
 };
 std::vector<RecoilKick> buildPattern(const std::vector<RecoilStroke>& strokes);
 
+// Which inventory slot a weapon goes in. You carry one primary and one secondary, and the
+// melee weapon always. The power weapon is a pickup that sits on top of them.
+enum class Slot { Primary, Secondary, Melee, Power };
+
 // Everything that makes one gun different from another. It is plain data, so a new
 // weapon is a new entry in weapons() and needs no new code.
 struct WeaponDef {
     std::string name;
+    Slot slot = Slot::Primary;
+    int price = 0;                  // credits in the buy phase; 0 for the free sidearm
     float damage = 0;
     float headMultiplier = 1.5f;
     float roundsPerMinute = 600;
@@ -52,6 +58,13 @@ struct WeaponDef {
     bool pickup = false;
     float pelletSpread = 0;  // degrees from the centre to the ring
 
+    // A semi-automatic gun fires once per pull of the trigger: hold it and nothing more
+    // happens. A pull made a moment before the gun is ready still counts.
+    bool semiAuto = false;
+    // Extra spread in degrees for every m/s you are moving on the ground, aimed or not.
+    // It makes a gun accurate only while you stand still.
+    float moveSpread = 0;
+
     // Used by Exercise 2.
     float falloffStart = 1000, falloffEnd = 1000;  // metres
     float falloffMinimum = 1;                      // damage multiplier at falloffEnd
@@ -60,20 +73,24 @@ struct WeaponDef {
 };
 
 const std::vector<WeaponDef>& weapons();
-inline constexpr int kLongshot = 3;  // the index of the power weapon in weapons()
-inline constexpr int kBanana = 4;    // the melee weapon, which is not a gun and not in weapons()
-inline constexpr int kWeaponSlots = 5;
+// Indexes into weapons().
+inline constexpr int kCarbine = 0, kSmg = 1, kScattergun = 2;        // primaries
+inline constexpr int kLongshot = 3;                                   // the power weapon
+inline constexpr int kPeashooter = 4, kSawnOff = 5, kHandCannon = 6;  // secondaries
+inline constexpr int kBanana = 7;  // the melee weapon, which is not a gun and not in weapons()
+inline constexpr int kWeaponSlots = 8;
+inline constexpr int kWeaponCount = kWeaponSlots;
 // Any weapon a fighter can hold, the banana included.
 const WeaponDef& weaponAt(int index);
 
-// What a fighter brings to a round: two different guns from the first three. Everyone also
-// has the banana, and can pick up the Longshot.
+// What a fighter brings to a round: a main weapon bought in the buy phase (or none, -1),
+// a secondary, and always the banana. Anyone can pick up the Longshot.
 struct Loadout {
-    int main = 0, secondary = 1;
+    int main = kCarbine, secondary = kPeashooter;
     bool operator==(const Loadout&) const = default;
 };
 
-// The banana. Three hits from full health and shield, so it finishes fights, not starts them.
+// The banana. Three hits from full health, so it finishes fights, not starts them.
 struct MeleeDef {
     float damage = 60;
     float range = 2.1f;       // metres from the eye to the nearest part of the target
@@ -89,6 +106,8 @@ struct WeaponState {
     float reloadTimer = 0;   // above 0 while reloading
     int burstIndex = 0;      // position in the recoil pattern
     float sinceShot = 1000;
+    bool triggerHeld = false;   // the trigger was down last step (for semi-automatics)
+    float pullPending = 0;      // seconds a fresh pull waits for the gun to be ready
 };
 
 struct TriggerInput {

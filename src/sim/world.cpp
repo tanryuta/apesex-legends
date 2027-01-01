@@ -116,13 +116,20 @@ void World::resetDoors() {
 int World::addFighter(int team, Vec3 position, float yaw, int gun) {
     Fighter f;
     f.team = team;
-    if (gun < kLongshot) f.loadout = {gun, gun == 1 ? 0 : 1};
+    // For tests and the practice yard: `gun` goes in its slot and comes out first.
+    if (gun >= 0 && gun < kWeaponSlots && gun != kLongshot && gun != kBanana) {
+        if (weaponAt(gun).slot == Slot::Secondary) f.loadout.secondary = gun;
+        else f.loadout.main = gun;
+    }
     fighters.push_back(f);
     const int id = static_cast<int>(fighters.size()) - 1;
     respawn(id, position, yaw);
-    if (gun == kLongshot) {  // for tests: start already holding it
-        fighters.back().carryingLongshot = true;
-        fighters.back().activeGun = kLongshot;
+    Fighter& added = fighters.back();
+    if (gun == kLongshot) added.carryingLongshot = true;  // start already holding it
+    if (added.owns(gun)) {
+        added.activeGun = gun;
+        added.lastGun = gun == added.loadout.secondary ? added.bestGun() : added.loadout.secondary;
+        if (added.lastGun == gun) added.lastGun = kBanana;
     }
     return id;
 }
@@ -138,10 +145,10 @@ void World::respawn(int id, Vec3 position, float yaw) {
         f.guns[i] = WeaponState{};
         f.guns[i].ammo = weaponAt(static_cast<int>(i)).magazine;
     }
-    // Everyone starts with their main weapon out. Nobody comes back holding the power weapon.
+    // Everyone starts with their best gun out. Nobody comes back holding the power weapon.
     f.carryingLongshot = false;
-    f.activeGun = f.loadout.main;
-    f.lastGun = f.loadout.secondary;
+    f.activeGun = f.bestGun();
+    f.lastGun = f.activeGun == f.loadout.secondary ? kBanana : f.loadout.secondary;
     f.equippedFrom = -1;
     f.sinceEquip = 0;
     f.sinceSwing = 1000;
@@ -244,7 +251,7 @@ void World::updateFighter(int id, const Command& cmd) {
     }
     f.useHeldBefore = cmd.use;
     updateMovement(f.body, move, blockers(), ramps, ropes, tuning, kStep);
-    updateShieldRecharge(f.health, kStep);
+    updateHealthRegen(f.health, kStep);
 
     f.sinceEquip += kStep;
     f.sinceSwing += kStep;
@@ -276,8 +283,9 @@ void World::updateFighter(int id, const Command& cmd) {
     // A power weapon is thrown away when it runs dry.
     if (f.weapon().pickup && f.gun().ammo == 0) {
         f.carryingLongshot = false;
-        equip(f, f.owns(f.lastGun) ? f.lastGun : f.loadout.main);
-        f.lastGun = f.activeGun == f.loadout.main ? f.loadout.secondary : f.loadout.main;
+        equip(f, f.owns(f.lastGun) && f.lastGun != kLongshot ? f.lastGun : f.bestGun());
+        f.lastGun = f.activeGun == f.loadout.secondary ? f.bestGun() : f.loadout.secondary;
+        if (f.lastGun == f.activeGun) f.lastGun = kBanana;
     }
 }
 
@@ -298,6 +306,7 @@ void World::fireShot(int id, bool ads) {
     float spread = ads ? def.adsSpread : def.hipSpread;
     if (!ads && f.gun().burstIndex == 0) spread *= def.firstShotHipScale;
     if (!f.body.grounded) spread *= def.airborneSpreadScale;
+    if (f.body.grounded) spread += def.moveSpread * length(horizontal(f.body.velocity));
     const float radius = radians(spread) * std::sqrt(rng_.unit());
     const float angle = rng_.range(0, 2 * kPi);
 

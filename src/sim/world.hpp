@@ -49,11 +49,13 @@ struct Fighter {
     Health health;
     float yaw = 0, pitch = 0;
     float recoilYaw = 0, recoilPitch = 0;  // added on top of aim, fades away
+    // The inventory: a main weapon (or none), a secondary, and the banana, always. The
+    // Longshot sits on top while you carry it.
     Loadout loadout;
     std::array<WeaponState, kWeaponSlots> guns;  // by weapon, not by slot
     bool carryingLongshot = false;     // the Longshot only works while you hold the pickup
-    int lastGun = 1;                   // what Q swaps back to
-    int activeGun = 0;
+    int lastGun = kPeashooter;         // what Q swaps back to
+    int activeGun = kCarbine;
     float swapTimer = 0;               // above 0: hands busy, can't attack yet
     float sinceEquip = 1000;           // seconds since the weapon in hand was drawn
     int equippedFrom = -1;             // what was put away for it, or -1 at the start of a round
@@ -68,9 +70,11 @@ struct Fighter {
     const WeaponState& gun() const { return guns[static_cast<std::size_t>(activeGun)]; }
     // Can this fighter hold that weapon right now?
     bool owns(int weaponIndex) const {
-        return weaponIndex == loadout.main || weaponIndex == loadout.secondary || weaponIndex == kBanana ||
+        return weaponIndex == kBanana || (weaponIndex >= 0 && (weaponIndex == loadout.main || weaponIndex == loadout.secondary)) ||
                (weaponIndex == kLongshot && carryingLongshot);
     }
+    // The best thing to hold when the current choice is gone: main, else secondary.
+    int bestGun() const { return loadout.main >= 0 ? loadout.main : loadout.secondary >= 0 ? loadout.secondary : kBanana; }
     Vec3 viewDirection() const { return forwardFrom(yaw + recoilYaw, pitch + recoilPitch); }
 
     Box headBox() const;
@@ -111,6 +115,8 @@ public:
     void respawn(int id, Vec3 position, float yaw);
     // Hands fighter `id` a full Longshot and switches to it.
     void giveLongshot(int id);
+    // Takes `weapon` out, putting the one in hand away: the swap delay and draw animation.
+    void equip(Fighter& f, int weapon);
 
     // commands[i] drives fighters[i].
     void step(const std::vector<Command>& commands);
@@ -137,7 +143,6 @@ public:
 private:
     void updateFighter(int id, const Command& cmd);
     void fireShot(int id, bool ads);
-    void equip(Fighter& f, int weapon);
     void updateMelee();
     void updateProjectiles();
     bool advance(Projectile& p);  // false when the projectile is finished

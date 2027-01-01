@@ -1,5 +1,6 @@
 #include "sound.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -67,10 +68,19 @@ Wave make(Sfx s) {
         return synth(0.18f, [](float t) {
             return 0.45f * (sine(2400, t) + 0.6f * sine(3600, t)) * decay(t, 22);
         });
-    case Sfx::Kill:
-        return synth(0.4f, [](float t) {
-            const float hz = t < 0.1f ? 880 : 1320;
-            return 0.4f * sine(hz, t) * decay(t < 0.1f ? t : t - 0.1f, 9);
+    case Sfx::Kill:  // a bright chime of three quick rising notes, ringing like a small bell
+        return synth(0.75f, [](float t) {
+            const float notes[] = {1046.5f, 1318.5f, 1568.0f};  // C, E, G
+            float v = 0;
+            for (int i = 0; i < 3; ++i) {
+                const float at = 0.055f * static_cast<float>(i);
+                if (t < at) break;
+                const float u = t - at, hz = notes[i];
+                // A bell: the note, a quieter octave and a slightly sharp partial that shimmers.
+                v += (0.3f * sine(hz, u) + 0.12f * sine(hz * 2, u) + 0.06f * sine(hz * 2.76f, u)) *
+                     decay(u, i == 2 ? 5.0f : 14.0f) * std::min(1.0f, u * 400);
+            }
+            return v;
         });
     case Sfx::Step:
         return synth(0.07f, [n](float t) mutable { return 0.45f * n.dull(0.12f) * decay(t, 60); });
@@ -134,6 +144,25 @@ Wave make(Sfx s) {
         return synth(0.2f, [n](float t) mutable {
             return 0.6f * n.dull(0.1f) * decay(t, 28) + 0.5f * sine(180 - 500 * t, t) * decay(t, 24);
         });
+    case Sfx::Peashooter:  // a light, snappy pop
+        return synth(0.18f, [n](float t) mutable {
+            return 0.6f * n.dull(0.6f) * decay(t, 45) + 0.35f * sine(180 - 120 * t, t) * decay(t, 30);
+        });
+    case Sfx::SawnOff:  // two barrels' worth of boom, rougher than the Scattergun, no pump
+        return synth(0.5f, [n](float t) mutable {
+            return 0.95f * n.dull(0.8f) * decay(t, 12) + 0.7f * sine(50 - 25 * t, t) * decay(t, 9);
+        });
+    case Sfx::HandCannon:  // a heavy crack with a ringing tail
+        return synth(0.7f, [n](float t) mutable {
+            return 0.9f * n.dull(0.75f) * decay(t, 24) + 0.6f * sine(70 - 40 * t, t) * decay(t, 10) +
+                   0.12f * sine(2200, t) * decay(t, 18);
+        });
+    case Sfx::Buy:  // two soft clicks, like a latch
+        return synth(0.16f, [](float t) {
+            const float a = 0.4f * sine(1500, t) * decay(t, 80);
+            const float b = t > 0.07f ? 0.4f * sine(2000, t) * decay(t - 0.07f, 80) : 0;
+            return a + b;
+        });
     case Sfx::Count:
         break;
     }
@@ -166,8 +195,23 @@ void Sounds::unload() {
     ready_ = false;
 }
 
+Sfx shotSound(int gun) {
+    static const Sfx sounds[] = {Sfx::Carbine, Sfx::Smg,     Sfx::Scatter,    Sfx::Longshot,
+                                 Sfx::Peashooter, Sfx::SawnOff, Sfx::HandCannon, Sfx::Swing};
+    return sounds[std::clamp(gun, 0, 7)];
+}
+
+namespace {
+// Hit, kill and round sounds follow the interface slider; everything else, the effects one.
+bool isInterface(Sfx s) {
+    return s == Sfx::Hit || s == Sfx::Headshot || s == Sfx::Kill || s == Sfx::Tech || s == Sfx::RoundStart ||
+           s == Sfx::RoundWon || s == Sfx::RoundLost || s == Sfx::Buy;
+}
+}  // namespace
+
 void Sounds::play(Sfx s, float volume, float pitch) {
     if (!ready_) return;
+    volume *= isInterface(s) ? interfaceVolume : effectsVolume;
     const auto i = static_cast<std::size_t>(s);
     Sound& voice = voices_[i][static_cast<std::size_t>(next_[i]++ % kVoices)];
     SetSoundVolume(voice, std::clamp(volume, 0.0f, 1.0f));
@@ -180,7 +224,7 @@ void Sounds::playAt(Sfx s, sim::Vec3 where, sim::Vec3 listener, float listenerYa
     if (!ready_) return;
     const sim::Vec3 to = where - listener;
     const float distance = sim::length(to);
-    const float loud = volume / (1 + distance / 12);
+    const float loud = volume * (isInterface(s) ? interfaceVolume : effectsVolume) / (1 + distance / 12);
     if (loud < 0.02f) return;
     // raylib's pan: 1 is fully left, 0 fully right.
     const float side = sim::dot(sim::normalize(sim::horizontal(to)), sim::rightFrom(listenerYaw));
@@ -194,7 +238,8 @@ void Sounds::playAt(Sfx s, sim::Vec3 where, sim::Vec3 listener, float listenerYa
 
 void Sounds::exportAll(const char* folder) {
     static const char* names[] = {"carbine", "smg", "scattergun", "longshot", "hit", "headshot", "kill", "step", "jump", "land",
-                                  "door", "rope", "tech", "round_start", "round_won", "round_lost", "equip", "rack", "spin", "swing", "splat"};
+                                  "door", "rope", "tech", "round_start", "round_won", "round_lost", "equip", "rack", "spin", "swing", "splat",
+                                  "peashooter", "sawn_off", "hand_cannon", "buy"};
     for (std::size_t i = 0; i < static_cast<std::size_t>(Sfx::Count); ++i) {
         Wave w = make(static_cast<Sfx>(i));
         ExportWave(w, TextFormat("%s/%s.wav", folder, names[i]));

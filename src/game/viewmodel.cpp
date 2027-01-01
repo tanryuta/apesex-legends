@@ -25,6 +25,9 @@ const Sight& sightOf(int weapon) {
         {1.25f, 0.086f, 0.22f, false},  // SMG: ring and post
         {1.15f, 0.078f, 0.24f, false},  // Scattergun: ghost ring and bead
         {3.0f, 0.1f, 0.22f, true},      // Longshot: 3x scope, always
+        {1.15f, 0.064f, 0.34f, false},  // Peashooter: post and notch, held out
+        {1.1f, 0.058f, 0.32f, false},   // Sawn-Off: a bead between the barrels
+        {1.3f, 0.09f, 0.34f, false},    // Hand Cannon: the tall rib
         {1.0f, 0.0f, 0.4f, false},      // Banana: nothing to look down
     };
     return sights[std::clamp(weapon, 0, sim::kWeaponSlots - 1)];
@@ -49,7 +52,7 @@ Hold stowHold(float t) {
 }
 
 float equipSeconds(int weapon) {
-    static const float seconds[] = {0.55f, 0.42f, 0.66f, 0.70f, 0.85f};
+    static const float seconds[] = {0.55f, 0.42f, 0.66f, 0.70f, 0.36f, 0.5f, 0.48f, 0.85f};
     return seconds[std::clamp(weapon, 0, sim::kWeaponSlots - 1)];
 }
 
@@ -76,6 +79,21 @@ Hold equipHold(int weapon, float t) {
         // Longshot: long and heavy, swung across from the left shoulder.
         const float away = 1 - easeOut(t / 0.62f), settle = bump((t - 0.42f) / 0.28f);
         return {-0.22f * away, -0.28f * away - 0.012f * settle, -0.10f * away, 70 * away, 30 * away, -35 * away, 0, 0};
+    }
+    case sim::kPeashooter: {
+        // Peashooter: out of the holster and turned level in one quick move.
+        const float away = 1 - easeOutBack(t / 0.3f);
+        return {0.08f * away, -0.3f * away, -0.04f * away, 10 * away, -30 * away, 40 * away, 0, 0};
+    }
+    case sim::kSawnOff: {
+        // Sawn-Off: comes up broken open, then snaps shut with a flick.
+        const float away = 1 - easeOut(t / 0.3f), snap = bump((t - 0.3f) / 0.2f);
+        return {0.04f * away, -0.3f * away - 0.01f * snap, 0, 0, 35 * away - 14 * snap, 10 * away, 0, 0};
+    }
+    case sim::kHandCannon: {
+        // Hand Cannon: heavy, so it swings up with weight and the thumb cocks the hammer.
+        const float away = 1 - easeOutBack(t / 0.36f), cock = bump((t - 0.34f) / 0.14f);
+        return {0.06f * away, -0.32f * away, -0.03f * away, 0, -40 * away + 4 * cock, 20 * away, 0, 0};
     }
     default: {
         // Banana: hooked out on one finger, two full turns round its ring, caught, and a

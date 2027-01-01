@@ -119,7 +119,10 @@ int main(int argc, char** argv) {
     int wins[2] = {0, 0}, roundWins[2] = {0, 0}, rounds = 0, kills = 0, longshots = 0, stuck = 0, ropes = 0, doorsOpened = 0;
     double roundSeconds = 0, liveSteps = 0;
     std::map<RoundEnd, int> ends;
-    std::map<std::string, int> where, techs, byGun;
+    std::map<std::string, int> where, techs, byGun, diedHolding;
+    double ttkTotal = 0;
+    int ttkCount = 0, primaryRounds = 0, fighterRounds = 0;
+    long creditSum = 0;
     std::map<std::string, double> planSteps;
     std::map<std::pair<int, int>, int> stuckAt;  // 2 m squares
     std::vector<float> lengths;
@@ -132,11 +135,35 @@ int main(int argc, char** argv) {
         std::vector<int> stuckSeen(match.world.fighters.size(), 0);
         int round = 1;
         std::size_t fed = 0;
+        std::vector<float> hurtAt(match.world.fighters.size(), -1);
         for (int step = 0; step < 60 * 60 * 15 && match.phase != Phase::MatchOver; ++step) {
             const Phase before = match.phase;
             std::vector<int> openBefore;
             for (const Door& d : match.world.doors) openBefore.push_back(d.open);
             match.step({});
+            if (match.phase == Phase::Countdown && match.phaseTime < kStep * 1.5f) {
+                // A new buy phase: what did everyone go out with?
+                for (std::size_t i = 0; i < match.world.fighters.size(); ++i) {
+                    ++fighterRounds;
+                    primaryRounds += match.world.fighters[i].loadout.main >= 0 ? 1 : 0;
+                    creditSum += match.credits[i];
+                    hurtAt[i] = -1;
+                }
+            }
+            // Time to kill: from the first hit on someone at full health to their death.
+            for (const HitEvent& hit : match.world.hits) {
+                float& t = hurtAt[static_cast<std::size_t>(hit.victim)];
+                if (t < 0) t = match.matchTime;
+                if (hit.killed) {
+                    ttkTotal += match.matchTime - t;
+                    ++ttkCount;
+                    t = -1;
+                }
+            }
+            for (std::size_t i = 0; i < match.world.fighters.size(); ++i) {
+                const Health& h = match.world.fighters[i].health;
+                if (h.alive() && h.health >= h.maxHealth) hurtAt[i] = -1;
+            }
             for (std::size_t i = 0; i < match.world.doors.size(); ++i)
                 doorsOpened += openBefore[i] == 0 && match.world.doors[i].open != 0 ? 1 : 0;
             if (match.phase == Phase::Live) ++liveSteps;
@@ -148,6 +175,7 @@ int main(int argc, char** argv) {
                 ++kills;
                 ++where[place(match.world.fighters[static_cast<std::size_t>(match.feed[fed].victim)].body.position)];
                 ++byGun[weaponAt(match.feed[fed].gun).name];
+                ++diedHolding[match.world.fighters[static_cast<std::size_t>(match.feed[fed].victim)].weapon().name];
             }
             for (std::size_t i = 0; i < match.world.fighters.size(); ++i) {
                 const ArenaBot& bot = *match.bot(static_cast<int>(i));
@@ -198,6 +226,12 @@ int main(int argc, char** argv) {
     std::cout << "\nLongshot taken in " << longshots << " of " << rounds << " rounds\n";
     std::cout << "Kills by gun:";
     for (const auto& [name, n] : byGun) std::cout << "  " << name << " " << 100.0 * n / std::max(1, kills) << "%";
+    // Kills with a gun over deaths while holding it: above 1, it wins more fights than it loses.
+    std::cout << "\nKills per death while holding it:";
+    for (const auto& [name, n] : byGun) std::cout << "  " << name << " " << static_cast<double>(n) / std::max(1, diedHolding[name]);
+    std::cout << "\nTime to kill (first hit to death) " << ttkTotal / std::max(1, ttkCount) << " s on average";
+    std::cout << "\nWent out with a primary " << 100.0 * primaryRounds / std::max(1, fighterRounds)
+              << "% of the time; " << static_cast<double>(creditSum) / std::max(1, fighterRounds) << " credits left on average";
     std::cout << "\n" << kills << " kills. Where people died:\n";
     for (const auto& [name, n] : where) std::cout << "  " << name << ": " << 100.0 * n / std::max(1, kills) << "%\n";
     std::cout << "Rope rides " << ropes << ", doors opened " << doorsOpened << ", moves:";

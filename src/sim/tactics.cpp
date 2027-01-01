@@ -21,11 +21,11 @@ PlanScores scorePlans(const Situation& s) {
     // Hunt: the fallback. Anything with a real reason beats it.
     at(Plan::Hunt) = 0.30f;
 
-    // Fight: anyone in view is worth shooting. More so with help, and more so once their
-    // shield is broken, because then you are the one ahead.
+    // Fight: anyone in view is worth shooting. More so with help, and more so once they are
+    // hurt, because then you are the one ahead.
     if (s.enemyVisible) {
         at(Plan::Fight) = 0.60f + 0.10f * static_cast<float>(std::clamp(numbers, -2, 2));
-        if (s.enemyShieldBroken) at(Plan::Fight) += 0.25f;
+        if (s.enemyHurt) at(Plan::Fight) += 0.25f;
         // Turning your back this close just gets you shot in it.
         if (s.enemyDistance < 5) at(Plan::Fight) += 0.20f;
     }
@@ -33,14 +33,14 @@ PlanScores scorePlans(const Situation& s) {
     // Retreat: only when outnumbered, with cover a few steps away. A fight is over in about a
     // second, so a long run means dying with your back turned, and leaving an even fight
     // turns a teammate's one on one into a one on two. In match_sim --versus, bots that ran
-    // up to 16 m from every broken shield lost to bots that never ran. With these limits a
+    // up to 16 m whenever they were hurt lost to bots that never ran. With these limits a
     // retreat is rare.
     const bool pressured = s.enemyVisible || s.sinceHurt < 1.5f;
     if (pressured && numbers < 0 && s.coverKnown && s.retreatReady) {
-        at(Plan::Retreat) = s.shield <= 0 ? 0.75f : 0.0f;
+        at(Plan::Retreat) = s.health < kHurt ? 0.75f : 0.0f;
         at(Plan::Retreat) += 0.25f * (1 - s.health);
         if (s.ammo <= 0) at(Plan::Retreat) += 0.15f;
-        if (s.enemyVisible && s.enemyShieldBroken) at(Plan::Retreat) -= 0.40f;  // finish it instead
+        if (s.enemyVisible && s.enemyHurt) at(Plan::Retreat) -= 0.40f;  // finish it instead
     }
 
     // Regroup: alone with fewer players left than them, go and stand with someone. Only when

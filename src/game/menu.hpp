@@ -29,11 +29,26 @@ private:
 };
 
 // The settings page. Changes `s` straight away, so sensitivity and volume can be felt and
-// heard at once. Returns true when the player goes back.
-bool settingsPage(MenuList& list, Settings& s, int centreX, int top);
+// heard at once.
+enum class SettingsChoice { Stay, Back, Controls };
+SettingsChoice settingsPage(MenuList& list, Settings& s, int centreX, int top);
 
-// Picks the main and secondary weapon. Returns true when the player goes back.
-bool loadoutPage(MenuList& list, Settings& s, int centreX, int top);
+// The controls page: click an action (or press Enter on it), then press the key you want.
+// A key that is already in use swaps with it, so nothing ends up bound twice.
+class ControlsPage {
+public:
+    // Returns true when the player goes back.
+    bool run(Settings& s, int centreX, int top);
+    void reset() { selected_ = 0; waiting_ = -1; }
+    bool capturing() const { return waiting_ >= 0; }
+
+private:
+    int selected_ = 0;
+    int waiting_ = -1;  // the action waiting for a key, or -1
+};
+
+// A short name for a raylib key code: "W", "Space", "L Ctrl".
+const char* keyName(int key);
 
 // Applies the settings that belong to the window and the sound device.
 void applyToDevice(const Settings& s);

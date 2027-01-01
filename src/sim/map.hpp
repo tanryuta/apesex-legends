@@ -22,12 +22,18 @@ struct ArenaMap {
     std::vector<Door> doors;
     std::array<std::vector<Vec3>, 2> spawns;
     std::array<float, 2> spawnYaw{};
+    // During the buy phase each team is held inside its spawn room.
+    std::array<Box, 2> spawnRooms{};
     Vec3 zoneCentre;
     Vec3 longshotSpot;  // where the power weapon appears
     float zoneRadius = 4.5f;
     float zoneHeight = 2.4f;        // how far above zoneCentre still counts as inside
     Box bounds;                     // the playable floor
 
+    bool inSpawnRoom(int team, Vec3 feet) const {
+        const Box& r = spawnRooms[static_cast<std::size_t>(team)];
+        return feet.x >= r.min.x && feet.x <= r.max.x && feet.z >= r.min.z && feet.z <= r.max.z;
+    }
     bool inZone(Vec3 feet) const {
         return length(horizontal(feet - zoneCentre)) <= zoneRadius && feet.y >= zoneCentre.y - 0.1f &&
                feet.y <= zoneCentre.y + zoneHeight;

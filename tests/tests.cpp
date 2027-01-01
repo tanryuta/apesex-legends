@@ -103,9 +103,54 @@ TEST_CASE("weapon: real fire rate matches the listed one") {
         WeaponState s;
         s.ammo = def.magazine;
         int shots = 0;
-        for (int i = 0; i < 600; ++i) shots += updateWeapon(s, def, {true, false}, kStep);
-        CHECK(shots == Approx(def.roundsPerMinute / 6).epsilon(0.01));  // 10 seconds
+        // Semi-automatics need a fresh pull each shot: click every other step, far faster
+        // than anyone can, and the gun's own limit still holds.
+        for (int i = 0; i < 600; ++i) shots += updateWeapon(s, def, {!def.semiAuto || i % 2 == 0, false}, kStep);
+        CHECK(shots == Approx(def.roundsPerMinute / 6).epsilon(0.04));  // 10 seconds
+        CHECK(shots <= def.roundsPerMinute / 6 + 1);
     }
+}
+
+TEST_CASE("weapon: a semi-automatic fires once per pull, and a quick early pull still counts") {
+    const WeaponDef& def = weapons()[kPeashooter];
+    REQUIRE(def.semiAuto);
+    WeaponState s;
+    s.ammo = def.magazine;
+    int shots = 0;
+    for (int i = 0; i < 60; ++i) shots += updateWeapon(s, def, {true, false}, kStep);  // held a second
+    CHECK(shots == 1);
+    shots = updateWeapon(s, def, {false, false}, kStep);
+    shots += updateWeapon(s, def, {true, false}, kStep);  // pulled again: fires at once
+    CHECK(shots == 1);
+    // Pulled again before the gun is ready: it fires when it is, without a second pull.
+    updateWeapon(s, def, {false, false}, kStep);
+    shots = 0;
+    for (int i = 0; i < 12; ++i) shots += updateWeapon(s, def, {i == 0, false}, kStep);
+    CHECK(shots == 1);
+}
+
+TEST_CASE("weapon: the Hand Cannon is exact standing still and wild on the move") {
+    auto missBy = [](bool moving) {
+        World w(makeDuelField(), 3);
+        w.addFighter(0, {0, 0.01f, 0}, 0, kHandCannon);
+        w.addFighter(1, {500, 0.01f, 0}, 0);
+        std::vector<Command> commands(2);
+        commands[0].ads = true;
+        commands[0].strafe = moving ? 1.0f : 0.0f;
+        for (int i = 0; i < 60; ++i) w.step(commands);
+        float worst = 0;
+        for (int shot = 0; shot < 6; ++shot) {
+            commands[0].fire = true;
+            w.step(commands);
+            for (const Projectile& p : w.projectiles)
+                if (p.age == kStep) worst = std::max(worst, std::fabs(pitchOf(p.velocity + Vec3{0, p.weapon->projectileGravity * kStep, 0})));
+            commands[0].fire = false;
+            for (int i = 0; i < 60; ++i) w.step(commands);  // let the recoil settle
+        }
+        return worst * 180 / kPi;
+    };
+    CHECK(missBy(false) < 0.05f);
+    CHECK(missBy(true) > 0.3f);
 }
 
 TEST_CASE("weapon: an empty magazine reloads by itself") {
@@ -130,13 +175,35 @@ TEST_CASE("weapon: theoretical time to kill") {
     CHECK(theoreticalTtk(def, 100, 0.25f) == Approx(3.4f)); // 16 shots, one reload
 }
 
-TEST_CASE("health: shield absorbs first and overkill is not counted") {
+TEST_CASE("health: 150 to start, no shield, and overkill is not counted") {
     Health h;
+    CHECK(h.health == Approx(150));
     CHECK(applyDamage(h, 100) == Approx(100));
-    CHECK(h.shield == Approx(0));
-    CHECK(h.health == Approx(75));
-    CHECK(applyDamage(h, 500) == Approx(75));
+    CHECK(h.health == Approx(50));
+    CHECK(applyDamage(h, 500) == Approx(50));
     CHECK_FALSE(h.alive());
+}
+
+TEST_CASE("health: comes back slowly after five seconds without a hit") {
+    Health h;
+    applyDamage(h, 100);  // 50 left
+    auto wait = [&](float seconds) {
+        for (int i = 0; i < static_cast<int>(seconds / kStep + 0.5f); ++i) updateHealthRegen(h, kStep);
+    };
+    wait(kRegenDelay - 0.2f);
+    CHECK(h.health == Approx(50));
+    wait(0.2f + 1.0f);
+    CHECK(h.health == Approx(50 + kRegenRate).epsilon(0.05));
+    applyDamage(h, 5);  // a hit starts the delay again
+    const float interrupted = h.health;
+    wait(1);
+    CHECK(h.health == Approx(interrupted));
+    wait(30);
+    CHECK(h.health == h.maxHealth);
+
+    applyDamage(h, 1000);
+    wait(30);
+    CHECK_FALSE(h.alive());  // the dead stay dead
 }
 
 TEST_CASE("world: fast projectiles do not pass through people or walls") {
@@ -685,9 +752,9 @@ std::vector<ShotAngle> spray(int gun, bool ads, std::uint64_t seed, int bursts =
     commands[0].ads = ads;
     for (int i = 0; i < 6; ++i) w.step(commands);  // land and settle
     for (int burst = 0; burst < bursts; ++burst) {
-        commands[0].fire = true;
         const int steps = static_cast<int>((def.shotInterval() * def.magazine + 0.2f) / kStep);
         for (int i = 0; i < steps; ++i) {
+            commands[0].fire = !def.semiAuto || i % 2 == 0;  // click a semi-automatic as fast as it goes
             w.step(commands);
             for (const Projectile& p : w.projectiles) {
                 if (p.age != kStep || p.owner != 0 || p.pellet != 0) continue;  // shots fired this step
@@ -718,6 +785,7 @@ TEST_CASE("gunplay: every pattern covers a whole magazine and starts on the cros
 TEST_CASE("gunplay: aimed shots follow the pattern exactly, whatever the random seed") {
     for (int gun = 0; gun < static_cast<int>(weapons().size()); ++gun) {
         const WeaponDef& def = weapons()[static_cast<std::size_t>(gun)];
+        CAPTURE(def.name);
         const auto a = spray(gun, true, 1), b = spray(gun, true, 987654321);
         REQUIRE(static_cast<int>(a.size()) == def.magazine);
         REQUIRE(a.size() == b.size());
@@ -771,29 +839,6 @@ TEST_CASE("gunplay: hip fire is random, but the first shot is tighter") {
 //     tests --no-skip -tc="Exercise 1*"
 // When it passes, delete `* doctest::skip()` so that it runs every time.
 // ---------------------------------------------------------------------------------------
-
-TEST_CASE("Exercise 1: shields recharge after a delay" * doctest::skip()) {
-    Health h;
-    applyDamage(h, 90);  // shield 0, health 85
-    auto wait = [&](float seconds) {
-        for (int i = 0; i < static_cast<int>(seconds / kStep + 0.5f); ++i) updateShieldRecharge(h, kStep);
-    };
-    wait(kShieldRechargeDelay - 0.2f);
-    CHECK(h.shield == Approx(0));
-    wait(0.2f + 1.0f);
-    CHECK(h.shield == Approx(kShieldRechargeRate).epsilon(0.05));
-    applyDamage(h, 5);  // a hit starts the delay again
-    const float interrupted = h.shield;
-    wait(1);
-    CHECK(h.shield == Approx(interrupted));
-    wait(20);
-    CHECK(h.shield == h.maxShield);
-    CHECK(h.health == Approx(85));  // health does not recharge
-
-    applyDamage(h, 1000);
-    wait(20);
-    CHECK(h.shield == Approx(0));
-}
 
 TEST_CASE("Exercise 2: damage falls off with distance" * doctest::skip()) {
     WeaponDef def;
@@ -991,15 +1036,71 @@ std::shared_ptr<const NavGraph> sharedNav() {
 }
 }  // namespace
 
-TEST_CASE("arena: nobody moves during the countdown") {
+TEST_CASE("arena: in the buy phase you can walk about your spawn room but not leave it") {
     Match m(bananaworks(), sharedNav(), MatchConfig{}, 1, std::vector<bool>(6, false));
     std::vector<Command> run(6, walk(true));
-    for (int i = 0; i < 60; ++i) m.step(run);
-    CHECK(m.phase == Phase::Countdown);
-    CHECK(length(m.world.fighters[0].body.position - bananaworks().spawns[0][0]) < 0.05f);
+    for (std::size_t i = 0; i < 6; ++i) run[i].yaw = bananaworks().spawnYaw[i < 3 ? 0 : 1];  // at the Packhouse
     for (int i = 0; i < 60 * 3; ++i) m.step(run);
+    CHECK(m.phase == Phase::Countdown);
+    CHECK(length(m.world.fighters[0].body.position - bananaworks().spawns[0][0]) > 1);  // it moved
+    for (int i = 0; i < 6; ++i) {
+        const Fighter& f = m.world.fighters[static_cast<std::size_t>(i)];
+        CHECK(bananaworks().inSpawnRoom(f.team, f.body.position));
+    }
+    while (m.phase == Phase::Countdown) m.step(run);
+    for (int i = 0; i < 60 * 2; ++i) m.step(run);
     CHECK(m.phase == Phase::Live);
-    CHECK(length(m.world.fighters[0].body.position - bananaworks().spawns[0][0]) > 1);
+    CHECK_FALSE(bananaworks().inSpawnRoom(0, m.world.fighters[0].body.position));
+}
+
+TEST_CASE("arena: buying spends credits, a change of mind is free, and the dead lose their guns") {
+    Match m(bananaworks(), sharedNav(), MatchConfig{}, 1, std::vector<bool>(6, false));
+    Fighter& f = m.world.fighters[0];
+    CHECK(m.credits[0] == 800);
+    CHECK(f.loadout.main == -1);
+    CHECK(f.loadout.secondary == kPeashooter);
+    CHECK_FALSE(m.buy(0, kCarbine));             // too dear in the first round
+    CHECK(m.buy(0, kHandCannon));
+    CHECK(m.credits[0] == 0);
+    CHECK(f.loadout.secondary == kHandCannon);
+    CHECK(m.buy(0, kSawnOff));                   // swapped: the Hand Cannon is refunded
+    CHECK(m.credits[0] == 500);
+    CHECK(m.buy(0, kSawnOff));                   // bought again: sold back
+    CHECK(m.credits[0] == 800);
+    CHECK(f.loadout.secondary == kPeashooter);
+    CHECK_FALSE(m.buy(0, kBanana));              // not for sale
+    CHECK(m.buy(0, kHandCannon));
+
+    // Team 0 loses the round with fighter 0 dead: back to the Peashooter, paid for the loss.
+    while (m.phase == Phase::Countdown) m.step({});
+    CHECK_FALSE(m.buy(0, kSawnOff));             // the buy phase is over
+    for (int i = 0; i < 3; ++i) applyDamage(m.world.fighters[static_cast<std::size_t>(i)].health, 1000);
+    m.step({});
+    REQUIRE(m.phase == Phase::RoundOver);
+    CHECK(m.credits[0] == 0 + m.config.lossCredits);
+    CHECK(m.credits[3] == 800 + m.config.winCredits);
+    while (m.phase == Phase::RoundOver) m.step({});
+    CHECK(f.loadout.secondary == kPeashooter);
+    CHECK(f.activeGun == kPeashooter);
+    // A survivor keeps what it bought.
+    CHECK(m.buy(3, kCarbine));
+    CHECK(m.world.fighters[3].loadout.main == kCarbine);
+}
+
+TEST_CASE("arena: bots buy what they can afford when the buy phase starts") {
+    Match m(bananaworks(), sharedNav(), MatchConfig{}, 2, {});
+    // First round, 800 each: a secondary, no primary.
+    for (const Fighter& f : m.world.fighters) {
+        CHECK(f.loadout.main == -1);
+        CHECK(f.loadout.secondary != kPeashooter);
+    }
+    while (m.round == 1 && m.phase != Phase::MatchOver) m.step({});
+    REQUIRE(m.round == 2);
+    // The winners are rich enough for a primary each.
+    const int winners = m.lastWinner;
+    REQUIRE(winners >= 0);
+    for (const Fighter& f : m.world.fighters)
+        if (f.team == winners) CHECK(f.loadout.main >= 0);
 }
 
 TEST_CASE("arena: holding the zone alone wins the round, and the next round starts fresh") {
@@ -1047,7 +1148,7 @@ float scatterBlast(float distance, bool ads) {
     w.step(commands);
     commands[0].fire = false;
     for (int i = 0; i < 60; ++i) w.step(commands);
-    return 175 - w.fighters[1].health.total();
+    return kMaxHealth - w.fighters[1].health.total();
 }
 
 }  // namespace
@@ -1068,8 +1169,8 @@ TEST_CASE("gunplay: the Scattergun's pellets go out in the same ring every time"
 TEST_CASE("gunplay: the Scattergun wins up close and fades with range") {
     // Not "near" and "far": windows.h, which doctest includes on Windows, defines both as macros.
     const float pointBlank = scatterBlast(2.5f, true), longRange = scatterBlast(22, true);
-    CHECK(pointBlank >= 90);   // most of the 108 lands point blank
-    CHECK(pointBlank < 175);   // but one blast never kills from full health and shield
+    CHECK(pointBlank >= 90);          // most of the 108 lands point blank
+    CHECK(pointBlank < kMaxHealth);   // but one blast never kills from full health
     CHECK(longRange < pointBlank * 0.45f);
 }
 
@@ -1146,7 +1247,7 @@ Situation outnumbered() {
     s.enemyVisible = true;
     s.enemyDistance = 12;
     s.enemiesSeen = 2;
-    s.shield = 0;
+    s.health = 0.4f;
     s.sinceHurt = 0.2f;
     s.coverKnown = true;
     return s;
@@ -1163,7 +1264,7 @@ TEST_CASE("tactics: with nothing going on, hunt; with an enemy in view, fight") 
     CHECK(bestPlan(s) == Plan::Fight);
 }
 
-TEST_CASE("tactics: retreat when outnumbered with a broken shield and cover close by") {
+TEST_CASE("tactics: retreat when outnumbered and hurt, with cover close by") {
     CHECK(bestPlan(outnumbered(), Plan::Fight) == Plan::Retreat);
     Situation s = outnumbered();
     s.coverKnown = false;
@@ -1172,7 +1273,7 @@ TEST_CASE("tactics: retreat when outnumbered with a broken shield and cover clos
     s.enemiesSeen = 1;
     CHECK(bestPlan(s, Plan::Fight) == Plan::Fight);  // an even fight: stay in it
     s = outnumbered();
-    s.enemyShieldBroken = true;
+    s.enemyHurt = true;
     CHECK(bestPlan(s, Plan::Fight) == Plan::Fight);  // they are as hurt as you: finish it
     s = outnumbered();
     s.retreatReady = false;
@@ -1244,7 +1345,7 @@ TEST_CASE("tactics: bots still use the whole map, not one favourite spot") {
     CHECK(roof < deaths * 0.6f);
 }
 
-TEST_CASE("arena: waiting out the countdown is not being stuck") {
+TEST_CASE("arena: waiting out the buy phase is not being stuck") {
     Match m(bananaworks(), sharedNav(), MatchConfig{}, 4, {});
     while (m.phase == Phase::Countdown) m.step({});
     for (int i = 0; i < 6; ++i) CHECK(m.bot(i)->timesStuck() == 0);
@@ -1261,12 +1362,21 @@ TEST_CASE("settings: saving and loading gives the same settings back") {
     s.sensitivity = 1.35f;
     s.fov = 104;
     s.volume = 0.25f;
-    s.mainWeapon = 2;
-    s.secondaryWeapon = 0;
     s.difficulty = 2;
     s.fullscreen = true;
-    s.help = false;
+    s.help = true;
+    s.effectsVolume = 0.4f;
+    s.interfaceVolume = 0.65f;
+    s.keys[static_cast<std::size_t>(Action::Jump)] = 70;  // F
+    s.keys[static_cast<std::size_t>(Action::BuyMenu)] = 0;  // unbound
     CHECK(fromText(toText(s)) == s);
+}
+
+TEST_CASE("settings: an older file without key bindings keeps the default keys") {
+    const Settings s = fromText("sensitivity = 1.5\nvolume = 0.5\n");
+    CHECK(s.keys == defaultKeys());
+    CHECK(s.effectsVolume == 1);
+    CHECK(fromText("key_jump = 99999\n").key(Action::Jump) == 0);  // nonsense is unbound, not a crash
 }
 
 TEST_CASE("settings: a damaged file falls back to safe values") {
@@ -1277,9 +1387,6 @@ TEST_CASE("settings: a damaged file falls back to safe values") {
     CHECK(s.volume == 0);
     CHECK(s.difficulty == 2);
     CHECK(s.sensitivity == Approx(0.2f));
-    const Settings same = fromText("main = 1\nsecondary = 1\n");
-    CHECK(same.mainWeapon == 1);
-    CHECK(same.secondaryWeapon != 1);  // never two of the same gun
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1332,23 +1439,6 @@ TEST_CASE("loadout: you can hold your two guns and the banana, and nothing else"
     CHECK(pick(kLongshot) == kLongshot);
 }
 
-TEST_CASE("loadout: the player's choice starts with the next round, and bots cover every gun") {
-    MatchConfig config;
-    config.playerLoadout = {1, 2};
-    std::vector<bool> bots(6, true);
-    bots[0] = false;
-    Match m(bananaworks(), sharedNav(), config, 1, bots);
-    CHECK(m.world.fighters[0].loadout == Loadout{1, 2});
-    CHECK(m.world.fighters[0].activeGun == 1);
-    bool carried[3] = {false, false, false};
-    for (int i = 3; i < 6; ++i) {
-        const Loadout l = m.world.fighters[static_cast<std::size_t>(i)].loadout;
-        CHECK(l.main != l.secondary);
-        carried[l.main] = carried[l.secondary] = true;
-    }
-    CHECK((carried[0] && carried[1] && carried[2]));
-}
-
 TEST_CASE("banana: three swings finish a fresh opponent, one at a time") {
     World w = bananaDuel(1.5f);
     int steps = 0;
@@ -1363,18 +1453,18 @@ TEST_CASE("banana: three swings finish a fresh opponent, one at a time") {
 TEST_CASE("banana: it needs reach, aim and a clear path") {
     World far_ = bananaDuel(4);
     for (int i = 0; i < 60; ++i) far_.step(swing());
-    CHECK(far_.fighters[1].health.total() == Approx(175));
+    CHECK(far_.fighters[1].health.total() == Approx(kMaxHealth));
 
     World behind = bananaDuel(1.5f);
     auto away = swing();
     away[0].yaw = kPi;
     for (int i = 0; i < 60; ++i) behind.step(away);
-    CHECK(behind.fighters[1].health.total() == Approx(175));
+    CHECK(behind.fighters[1].health.total() == Approx(kMaxHealth));
 
     World walled = bananaDuel(1.5f);
     walled.solids.push_back(boxAt({0, 0, -0.75f}, 4, 3, 0.05f));
     for (int i = 0; i < 60; ++i) walled.step(swing());
-    CHECK(walled.fighters[1].health.total() == Approx(175));
+    CHECK(walled.fighters[1].health.total() == Approx(kMaxHealth));
 }
 
 TEST_CASE("banana: two fighters swinging at once hit each other") {
@@ -1397,7 +1487,7 @@ TEST_CASE("equip: nothing can attack while it is being drawn") {
     World w(makeDuelField(), 1);
     w.addFighter(0, {0, 0.01f, 0}, 0);
     std::vector<Command> c(1);
-    c[0].selectWeapon = 1;
+    c[0].selectWeapon = kPeashooter;
     c[0].fire = true;
     w.step(c);
     c[0].selectWeapon = -1;
