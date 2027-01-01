@@ -147,6 +147,42 @@ TEST_CASE("doors: a door won't swing or shut into someone standing in its way") 
     CHECK_FALSE(w.toggleDoor(0, 0));
 }
 
+TEST_CASE("doors: one swing of the banana breaks a door, shut or open, but not through a wall") {
+    const auto swingAt = [](Vec3 position, float yaw, int open) {
+        World w = doorWorld();
+        w.resetDoors();
+        w.doors[0].open = open;
+        w.addFighter(0, position, yaw, kBanana);
+        Command c;
+        c.yaw = yaw;
+        c.fire = true;
+        for (int i = 0; i < 20; ++i) w.step({c});
+        CHECK(w.fighters[0].swings == 1);
+        return w.doors[0].broken();
+    };
+    CHECK(swingAt({0, 0.01f, -2.5f}, 0, 0));                // in front of it
+    CHECK(swingAt({0.6f, 0.01f, -3.2f}, -kPi / 2, 1));      // its open leaf, from the side
+    CHECK_FALSE(swingAt({0, 0.01f, -1.0f}, 0, 0));          // out of reach
+    CHECK_FALSE(swingAt({0, 0.01f, -2.5f}, kPi, 0));        // facing away
+    CHECK_FALSE(swingAt({-1.6f, 0.01f, -3.0f}, 0, 0));      // at the wall beside it
+}
+
+TEST_CASE("doors: a shot from far away damages a door less") {
+    const auto damageFrom = [](float distance) {
+        World w = doorWorld();
+        w.solids.resize(1);  // just the ground, so nothing else is in the way
+        w.addFighter(0, {0, 0.01f, -4 + distance}, 0, kSmg);
+        Command c;
+        c.fire = c.ads = true;
+        c.pitch = radians(-0.5f);
+        w.step({c});
+        for (int i = 0; i < 30; ++i) w.step({Command{}});
+        return w.doors[0].maxHealth - w.doors[0].health;
+    };
+    CHECK(damageFrom(3) == Approx(13));
+    CHECK(damageFrom(30) == Approx(13 * 0.55f));
+}
+
 TEST_CASE("doors: enough shots break a door off its hinges") {
     World w = doorWorld();
     w.addFighter(0, {0, 0.01f, 0}, 0);

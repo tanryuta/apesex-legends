@@ -123,6 +123,10 @@ void Scene::drawWorld(const Session& session, const Feedback& feedback, const Ca
         const auto a = static_cast<unsigned char>(255 * std::clamp(2 - m2.age / 4, 0.0f, 1.0f));
         kit.box(m2.position - r, m2.position + r, Color{58, 52, 46, a}, {0, 0, 0, 0});
     }
+    for (const Feedback::Splinter& s : feedback.splinters) {
+        const Vec3 half = s.size * (0.5f * std::min(1.0f, (1.1f - s.age) * 4));  // shrinks away at the end
+        kit.box(s.position - half, s.position + half, Color{62, 128, 86, 255}, {0, 0.1f, 0, 0.1f});
+    }
     for (const Feedback::Mark& s : feedback.sparks) {
         const float r = 0.05f + 0.25f * s.age;
         kit.sphere({{r, 0, 0}, {0, r, 0}, {0, 0, r}, s.position},

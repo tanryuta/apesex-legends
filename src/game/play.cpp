@@ -21,7 +21,8 @@ std::string promptFor(const Session& session, const Settings& settings) {
     if (b.rope >= 0)
         return std::string(keyName(settings.key(Action::Jump))) + " jump off    " + keyName(settings.key(Action::Slide)) + " let go";
     if (const int door = w.doorInReach(kPlayer); door >= 0)
-        return use + (w.doors[static_cast<std::size_t>(door)].open ? "Close door" : "Open door");
+        return use + (w.doors[static_cast<std::size_t>(door)].open ? "Close door" : "Open door") +
+               (session.fighter(kPlayer).weapon().melee ? "    Click to smash it" : "");
     const sim::Vec3 chest = b.position + sim::Vec3{0, w.tuning.ropeHang, 0};
     for (const sim::Rope& r : w.ropes)
         if (sim::length(r.at(r.nearest(chest)) - chest) < w.tuning.ropeReach) return use + "Grab rope";

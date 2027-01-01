@@ -236,12 +236,18 @@ void World::updateMelee() {
             landed.push_back({static_cast<int>(i), victim});
             continue;
         }
-        for (Door& d : doors)  // nobody there: a door takes the blow
-            if (!d.broken() && segmentHit(eye, eye + look * kMelee.range, d.box())) {
-                d.health -= kMelee.damage;
-                if (d.broken()) blockersDirty_ = true;
-                break;
+        // Nobody there: the nearest door you are looking at takes the blow.
+        Door* target = nullptr;
+        float along = 1;
+        for (Door& d : doors)
+            if (const auto t = segmentHit(eye, eye + look * kMelee.range, d.box()); t && !d.broken() && *t < along) {
+                along = *t;
+                target = &d;
             }
+        if (target && lineOfSight(solids, ramps, eye, eye + look * (kMelee.range * along))) {
+            target->health -= kMelee.doorDamage;
+            if (target->broken()) blockersDirty_ = true;
+        }
     }
     for (const auto& [attacker, victim] : landed) {
         Fighter& target = fighters[static_cast<std::size_t>(victim)];
@@ -392,11 +398,11 @@ bool World::advance(Projectile& p) {
 
     const float distance = length(next - p.position);
     if (nearest <= 1.0f) {
+        const float falloff = falloffMultiplier(*p.weapon, p.travelled + distance * nearest);
         if (victim >= 0) {
             Fighter& target = fighters[static_cast<std::size_t>(victim)];
             FighterStats& attacker = fighters[static_cast<std::size_t>(p.owner)].stats;
-            float damage = p.weapon->damage * (headshot ? p.weapon->headMultiplier : 1.0f) *
-                           falloffMultiplier(*p.weapon, p.travelled + distance * nearest);
+            float damage = p.weapon->damage * (headshot ? p.weapon->headMultiplier : 1.0f) * falloff;
             damage = applyDamage(target.health, damage);
             const bool killed = !target.health.alive();
             attacker.damageDealt += damage;
@@ -409,7 +415,7 @@ bool World::advance(Projectile& p) {
             impacts.push_back({p.owner, lerp(p.position, next, nearest)});
             if (door >= 0) {
                 Door& d = doors[static_cast<std::size_t>(door)];
-                d.health -= p.weapon->damage;
+                d.health -= p.weapon->damage * falloff;
                 if (d.broken()) blockersDirty_ = true;
             }
         }

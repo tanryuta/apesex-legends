@@ -62,6 +62,7 @@ void GameAudio::update(const Session& session, const Feedback& feedback) {
     }
     if (feedback.techAge == 0) sounds_.play(Sfx::Tech, 0.6f);
 
+    for (const sim::Vec3& where : feedback.doorsBroken) from(Sfx::DoorBreak, where, 1);
     doors_.resize(w.doors.size(), 0);
     for (std::size_t i = 0; i < w.doors.size(); ++i) {
         if (w.doors[i].open != doors_[i]) from(Sfx::Door, w.doors[i].centre(), 1);

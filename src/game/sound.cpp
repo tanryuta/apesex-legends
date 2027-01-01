@@ -167,6 +167,13 @@ Wave make(Sfx s) {
         return synth(0.16f, [n](float t) mutable {
             return 0.7f * sine(120 - 260 * t, t) * decay(t, 22) + 0.35f * n.dull(0.15f) * decay(t, 40);
         });
+    case Sfx::DoorBreak:  // a crack, then pieces landing
+        return synth(0.6f, [n](float t) mutable {
+            float v = 0.9f * n.dull(0.5f) * decay(t, 20) + 0.5f * sine(95 - 60 * t, t) * decay(t, 14);
+            for (const float at : {0.16f, 0.25f, 0.37f})
+                if (t > at) v += 0.35f * n.dull(0.3f) * decay(t - at, 60);
+            return v;
+        });
     case Sfx::Count:
         break;
     }
@@ -247,7 +254,7 @@ void Sounds::playAt(Sfx s, sim::Vec3 where, sim::Vec3 listener, float listenerYa
 void Sounds::exportAll(const char* folder) {
     static const char* names[] = {"carbine", "smg", "scattergun", "longshot", "hit", "headshot", "kill", "step", "jump", "land",
                                   "door", "rope", "tech", "round_start", "round_won", "round_lost", "equip", "rack", "spin", "swing", "splat",
-                                  "peashooter", "sawn_off", "hand_cannon", "choose", "hurt"};
+                                  "peashooter", "sawn_off", "hand_cannon", "choose", "hurt", "door_break"};
     for (std::size_t i = 0; i < static_cast<std::size_t>(Sfx::Count); ++i) {
         Wave w = make(static_cast<Sfx>(i));
         ExportWave(w, TextFormat("%s/%s.wav", folder, names[i]));

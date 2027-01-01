@@ -45,6 +45,9 @@ The arena is 76 m long and 52 m wide, and the Packhouse in the middle is 20 by 1
 `kArenaLength` in `src/sim/weapon.hpp`. If you resize the map, change it too: every distance above
 moves with it, and a test fails until the two agree.
 
+Doors lose damage with distance the same way. Shots from close by still do all of it, so to make
+doors tougher up close, raise their health (see the last table).
+
 **Why these distances.** In bot matches half of all hits land within 8 m and 90% within 13 m,
 because most fights are in the Packhouse. The old numbers started the Carbine's falloff at 40 m,
 where almost nobody is ever hit. People use the yard more than bots do, so expect longer fights
@@ -58,7 +61,8 @@ hit up to 15 m. Raise its `start` if that feels wrong.
 | What | Where |
 |---|---|
 | Damage, fire rate, magazine, reload, spray, spread | `weapons()` in `src/sim/weapon.cpp` |
-| Banana damage, reach, swing time | `MeleeDef` in `src/sim/weapon.hpp` |
+| Banana damage, reach, swing time, and damage to doors (`doorDamage`) | `MeleeDef` in `src/sim/weapon.hpp` |
+| How much a door takes before it breaks | `maxHealth` and `health` (160) in `struct Door`, `src/sim/world.hpp` |
 | Time to pick weapons, round length, rounds to win, when the Longshot appears | `MatchConfig` in `src/sim/match.hpp` |
 | Bots' aim and reactions | `setDifficulty` in `src/game/options.cpp`, and `MatchConfig` |
 | Jump, slide, air strafing, ropes | `MoveTuning` in `src/sim/movement.hpp` |

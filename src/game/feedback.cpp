@@ -24,6 +24,23 @@ void age(std::vector<T>& things, float lifetime) {
 
 }  // namespace
 
+void Feedback::breakDoor(const sim::Door& door) {
+    const sim::Box b = door.box();
+    doorsBroken.push_back((b.min + b.max) * 0.5f);
+    // Planks from all over the door, thrown outwards and up. Scattered by a formula, since
+    // the dice in the rules are only for the rules.
+    constexpr int kPieces = 18;
+    for (int i = 0; i < kPieces; ++i) {
+        const auto k = static_cast<float>(i);
+        const auto mix = [k](float step) { return k * step - std::floor(k * step); };  // 0 to 1, well spread
+        const sim::Vec3 at{std::lerp(b.min.x, b.max.x, mix(0.618f)), std::lerp(b.min.y + 0.1f, b.max.y, mix(0.37f)),
+                           std::lerp(b.min.z, b.max.z, mix(0.618f))};
+        const float way = 2 * sim::kPi * mix(0.755f);
+        splinters.push_back({at, {2.2f * std::cos(way), 1 + 2.5f * mix(0.57f), 2.2f * std::sin(way)},
+                             {0.05f + 0.06f * mix(0.29f), 0.1f + 0.16f * mix(0.83f), 0.05f}});
+    }
+}
+
 void Feedback::update(const Session& session) {
     const sim::World& w = session.world();
     const int me = session.me();
@@ -38,6 +55,17 @@ void Feedback::update(const Session& session) {
     age(sparks, 0.15f);
     age(numbers, 0.9f);
     age(hurts, 1.4f);
+    age(splinters, 1.1f);
+    for (Splinter& s : splinters) {
+        s.velocity.y -= 12 * sim::kStep;
+        s.position += s.velocity * sim::kStep;
+    }
+    doorsBroken.clear();
+    doorWasBroken_.resize(w.doors.size(), 0);
+    for (std::size_t i = 0; i < w.doors.size(); ++i) {
+        if (w.doors[i].broken() && !doorWasBroken_[i]) breakDoor(w.doors[i]);
+        doorWasBroken_[i] = w.doors[i].broken();
+    }
 
     if (session.roundStarted()) {
         bannerKills = 0;

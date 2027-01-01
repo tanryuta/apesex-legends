@@ -98,6 +98,7 @@ struct MeleeDef {
     float halfAngle = 40;     // degrees either side of where you look
     float windup = 0.12f;     // seconds from the press to the hit
     float interval = 0.6f;    // seconds between swings
+    float doorDamage = 1000;  // far more than a door has, so one swing breaks it
 };
 inline constexpr MeleeDef kMelee{};
 

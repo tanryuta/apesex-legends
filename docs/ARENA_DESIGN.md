@@ -120,7 +120,8 @@ and from the roof hatches. Anyone holding it has to watch four directions.
 Press E to open or close a door in front of you. It swings away from you, or towards you if
 someone stands on the far side, and it won't swing or shut into anybody. Doors block shots
 and sight, so a shut door is cover and a sound you can't hear yet. Shots break a door after
-160 damage (nine Carbine hits); a broken door is gone until the next round.
+160 damage (eight Carbine hits up close, ten from across the yard: doors get the same damage falloff
+as people). One swing of the banana breaks it at once. A broken door is gone until the next round.
 
 ### Movement routes worth learning
 

@@ -13,7 +13,11 @@ struct Feedback {
     struct Hurt { sim::Vec3 from; float damage = 0, age = 0; };                 // you were hit from here
     struct Look { float walkPhase = 0, flash = 0, lower = 0; };                 // per fighter, for the models
 
+    struct Splinter { sim::Vec3 position, velocity, size; float age = 0; };     // a piece of a broken door
+
     std::vector<Mark> holes, sparks;
+    std::vector<Splinter> splinters;
+    std::vector<sim::Vec3> doorsBroken;  // the middle of each door that broke this step
     std::vector<Number> numbers;
     std::vector<Hurt> hurts;
     std::vector<Look> looks;
@@ -33,5 +37,7 @@ struct Feedback {
     void update(const Session& session);
 
 private:
+    void breakDoor(const sim::Door& door);
     int techSeen_ = 0;
+    std::vector<char> doorWasBroken_;
 };

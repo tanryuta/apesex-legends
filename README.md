@@ -94,7 +94,7 @@ release with the zip attached. The icon is drawn by `tools/make_icon.py`.
 | Ctrl while sprinting | Slide (faster downhill, slower uphill) |
 | Space, or mouse wheel down | Jump. Jump on the step you land to keep your speed (bunny hop) |
 | Space at a ledge, holding W | Mantle onto it (ledges 0.5 to 1.7 m above your feet) |
-| E | Open or close the door in front of you, or grab a rope |
+| E | Open or close the door in front of you, or grab a rope. A banana swing smashes a door |
 | Left / right mouse | Fire or swing / look down the sight (the three sidearms fire once per click) |
 | 1, 2, 3 | Primary (or the Longshot while you have it), secondary, banana |
 | R, Q | Reload, back to the last weapon |

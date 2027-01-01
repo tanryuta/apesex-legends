@@ -8,6 +8,8 @@ Every number is in `docs/TUNING.md`.
 
 - **Damage drops with distance.** Distances are shares of the arena's 76 m length, chosen from where
   hits land in `match_sim`. This was Exercise 2 in the learning path.
+- Doors get the same falloff, so shots from far away take longer to break one.
+- **One banana swing breaks a door,** with a crash and splinters. It used to take three.
 - **What you hold sets how fast you run,** from 1.15x with the banana to 0.85x with the Longshot. While
   switching you move at the slower of the two speeds.
 - **Weapons are free.** Credits, prices, selling and the kill reward are gone. You keep your loadout
