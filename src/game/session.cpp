@@ -55,6 +55,13 @@ void Session::step(const sim::Command& human) {
     const bool wasOut = !fighter(me_).health.alive();
     std::vector<sim::Command> commands(match_->world.fighters.size());
     if (!watching()) commands[kPlayer] = human;
+    if (options_.onRope && !onRope_ && match_->phase == sim::Phase::Live) {
+        // --onrope, for pictures: step up to the north vine from the yard and grab it.
+        const sim::Rope& rope = map_.ropes[0];
+        match_->world.fighters[kPlayer].body.position = {rope.a.x, 0.01f, rope.a.z + 0.7f};
+        commands[kPlayer].use = true;
+        onRope_ = true;
+    }
     match_->step(commands);
     roundStarted_ = match_->round != round;
     revived_ = wasOut && fighter(me_).health.alive() && !roundStarted_;
@@ -77,7 +84,10 @@ void Session::stepPractice(const sim::Command& human) {
     }
 }
 
+float Session::spawnPitch() const { return options_.look ? sim::radians(options_.lookPitch) : 0.0f; }
+
 float Session::spawnYaw() const {
+    if (options_.look) return sim::radians(options_.lookYaw);
     return match_ ? map_.spawnYaw[0] : fighter(kPlayer).yaw;
 }
 

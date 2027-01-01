@@ -84,7 +84,11 @@ your eyes, and a mistake costs speed rather than stopping you dead.
 
 ![Plan of the yard and of each floor of the Packhouse](bananaworks_plan.png)
 
-A banana packing plant, 76 by 52 m, fenced in by jungle. It has half-turn symmetry: turn it
+A banana packing plant the jungle has taken back, 76 by 52 m, fenced in by a wall of leaves.
+The stone is mossy, ivy hangs down the Packhouse, its roof is palm thatch and the ropes are
+vines, with rainforest trees, palms and banana plants all round. All of that is drawing only:
+nothing in it is solid, it grows outside the fence or flat on walls, and the ferns inside are
+too low to hide behind, so the bots' view of the map and yours still agree. It has half-turn symmetry: turn it
 round its centre and it is the same, so neither team has the better side. A test checks
 that every box has a twin, and the bots' map of it is symmetric too.
 
@@ -194,8 +198,8 @@ exactly where it points, recoil included. `src/game/viewmodel.cpp` holds the num
 | Gun | Sight | Zoom |
 |---|---|---|
 | Carbine | Red dot in a wide, thin window | 1.4x |
-| SMG | Open irons: a thin rear ring, and a post between two short wings | 1.25x |
-| Scattergun | Ghost ring at the back, a bead at the muzzle | 1.15x |
+| SMG | Open irons: a rear notch, and a post between two short wings | 1.25x |
+| Scattergun | A wide notch at the back, a bead at the muzzle | 1.15x |
 | Peashooter | A notch and a post | 1.2x |
 | Sawn-Off | A bead between the barrels | 1.1x |
 | Hand Cannon | A notch and a post, larger | 1.3x |

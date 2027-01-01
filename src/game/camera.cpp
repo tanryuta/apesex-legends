@@ -16,7 +16,10 @@ void CameraRig::update(const Input& in) {
     const sim::Body& b = f.body;
     const float dt = in.seconds;
     const viewmodel::Sight& sight = viewmodel::sightOf(f.activeGun);
+    const bool onRope = in.ropes && b.rope >= 0 && static_cast<std::size_t>(b.rope) < in.ropes->size();
     if (cut_) {
+        ropeGrip_ = onRope ? 1.0f : 0.0f;
+        lastEye_ = in.view.eye;
         aim_ = roll_ = dip_ = 0;
         fov_ = in.baseFov;
         sway_ = {};
@@ -47,6 +50,17 @@ void CameraRig::update(const Input& in) {
     grounded_ = b.grounded;
     falling_ = b.velocity.y;
     dip_ = approach(dip_, 0, 9, dt);
+
+    // The off-hand takes hold of a rope, and lets go, in about a tenth of a second.
+    if (onRope) {
+        const sim::Rope& r = (*in.ropes)[static_cast<std::size_t>(b.rope)];
+        ropeHand_ = sim::ropeHandhold(r, in.view.eye) - in.view.eye;
+        ropeAlong_ = r.b - r.a;
+        climbed_ += sim::length(in.view.eye - lastEye_);
+    }
+    lastEye_ = in.view.eye;
+    ropeGrip_ = approach(ropeGrip_, onRope ? 1.0f : 0.0f, 22, dt);
+    if (ropeGrip_ < 0.02f) ropeGrip_ = 0;
 
     // The gun trails a turn by up to a couple of centimetres and catches up.
     if (dt > 0) {

@@ -215,7 +215,7 @@ void drawScore(const Session& session) {
     for (int side = 0; side < 2; ++side) {
         const int team = side == 0 ? mine : 1 - mine;  // yours is always on the left
         const float s = side == 0 ? -1.0f : 1.0f;
-        const Color c = models::teamColour(team);
+        const Color c = models::teamColour(team, session.myTeam());
         ui::text(std::to_string(m.score[static_cast<std::size_t>(team)]), cx + s * 158, y + 5, 52, c, Align::Centre);
         for (int k = 0; k < m.config.teamSize; ++k) {
             const Vector2 pip{cx + s * (78 + 22 * static_cast<float>(k)), y + 32};
@@ -243,7 +243,7 @@ void drawScore(const Session& session) {
         if (!f.hasLongshot() || !f.health.alive()) return;
         const bool you = m.longshotTakenBy == session.me() && !session.watching();
         ui::label(std::string(you ? "You have" : std::string(fighterName(m.longshotTakenBy)) + " has") + " the Longshot", cx, y + 74,
-                  20, models::teamColour(f.team));
+                  20, models::teamColour(f.team, session.myTeam()));
     }
 }
 
@@ -265,7 +265,7 @@ void drawFeed(const Session& session, const Icons& icons) {
                             (pickup ? 0 : kSpace + ui::textWidth(victim, kSize));
         float x = ui::width() - kMargin - width;
         ui::panel(x - 12, y, width + 24, kRow, ui::fade(ui::kPanel, strength));
-        ui::text(who, x, y + 5, kSize, ui::fade(models::teamColour(m.teamOf(it->attacker)), strength));
+        ui::text(who, x, y + 5, kSize, ui::fade(models::teamColour(m.teamOf(it->attacker), session.myTeam()), strength));
         x += ui::textWidth(who, kSize) + kSpace;
         icons.weapon(it->gun, {x, y, gun.x, kRow}, ui::fade(tone, strength));
         x += gun.x + kSpace;
@@ -273,7 +273,7 @@ void drawFeed(const Session& session, const Icons& icons) {
             icons.headshot({x, y + (kRow - skull.y) / 2, skull.x, skull.y}, ui::fade(WHITE, strength));
             x += skull.x + kSpace;
         }
-        if (!pickup) ui::text(victim, x, y + 5, kSize, ui::fade(models::teamColour(m.teamOf(it->victim)), strength));
+        if (!pickup) ui::text(victim, x, y + 5, kSize, ui::fade(models::teamColour(m.teamOf(it->victim), session.myTeam()), strength));
         y += kRow + 4;
     }
 }
@@ -293,7 +293,7 @@ void drawScoreboard(const Session& session) {
         for (int k = 0; k < m.config.teamSize; ++k) {
             const int i = team * m.config.teamSize + k;
             const sim::Fighter& f = session.fighter(i);
-            const Color c = ui::fade(models::teamColour(team), f.health.alive() ? 1.0f : 0.5f);
+            const Color c = ui::fade(models::teamColour(team, session.myTeam()), f.health.alive() ? 1.0f : 0.5f);
             if (i == session.me()) DrawRectangleRec({x + 8, at - 2, kW - 16, kRow - 2}, Color{255, 255, 255, 18});
             ui::text(fighterName(i) + std::string(i == session.me() && !session.watching() ? " (you)" : ""), x + 24, at + 2, 24, c);
             ui::text(std::to_string(f.stats.kills), columns[0], at + 2, 24, ui::kInk, Align::Right);

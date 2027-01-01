@@ -28,7 +28,9 @@ public:
     bool watching() const { return options_.mode == Options::Mode::Watch; }
     bool freeRoam() const { return options_.mode == Options::Mode::FreeRoam; }
     int me() const { return me_; }              // whose game this is
+    int myTeam() const { return fighter(me_).team; }  // drawn green; the other team red
     float spawnYaw() const;                     // where the player faces at the start of a round
+    float spawnPitch() const;                   // level, unless --look says otherwise
     bool roundStarted() const { return roundStarted_; }  // true for the step that began a round
     bool revived() const { return revived_; }   // true for the step that brought you back
     bool isAiming(int fighter) const;           // a bot's aim, for watching through its eyes
@@ -48,5 +50,5 @@ private:
     std::uint64_t seed_;
     int me_ = kPlayer;
     int respawns_ = 0;
-    bool roundStarted_ = false, revived_ = false;
+    bool roundStarted_ = false, revived_ = false, onRope_ = false;
 };

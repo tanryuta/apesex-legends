@@ -7,7 +7,7 @@ building with doors, ropes and climbing routes, every gun has a fixed spray patt
 learn, and two simulators play thousands of bot duels and whole bot matches without a
 window.
 
-![Two monkeys from the orange team through the SMG's sights](docs/gameplay.png)
+![Two monkeys from the red team through the SMG's sights](docs/gameplay.png)
 
 ![The three characters](docs/characters.png)
 
@@ -178,6 +178,9 @@ add them after the path in a shortcut's Target box.
     apex_arena --hover 6               show the Hand Cannon's details in the loadout menu (for pictures)
     apex_arena --ads                   hold aim, for pictures of the sights
     apex_arena --overview F.png        the whole map from above
+    apex_arena --vines F.png           two monkeys at the Packhouse vine, one climbing it
+    apex_arena --onrope                free roam from the foot of the north vine, grabbing it
+    apex_arena --look 0 20             start facing 0 degrees, looking 20 degrees up (for pictures)
     apex_arena --demo --shot F.png 600 a picture after 600 frames
     apex_arena --sounds folder         write every sound effect out as a WAV file
 

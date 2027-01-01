@@ -560,6 +560,9 @@ void move(Body& b, const Command& cmd, const std::vector<Box>& solids,
 
 }  // namespace
 
+Vec3 ropeHandhold(const Rope& rope, Vec3 eye) { return rope.at(rope.nearest(eye + Vec3{0, kHandAboveEye, 0})); }
+Vec3 ropeHandhold(const Rope& rope, const Body& body) { return ropeHandhold(rope, body.eye()); }
+
 void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
                     const std::vector<Ramp>& ramps, const std::vector<Rope>& ropes,
                     const MoveTuning& t, float dt) {

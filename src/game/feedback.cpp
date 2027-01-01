@@ -84,7 +84,7 @@ void Feedback::update(const Session& session) {
 
     popped.clear();
     for (const sim::Fallen& b : w.fallen)
-        if (b.age < sim::kStep * 1.5f) pop(b.position, models::teamColour(w.fighters[static_cast<std::size_t>(b.owner)].team));
+        if (b.age < sim::kStep * 1.5f) pop(b.position, models::teamColour(w.fighters[static_cast<std::size_t>(b.owner)].team, session.myTeam()));
     revived.clear();
     if (const sim::Match* m = session.match()) {
         feedSeen_ = std::min(feedSeen_, m->feed.size());  // a new match starts a new feed

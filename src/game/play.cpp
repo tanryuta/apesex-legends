@@ -103,6 +103,7 @@ bool play(Stage& stage, const Options& options) {
     GameAudio audio(stage.sounds);
     CameraRig rig(settings.fov);
     PlayerInput input(settings, session.spawnYaw());
+    input.face(session.spawnYaw(), session.spawnPitch());
     Spectator spectator;
     PauseMenu pause;
     Timing timing;
@@ -169,7 +170,7 @@ bool play(Stage& stage, const Options& options) {
         stage.sounds.interfaceVolume = settings.interfaceVolume;
         if (session.match() && session.match()->phase == sim::Phase::MatchOver && !paused && IsKeyPressed(KEY_ENTER)) {
             session.restart();
-            input.face(session.spawnYaw());
+            input.face(session.spawnYaw(), session.spawnPitch());
             feedback = {};
             audio.reset();
             openLoadout(opensByItself());
@@ -192,12 +193,12 @@ bool play(Stage& stage, const Options& options) {
             feedback.update(session);
             audio.update(session, feedback);
             if (session.roundStarted() && !watching) {
-                input.face(session.spawnYaw());
+                input.face(session.spawnYaw(), session.spawnPitch());
                 if (opensByItself()) openLoadout(true);
             }
             if (session.revived() && !watching) {
                 input.release();
-                input.face(session.spawnYaw());
+                input.face(session.spawnYaw(), session.spawnPitch());
             }
         }
         const float blend = accumulator / sim::kStep;
@@ -216,7 +217,7 @@ bool play(Stage& stage, const Options& options) {
             view.yaw = input.yaw();
             view.pitch = input.pitch();
         }
-        rig.update({&seen, view, own ? input.aiming(seen) : session.isAiming(viewer) && !seen.weapon().melee, settings.fov, elapsed});
+        rig.update({&seen, view, own ? input.aiming(seen) : session.isAiming(viewer) && !seen.weapon().melee, settings.fov, elapsed, &session.world().ropes});
 
         // ---- Drawing ----
         const sim::Fallen* out = session.match() ? session.world().fallenOf(viewer) : nullptr;

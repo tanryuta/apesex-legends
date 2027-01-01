@@ -2,6 +2,26 @@
 
 Newest first. "Measured" numbers come from `match_sim`, which plays bots against bots.
 
+## Unreleased: a jungle Bananaworks, green and red teams, a hand on the vine
+
+- **Bananaworks is overgrown.** Jungle earth underfoot, moss on the stone, ivy down the Packhouse
+  walls, palm thatch on the roof, faded and rusted containers, timber stairs and parapets, and a
+  wall of leaves for a fence. Outside it: rainforest trees with buttress roots and hanging lianas,
+  palms and banana plants. The sky and its light are a humid, greener haze.
+- **The ropes are vines**: two twisted woody strands with leaves, roots at the foot and a knot
+  round a beam at the top. Leaves right by your face bend out of the way while you climb.
+- **Your team is green, the other team red**, everywhere: vests and headbands, wristbands, the
+  score, the kill feed, the scoreboard, tracers and the revive marks. It is about sides, so it
+  stays right if you play on the other team.
+- **Your off-hand holds the vine.** Grab a rope and your free hand lets go of the gun, reaches up
+  and closes round it near the top of your view, shifting its grip as you climb; the gun, now in
+  one hand, cants over a little. You can still aim and shoot. Other monkeys on a rope hold it too.
+- **The SMG and the Scattergun aim through plain iron sights**: the rings round their rear sights
+  are gone, replaced by open notches, so nothing circles the view. Zoom and where shots go are
+  unchanged.
+- Nothing solid moved: no collision, route, weapon or tuning number changed.
+- Options, for pictures: `--vines F.png`, `--onrope`, `--look YAW PITCH`.
+
 ## Unreleased: APEx ARENA, and bananas that come back
 
 - **The game is now called APEx ARENA.** The program is `ApexArena.exe` (`apex_arena` on Linux).

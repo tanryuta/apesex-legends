@@ -423,6 +423,35 @@ TEST_CASE("movement: the Packhouse ropes keep your view clear and still reach th
     }
 }
 
+TEST_CASE("movement: on the Packhouse vine your off-hand can always reach it, just above your eyes") {
+    static const ArenaMap map = makeBananaworks();
+    const Rope& rope = map.ropes[0];
+    for (const Vec3 from : {Vec3{0, 0, 0.7f}, Vec3{0.7f, 0, 0.1f}, Vec3{-0.7f, 0, 0.1f}}) {
+        CAPTURE(from.x);
+        Body b = standingAt(Vec3{rope.a.x, 0.01f, rope.a.z} + from);
+        int held = 0;
+        for (int step = 0; step < 60 * 2; ++step) {
+            Command c;
+            c.use = step == 0;
+            c.yaw = static_cast<float>(step) * 0.07f;  // turning all the way round
+            updateMovement(b, c, map.solids, map.ramps, map.ropes, MoveTuning{}, kStep);
+            // Once you hang beside it and the view has glided over, and below the top, where
+            // the hand stays on the anchor as you step off.
+            if (b.rope < 0 || step < 2 || length(b.eyeLag) > 0.05f || b.eye().y + kHandAboveEye > rope.b.y) continue;
+            ++held;
+            const Vec3 hand = ropeHandhold(rope, b);
+            // On the vine, a little above the eyes, and close enough for either shoulder.
+            CHECK(length(hand - rope.at(rope.nearest(hand))) < 1e-3f);
+            CHECK(hand.y == Approx(b.eye().y + kHandAboveEye).epsilon(0.01));
+            for (const float side : {-1.0f, 1.0f}) {
+                const Vec3 shoulder = b.position + Vec3{0, 1.33f, 0} + rightFrom(c.yaw) * (0.25f * side);
+                CHECK(length(hand - shoulder) < 0.8f);
+            }
+        }
+        CHECK(held > 30);
+    }
+}
+
 TEST_CASE("movement: landing fast keeps the speed for a moment instead of stopping dead") {
     Body b = standingAt({});
     b.velocity = {0, 0, -11};
