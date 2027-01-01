@@ -8,7 +8,7 @@
 namespace sim {
 
 const char* planName(Plan p) {
-    static const char* const names[] = {"hunt", "fight", "retreat", "regroup", "zone", "pickup"};
+    static const char* const names[] = {"hunt", "fight", "retreat", "regroup", "pickup"};
     return names[static_cast<std::size_t>(p)];
 }
 
@@ -32,7 +32,7 @@ PlanScores scorePlans(const Situation& s) {
 
     // Retreat: only when outnumbered, with cover a few steps away. A fight is over in about a
     // second, so a long run means dying with your back turned, and leaving an even fight
-    // turns a teammate's one on one into a one on two. In match_sim --versus, bots that ran
+    // turns a teammate's one on one into a one on two. In bot matches, bots that ran
     // up to 16 m whenever they were hurt lost to bots that never ran. With these limits a
     // retreat is rare.
     const bool pressured = s.enemyVisible || s.sinceHurt < 1.5f;
@@ -49,14 +49,6 @@ PlanScores scorePlans(const Situation& s) {
     // empties most of the map is a worse opponent.
     if (!s.enemyVisible && s.alliesClose == 0 && s.aliveUs > 1 && s.aliveUs < s.aliveThem)
         at(Plan::Regroup) = 0.60f;
-
-    // Zone: be there when it opens. Most urgent when they hold it, because that is a clock
-    // running against you. Still worth it when it is ours: someone has to stay.
-    if (s.zoneOpensIn < kZoneRotate) {
-        at(Plan::Zone) = 0.50f;
-        if (s.zoneOurs) at(Plan::Zone) = 0.58f;
-        if (s.zoneTheirs) at(Plan::Zone) = 0.90f;
-    }
 
     if (s.pickupMine) at(Plan::Pickup) = 0.55f;
     return score;

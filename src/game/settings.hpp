@@ -7,7 +7,7 @@
 // Everything you can rebind. Mouse buttons stay as they are: left fires, right aims.
 enum class Action {
     Forward, Back, Left, Right, Jump, Slide, Sprint, Use, Reload,
-    Primary, Secondary, Melee, Longshot, LastWeapon, BuyMenu, Count
+    Primary, Secondary, Melee, LastWeapon, Loadout, Count
 };
 inline constexpr int kActions = static_cast<int>(Action::Count);
 const char* actionName(Action a);       // for the controls page

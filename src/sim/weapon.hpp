@@ -20,7 +20,7 @@ struct RecoilStroke {
 std::vector<RecoilKick> buildPattern(const std::vector<RecoilStroke>& strokes);
 
 // Which inventory slot a weapon goes in. You carry one primary and one secondary, and the
-// melee weapon always. The power weapon is a pickup that sits on top of them.
+// melee weapon always. The power weapon is a pickup that takes the primary's place.
 enum class Slot { Primary, Secondary, Melee, Power };
 
 // Everything that makes one gun different from another. It is plain data, so a new
@@ -28,12 +28,13 @@ enum class Slot { Primary, Secondary, Melee, Power };
 struct WeaponDef {
     std::string name;
     Slot slot = Slot::Primary;
-    int price = 0;                  // credits in the buy phase; 0 for the free sidearm
     float damage = 0;
     float headMultiplier = 1.5f;
     float roundsPerMinute = 600;
     int magazine = 30;
     float reloadSeconds = 2;
+    // How fast you walk, sprint and crouch with it in your hands, against MoveTuning's speeds.
+    float runSpeed = 1;
     float projectileSpeed = 300;    // m/s
     float projectileGravity = 9.8f; // m/s^2, how quickly shots drop
 
@@ -61,34 +62,34 @@ struct WeaponDef {
     // A semi-automatic gun fires once per pull of the trigger: hold it and nothing more
     // happens. A pull made a moment before the gun is ready still counts.
     bool semiAuto = false;
+    // Melee never fires a projectile: World::updateMelee swings it, using kMelee below.
+    bool melee = false;
     // Extra spread in degrees for every m/s you are moving on the ground, aimed or not.
     // It makes a gun accurate only while you stand still.
     float moveSpread = 0;
 
-    // Used by Exercise 2.
-    float falloffStart = 1000, falloffEnd = 1000;  // metres
-    float falloffMinimum = 1;                      // damage multiplier at falloffEnd
+    // Damage by distance: all of it up to falloffStart, falloffMinimum of it from falloffEnd
+    // on, and a straight line between. In metres; set with falloff() in weapon.cpp.
+    float falloffStart = 1000, falloffEnd = 1000;
+    float falloffMinimum = 1;
 
     float shotInterval() const { return 60.0f / roundsPerMinute; }
 };
 
-const std::vector<WeaponDef>& weapons();
-// Indexes into weapons().
-inline constexpr int kCarbine = 0, kSmg = 1, kScattergun = 2;        // primaries
-inline constexpr int kLongshot = 3;                                   // the power weapon
-inline constexpr int kPeashooter = 4, kSawnOff = 5, kHandCannon = 6;  // secondaries
-inline constexpr int kBanana = 7;  // the melee weapon, which is not a gun and not in weapons()
-inline constexpr int kWeaponSlots = 8;
-inline constexpr int kWeaponCount = kWeaponSlots;
-// Any weapon a fighter can hold, the banana included.
-const WeaponDef& weaponAt(int index);
+// The long side of Bananaworks in metres. Falloff distances are written as shares of it, so
+// they still fit if the arena changes size. A test checks it against the map.
+inline constexpr float kArenaLength = 76;
 
-// What a fighter brings to a round: a main weapon bought in the buy phase (or none, -1),
-// a secondary, and always the banana. Anyone can pick up the Longshot.
-struct Loadout {
-    int main = kCarbine, secondary = kPeashooter;
-    bool operator==(const Loadout&) const = default;
-};
+const std::vector<WeaponDef>& weapons();
+// weapons()[index], without the cast at every use.
+const WeaponDef& weaponAt(int index);
+// Indexes into weapons().
+inline constexpr int kCarbine = 0, kSmg = 1, kScattergun = 2;  // primaries
+inline constexpr int kLongshot = 3;                             // the power weapon
+inline constexpr int kPeashooter = 4, kSawnOff = 5, kHandCannon = 6;  // secondaries
+inline constexpr int kBanana = 7;                               // melee
+inline constexpr int kWeaponCount = 8;
+inline constexpr int kNoGun = -1;                               // nothing chosen
 
 // The banana. Three hits from full health, so it finishes fights, not starts them.
 struct MeleeDef {
@@ -97,6 +98,7 @@ struct MeleeDef {
     float halfAngle = 40;     // degrees either side of where you look
     float windup = 0.12f;     // seconds from the press to the hit
     float interval = 0.6f;    // seconds between swings
+    float doorDamage = 1000;  // far more than a door has, so one swing breaks it
 };
 inline constexpr MeleeDef kMelee{};
 
@@ -133,7 +135,7 @@ RecoilKick patternPoint(const WeaponDef& def, int shotIndex);
 // The clock starts at the first shot, so one-shot kills take 0 seconds.
 float theoreticalTtk(const WeaponDef& def, float hitPoints, float accuracy);
 
-// EXERCISE 2. See docs/LEARNING_PATH.md.
+// What a shot that has flown `distance` metres keeps of its damage, from falloffMinimum to 1.
 float falloffMultiplier(const WeaponDef& def, float distance);
 
 }  // namespace sim

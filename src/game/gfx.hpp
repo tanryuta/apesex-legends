@@ -5,6 +5,7 @@
 // sphere with axes of different lengths.
 #include <raylib.h>
 
+#include <functional>
 #include <vector>
 
 #include "../sim/math.hpp"
@@ -17,7 +18,7 @@ inline Vector3 rl(sim::Vec3 v) { return {v.x, v.y, v.z}; }
 struct Finish {
     float grid = 0;      // 0 to 1: darkens a 1 m grid on level geometry, so speed reads
     float shine = 0.15f; // specular highlight strength
-    float glow = 0;      // 0 to 1: lit from inside (muzzle flash, zone ring)
+    float glow = 0;      // 0 to 1: lit from inside (muzzle flash, pickup beam)
     float rim = 0.35f;   // edge light that separates characters from the background
 };
 
@@ -31,8 +32,16 @@ public:
     void load();
     void unload();
 
+    // The sky: a gradient, a sun where the light comes from, and thin clouds. Call first, inside
+    // BeginMode3D.
+    void sky(sim::Vec3 eye);
     // Call once a frame inside BeginMode3D, before drawing anything lit.
     void begin(sim::Vec3 eye, Color fog, float fogDensity);
+
+    // Sun shadows. Whatever `drawLevel` draws casts them, on level surfaces only: fighters are
+    // never darkened, so standing in shade doesn't hide anyone. The level doesn't move, so this
+    // is drawn once when it loads.
+    void bakeShadows(const std::function<void()>& drawLevel);
 
     void cube(const Frame& f, Color c, Finish finish = {});
     void sphere(const Frame& f, Color c, Finish finish = {});
@@ -55,16 +64,16 @@ public:
                Finish finish = {});
 
     Shader shader{};
-    const Mesh& unitCube() const { return cube_; }
-    const Mesh& unitSphere() const { return sphere_; }
     const Mesh& unitSphereLow() const { return sphereLow_; }  // for scenery baked by the thousand
-    const Mesh& unitCylinder() const { return cylinder_; }
 
 private:
     void draw(const Mesh& m, const Frame& f, Color c, const Finish& finish);
     Mesh cube_{}, sphere_{}, sphereLow_{}, cylinder_{}, torus_{};
-    Material material_{};
+    Material material_{}, skyMaterial_{};
+    Shader skyShader_{};
     int gridLoc_ = -1, shineLoc_ = -1, glowLoc_ = -1, rimLoc_ = -1, viewLoc_ = -1, fogLoc_ = -1, fogDensityLoc_ = -1;
+    int shadowMapLoc_ = -1, sunViewLoc_ = -1, sunProjectionLoc_ = -1, shadowsLoc_ = -1;
+    unsigned int shadowBuffer_ = 0, shadowMap_ = 0;  // OpenGL names; 0 until baked
     Finish last_{-1, -1, -1, -1};
 };
 

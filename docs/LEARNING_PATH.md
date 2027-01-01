@@ -1,7 +1,7 @@
 # Learning path
 
-The code you have is a working but unfinished game. Two functions are stubs for you to
-write, each with tests waiting. After that come larger features with no tests, which are
+The code you have is a working but unfinished game. One function is a stub for you to
+write, with a test waiting. After that come larger features with no tests, which are
 the ones worth talking about in an interview.
 
 Commit to Git after every step with your own message. A history that grows over time shows
@@ -15,7 +15,7 @@ how you work.
 2. In `src/sim/movement.hpp`, change `slideBoost`, `gravity` and `airWishSpeed` one at a time.
    Rebuild and feel the difference. Then run `tests` and see which ones notice.
 3. Read the code in this order: `world.hpp`, `World::step` in `world.cpp`, `movement.cpp`,
-   then the loop in `src/game/main.cpp`. For the arena: `map.cpp`, `match.cpp`, then
+   then the loop in `src/game/play.cpp`. For the arena: `map.cpp`, `match.cpp`, then
    `nav.cpp` and `arena_bot.cpp`. `docs/ARENA_DESIGN.md` explains why each rule exists.
 4. Change one stroke of the Carbine's pattern in `weapon.cpp`, press P in game, and run the
    tests. Which test notices, and why does it still pass the "same every time" test?
@@ -39,9 +39,10 @@ per-second rate into a per-step change. Then change `kRegenRate` and `kRegenDela
 
 ## Step 2: Damage falloff (`src/sim/weapon.cpp`)
 
-A piecewise linear function with one edge case. Run `balance_sim` and `tools/analyze.py`
-**before and after**, and keep both charts. How did it change the longer ranges? Why did
-8 m stay exactly the same?
+This one is now written too. Read `falloffMultiplier` and its tests ("weapon: damage falls off").
+Why is there no division by zero when start and end are equal? Then play a few rounds, change one
+distance in `weapons()`, and run `balance_sim 2000` and `tools/analyze.py` before and after. Which
+distances changed, and which stayed exactly the same? [TUNING.md](TUNING.md) has every number.
 
 ## Step 3: Bots find cover (`src/sim/bot.cpp`)
 
@@ -54,9 +55,8 @@ choice? Should a bot retreat if its enemy is just as hurt?
 
 ## Step 4: Balance the weapons
 
-The SMG wins most fights at 8 m. Is that a problem, or what an SMG is for? Run the simulator
-before and after Exercise 2 as well: aimed shots no longer have random spread, so without
-falloff the SMG wins at long range too. Decide on a target
+In `match_sim`, the SMG and the Sawn-Off win about twice the fights they lose, and the Carbine half
+of its own. Is that a problem, or what close-range guns are for on a map like this? Decide on a target
 first (for example, "no more than 75% at its best range"), then change **one** number, rerun,
 and write a one-page `docs/BALANCE.md`: the question, both charts, your change, and what the
 simulator cannot tell you.

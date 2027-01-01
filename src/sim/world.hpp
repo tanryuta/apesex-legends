@@ -42,18 +42,28 @@ struct Door {
     void reset() { open = 0; health = maxHealth; swing = 0; cooldown = 0; }
 };
 
+// Where a fighter is and where they look. The game draws a mix of the last two steps, so
+// motion is smooth on any monitor.
+struct View {
+    Vec3 position, eye;
+    float height = Body::kStandHeight;
+    float yaw = 0, pitch = 0, recoilYaw = 0, recoilPitch = 0;
+};
+View blend(const View& a, const View& b, float t);  // t = 0 gives a, 1 gives b
+
 struct Fighter {
     int team = 0;
     Body body;
-    Vec3 previousPosition;  // lets the renderer draw between two steps
+    View before;  // view() as it was one step ago
     Health health;
     float yaw = 0, pitch = 0;
     float recoilYaw = 0, recoilPitch = 0;  // added on top of aim, fades away
-    // The inventory: a main weapon (or none), a secondary, and the banana, always. The
-    // Longshot sits on top while you carry it.
-    Loadout loadout;
-    std::array<WeaponState, kWeaponSlots> guns;  // by weapon, not by slot
-    bool carryingLongshot = false;     // the Longshot only works while you hold the pickup
+    std::array<WeaponState, kWeaponCount> guns;  // one per entry in weapons()
+    // The inventory: one primary, one secondary, and the banana, always. The Longshot is a
+    // primary while you hold it; your own waits in `stowedPrimary` and comes back after.
+    int primary = kCarbine;
+    int secondary = kPeashooter;
+    int stowedPrimary = kCarbine;
     int lastGun = kPeashooter;         // what Q swaps back to
     int activeGun = kCarbine;
     float swapTimer = 0;               // above 0: hands busy, can't attack yet
@@ -68,15 +78,13 @@ struct Fighter {
     const WeaponDef& weapon() const { return weaponAt(activeGun); }
     WeaponState& gun() { return guns[static_cast<std::size_t>(activeGun)]; }
     const WeaponState& gun() const { return guns[static_cast<std::size_t>(activeGun)]; }
-    // Can this fighter hold that weapon right now?
-    bool owns(int weaponIndex) const {
-        return weaponIndex == kBanana || (weaponIndex >= 0 && (weaponIndex == loadout.main || weaponIndex == loadout.secondary)) ||
-               (weaponIndex == kLongshot && carryingLongshot);
-    }
-    // The best thing to hold when the current choice is gone: main, else secondary.
-    int bestGun() const { return loadout.main >= 0 ? loadout.main : loadout.secondary >= 0 ? loadout.secondary : kBanana; }
+    bool owns(int gun) const { return gun == primary || gun == secondary || gun == kBanana; }
+    bool hasLongshot() const { return primary == kLongshot; }
     Vec3 viewDirection() const { return forwardFrom(yaw + recoilYaw, pitch + recoilPitch); }
 
+    View view() const {
+        return {body.position, body.eye(), body.visibleHeight(), yaw, pitch, recoilYaw, recoilPitch};
+    }
     Box headBox() const;
     Box torsoBox() const;
 };
@@ -113,10 +121,10 @@ public:
 
     int addFighter(int team, Vec3 position, float yaw, int gun = 0);
     void respawn(int id, Vec3 position, float yaw);
-    // Hands fighter `id` a full Longshot and switches to it.
-    void giveLongshot(int id);
-    // Takes `weapon` out, putting the one in hand away: the swap delay and draw animation.
-    void equip(Fighter& f, int weapon);
+    // Puts a full `gun` in its inventory slot, replacing what was there, and draws it.
+    void give(int id, int gun);
+    // Switches to a weapon the fighter owns. Takes kSwapSeconds before it can attack.
+    void draw(Fighter& f, int gun);
 
     // commands[i] drives fighters[i].
     void step(const std::vector<Command>& commands);

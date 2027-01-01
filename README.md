@@ -7,7 +7,7 @@ building with doors, ropes and climbing routes, every gun has a fixed spray patt
 learn, and two simulators play thousands of bot duels and whole bot matches without a
 window.
 
-![Two monkeys from the orange team by the Packhouse rope](docs/gameplay.png)
+![Two monkeys from the orange team through the SMG's sights](docs/gameplay.png)
 
 ![The three characters](docs/characters.png)
 
@@ -15,14 +15,16 @@ window.
 
 ## The game
 
-**3v3 Arena on Bananaworks.** You and two bot teammates against three bots. Rounds are
-elimination with no respawns; 40 seconds in, a capture zone opens on the upper floor of the
-Packhouse, and holding it alone for 5 seconds wins the round. First to four rounds wins.
-Everyone has 150 health and no shield, and heals slowly after 5 seconds without a hit.
-Each round opens with 10 seconds of buy time, held in your spawn room: spend credits on a
-primary (Carbine, SMG or Scattergun) and a secondary (the free Peashooter, the Sawn-Off or
-the Hand Cannon). A banana to hit people with is always with you. Four seconds into each
-round a Longshot power weapon appears on the Packhouse roof for whoever gets there first.
+**3v3 Arena on Bananaworks.** You and two bot teammates against three bots. Knock out the
+other team to win the round; there are no respawns, and nothing to capture. If 90 seconds run
+out, the team with more health left wins. First to four rounds takes the match.
+
+Everyone has 150 health and heals slowly after 5 seconds without a hit. Each round opens with
+10 seconds in your spawn room to choose your weapons, all of them free: one primary (Carbine, SMG
+or Scattergun), one secondary (Peashooter, Sawn-Off or Hand Cannon), and a banana to hit people
+with. Lighter weapons let you run faster, and every gun hits less hard from far away. Four seconds
+into each round a Longshot appears on the Packhouse roof for whoever gets there first. It takes
+your primary's place until it is empty.
 [docs/ARENA_DESIGN.md](docs/ARENA_DESIGN.md) explains the mode, the movement tuning and how
 the map plays, with a plan of every floor.
 
@@ -89,51 +91,42 @@ release with the zip attached. The icon is drawn by `tools/make_icon.py`.
 |---|---|
 | WASD, mouse | Move, look |
 | Shift | Sprint |
-| Ctrl or C while sprinting | Slide (faster downhill, slower uphill) |
+| Ctrl while sprinting | Slide (faster downhill, slower uphill) |
 | Space, or mouse wheel down | Jump. Jump on the step you land to keep your speed (bunny hop) |
 | Space at a ledge, holding W | Mantle onto it (ledges 0.5 to 1.7 m above your feet) |
-| E | Open or close the door in front of you, or grab a rope |
-| Left / right mouse | Fire or swing / look down the sight (the Peashooter, Sawn-Off and Hand Cannon fire once per click) |
-| 1, 2, 3 | Primary, secondary, banana |
+| E | Open or close the door in front of you, or grab a rope. A banana swing smashes a door |
+| Left / right mouse | Fire or swing / look down the sight (the three sidearms fire once per click) |
+| 1, 2, 3 | Primary (or the Longshot while you have it), secondary, banana |
 | R, Q | Reload, back to the last weapon |
-| 4 | The Longshot, once you've taken it from the roof |
-| B | Open or close the buy menu (it opens by itself at the start of each buy phase) |
+| B | Open or close the loadout menu (it opens by itself before each round) |
+| Tab | Hold to see everyone's kills, deaths and damage |
 | P | Show the spray pattern around the crosshair |
 | H | Show or hide the key hints |
-| [ and ] | Mouse sensitivity down and up |
+| [ and ] | Mouse speed down and up |
+| F3 | Debug overlay: speed, state, seed, bots' plans, step time |
 | Esc | Pause: settings, controls, or back to the main menu |
 
-Every key except the mouse buttons can be changed under Settings > Controls. Mouse speed,
-field of view, three volume sliders (everything, guns and steps, hits and kills), bot
-difficulty and fullscreen are in Settings too. They are kept in `settings.cfg` next to the
-game.
+Every key above except the mouse buttons and Tab, P, H, F3, [ and ] can be changed under
+Settings > Controls. Mouse speed, field of view, three volumes, bot difficulty, fullscreen and
+key hints are in Settings. They are kept in `settings.cfg` next to the game. The game pauses by
+itself if you switch to another window.
 
-### The HUD and the buy phase
+### The screen
 
-Health is in the bottom left; what a hit just took shows in red for a moment, and a green
-pulse shows while you heal. The weapons you carry are in the bottom right, the one in hand
-lit up with its ammo above. Each kill puts up a banner, a monkey with a banana round it for
-every kill you have in the round, and plays a chime that climbs with each one.
+Health is in the bottom left: what a hit just took shows in red for a moment, and a green pulse
+shows while you heal. An arc round the crosshair points at whoever hit you. Your weapons are in
+the bottom right, the one in hand lit up with its ammo above. In the kill feed, a skull with a bullet
+through it marks a headshot. You hear enemies' footsteps from
+where they are; walking is quieter than sprinting, and crouching is silent.
 
-![The buy menu](docs/buy_menu.png)
+![In a match](docs/hud.png)
 
-![The HUD with a Carbine and a Hand Cannon](docs/hud.png)
+![Choosing a loadout](docs/loadout.png)
 
-![The kill banner after two kills in a round](docs/kill_banner.png)
+![Each kill in a round adds a banana to the banner](docs/kill_banner.png)
 
-| Credits | |
-|---|---|
-| Start of the match | 800 |
-| Win a round | 3000 |
-| Lose a round | 1900, plus 500 for each loss in a row before it, up to 2900 |
-| Each kill | 200 |
-| Most you can hold | 9000 |
-
-Survive a round and you keep what you bought; die and you are back to the Peashooter.
-Click something you bought in this buy phase to sell it back, and buying a different gun
-for the same slot refunds the first. Prices: SMG 1600, Scattergun 1850, Carbine 2900,
-Sawn-Off 300, Hand Cannon 800. Bots buy their favourite primary when they can afford it
-and a secondary with what is left.
+You keep your choice from round to round until you change it. Run speeds and damage distances are
+in [docs/TUNING.md](docs/TUNING.md), with where to change each one.
 
 ### Movement tech
 
@@ -163,14 +156,15 @@ add them after the path in a shortcut's Target box.
     apesex_legends --bots hard             easy, normal or hard bots
     apesex_legends --showcase F.png        a close-up of the characters
     apesex_legends --guns F.png            a close-up of the guns
-    apesex_legends --gun 2                 start holding the Scattergun (3 Longshot, 7 banana)
+    apesex_legends --gun 2                 start holding the Scattergun (0 to 7, as in weapon.hpp)
+    apesex_legends --pick 1 --pick 6       start with the SMG and the Hand Cannon
+    apesex_legends --nomenu                don't open the loadout menu
     apesex_legends --ads                   hold aim, for pictures of the sights
-    apesex_legends --credits 4000 --buy 0  start with 4000 credits and buy the Carbine
     apesex_legends --overview F.png        the whole map from above
     apesex_legends --demo --shot F.png 600 a picture after 600 frames
     apesex_legends --sounds folder         write every sound effect out as a WAV file
 
-![Every weapon: primaries and the Longshot on the left, sidearms and the banana on the right](docs/guns.png)
+![Every weapon](docs/guns.png)
 
 ![Looking down each gun's sight](docs/sights.png)
 
@@ -181,7 +175,6 @@ add them after the path in a shortcut's Target box.
     build\bin\tests                          run the tests
     build\bin\match_sim 100                  100 bot matches on Bananaworks: balance, round
                                              endings, where kills happen, stuck bots
-    build\bin\match_sim --versus 100         the tactical bots against the older, simpler ones
     build\bin\balance_sim 2000 results       2000 duels at each of 5 distances
     pip install pandas matplotlib
     python tools\analyze.py results          make the duel charts
@@ -191,17 +184,21 @@ add them after the path in a shortcut's Target box.
 
 ## How it fits together
 
-    src/sim/        The rules: movement, weapons, health, doors, the map, the bots'
-                    navigation, the 3v3 match. No graphics code.
-    src/game/       Reads input, draws the world: gfx (lit shapes), models (monkeys and
-                    guns), level (the map), main (the loop and the HUD).
+    src/sim/        The rules: movement, weapons, health, doors, the map, the bots, the 3v3
+                    match. No graphics code.
+    src/game/       The window: input, camera, drawing, sound, menus. One job per file.
     src/headless/   Runs the same rules with no window, as fast as possible.
-    tests/          Runs the same rules one piece at a time.
+    tests/          Checks the same rules one piece at a time, one file per topic.
+
+**[docs/CODE_GUIDE.md](docs/CODE_GUIDE.md) is where to start if you want to change or fix
+something**: which file does what, how to repeat a bug, and what to run afterwards.
+[docs/TUNING.md](docs/TUNING.md) lists the numbers worth changing after a playtest.
+[CHANGELOG.md](CHANGELOG.md) lists what changed and why.
 
 - **Fixed timestep.** The simulation always advances 1/60 s, so physics does not depend on
   frame rate. Drawing blends between steps to stay smooth.
 - **Commands.** People and bots both produce a `Command` each step, so both obey the same rules.
-- **Bots that score plans.** Six plans, each scored from what a player could know; the best
+- **Bots that score plans.** Five plans, each scored from what a player could know; the best
   one wins. [docs/BOT_TACTICS.md](docs/BOT_TACTICS.md) explains every choice, with numbers.
 - **Repeatable.** The same seed gives the same fight, so a balance change can be compared on
   identical fights. Compare runs from the same build: Windows and Linux maths libraries round
@@ -218,11 +215,13 @@ The project started from an AI-assisted scaffold (movement, collision, weapons, 
 The movement upgrade (mantling, ramps, jump buffering), the fixed spray patterns and the
 monkey characters were also AI-assisted. The 3v3 arena mode, the Bananaworks map, the bots'
 navigation, the Source-style air movement and movement tech, doors and ropes, the lit
-models, the bot tactics, the menu, the sights, the banana, the weapon animations, the buy
-phase, the HUD and the kill banners were AI-assisted too.
-I designed and wrote: damage falloff, cover search, ... -->
+models, the bot tactics, the menus, the loadouts, the damage falloff, the sights, the banana, the weapon
+animations and the interface were AI-assisted too.
+I designed and wrote: cover search, ... -->
 
 ## Credits
 
 [raylib](https://github.com/raysan5/raylib) (zlib licence) and
-[doctest](https://github.com/doctest/doctest) (MIT licence).
+[doctest](https://github.com/doctest/doctest) (MIT licence). The lettering is
+[Barlow Condensed](https://github.com/jpt/barlow) by Jeremy Tribby (SIL Open Font Licence, in
+`third_party/barlow`).

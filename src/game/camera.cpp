@@ -1,0 +1,89 @@
+#include "camera.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "gfx.hpp"
+
+namespace {
+// Moves `from` towards `to`, the same way at any frame rate.
+float approach(float from, float to, float rate, float seconds) { return to + (from - to) * std::exp(-rate * seconds); }
+}  // namespace
+
+void CameraRig::update(const Input& in) {
+    in_ = in;
+    const sim::Fighter& f = *in.fighter;
+    const sim::Body& b = f.body;
+    const float dt = in.seconds;
+    const viewmodel::Sight& sight = viewmodel::sightOf(f.activeGun);
+    if (cut_) {
+        aim_ = roll_ = dip_ = 0;
+        fov_ = in.baseFov;
+        sway_ = {};
+        yaw_ = in.view.yaw;
+        pitch_ = in.view.pitch;
+        grounded_ = b.grounded;
+        cut_ = false;
+    }
+
+    // Aiming. The Longshot is always aimed through its scope: once the gun reaches the eye,
+    // the scope's view replaces it, dark for an instant as the eye lines up.
+    const bool drawn = f.swapTimer <= 0;
+    aim_ = approach(aim_, in.aiming ? 1.0f : 0.0f, 17, dt);
+    scoped_ = in.aiming && sight.scope && drawn && aim_ > 0.8f;
+    sighted_ = in.aiming && !sight.scope && aim_ > 0.6f;
+    scopeAge_ = scoped_ ? scopeAge_ + dt : 0;
+    scopeClear_ = std::clamp(scopeAge_ / 0.12f, 0.0f, 1.0f);
+
+    // The view widens a little with speed, so fast feels fast.
+    const float speed = sim::length(sim::horizontal(b.velocity));
+    const float wide = in.baseFov + std::clamp((speed - 7.2f) * 1.3f, 0.0f, 9.0f);
+    fov_ = approach(fov_, in.aiming && drawn ? viewmodel::zoomedFov(in.baseFov, sight.zoom) : wide, in.aiming ? 17 : 9, dt);
+
+    const float sideways = sim::dot(b.velocity, sim::rightFrom(in.view.yaw));
+    roll_ = approach(roll_, std::clamp(-sideways * 0.004f, -0.045f, 0.045f) * (b.grounded ? 0.6f : 1.0f), 10, dt);
+
+    if (b.grounded && !grounded_) dip_ = std::min(0.14f, std::max(0.0f, -falling_ - 4) * 0.02f);
+    grounded_ = b.grounded;
+    falling_ = b.velocity.y;
+    dip_ = approach(dip_, 0, 9, dt);
+
+    // The gun trails a turn by up to a couple of centimetres and catches up.
+    if (dt > 0) {
+        const float turn = std::clamp(sim::wrapAngle(in.view.yaw - yaw_) / dt, -8.0f, 8.0f);
+        const float tilt = std::clamp((in.view.pitch - pitch_) / dt, -8.0f, 8.0f);
+        sway_.right = approach(sway_.right, -turn * 0.0022f, 12, dt);
+        sway_.up = approach(sway_.up, -tilt * 0.0022f, 12, dt);
+        sway_.roll = approach(sway_.roll, turn * 0.5f, 12, dt);
+    }
+    yaw_ = in.view.yaw;
+    pitch_ = in.view.pitch;
+}
+
+Camera3D CameraRig::firstPerson() const {
+    const sim::View& v = in_.view;
+    const float yaw = v.yaw + v.recoilYaw, pitch = v.pitch + v.recoilPitch;
+    const sim::Vec3 eye = v.eye - sim::Vec3{0, dip_, 0};
+    const sim::Vec3 up = sim::forwardFrom(yaw, pitch + sim::kPi / 2);
+    const float aspect = static_cast<float>(GetScreenWidth()) / static_cast<float>(std::max(1, GetScreenHeight()));
+    Camera3D c{};
+    c.position = gfx::rl(eye);
+    c.target = gfx::rl(eye + sim::forwardFrom(yaw, pitch));
+    c.up = gfx::rl(up * std::cos(roll_) + sim::rightFrom(yaw) * std::sin(roll_));
+    // raylib wants the vertical angle; players think in horizontal ones.
+    c.fovy = 2 * std::atan(std::tan(sim::radians(fov_) / 2) / aspect) * RAD2DEG;
+    return c;
+}
+
+Camera3D CameraRig::chase(const sim::World& world) const {
+    // Over the shoulder, pulled in if a wall is in the way.
+    const sim::View& v = in_.view;
+    sim::Vec3 at = v.eye - sim::forwardFrom(v.yaw, 0) * 3.0f + sim::Vec3{0, 0.9f, 0} + sim::rightFrom(v.yaw) * 0.7f;
+    for (float t = 0.9f; t > 0.1f && !world.canSee(v.eye, at); t -= 0.1f) at = sim::lerp(v.eye, at, t);
+    Camera3D c{};
+    c.position = gfx::rl(at);
+    c.target = gfx::rl(v.eye + sim::forwardFrom(v.yaw, v.pitch * 0.5f) * 6.0f);
+    c.up = {0, 1, 0};
+    c.fovy = 55;
+    return c;
+}

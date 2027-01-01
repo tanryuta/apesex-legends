@@ -44,7 +44,11 @@ add_executable(match_sim src/headless/match_sim.cpp)
 target_link_libraries(match_sim PRIVATE sim warnings)
 
 enable_testing()
-add_executable(tests tests/tests.cpp src/game/settings.cpp src/game/viewmodel.cpp)
+add_executable(tests
+  tests/main.cpp tests/test_arena.cpp tests/test_exercises.cpp tests/test_gunplay.cpp tests/test_map.cpp
+  tests/test_movement.cpp tests/test_settings.cpp tests/test_tactics.cpp tests/test_weapons_in_hand.cpp
+  tests/test_world.cpp
+  src/game/settings.cpp src/game/viewmodel.cpp)
 target_include_directories(tests SYSTEM PRIVATE third_party/doctest)
 target_link_libraries(tests PRIVATE sim warnings)
 add_test(NAME tests COMMAND tests)
@@ -57,9 +61,11 @@ if(BUILD_GAME)
     URL https://github.com/raysan5/raylib/archive/refs/tags/5.5.tar.gz
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
   FetchContent_MakeAvailable(raylib)
-  add_executable(apesex_legends src/game/main.cpp src/game/gfx.cpp src/game/level.cpp src/game/models.cpp
-    src/game/menu.cpp src/game/settings.cpp src/game/sound.cpp
-    src/game/viewmodel.cpp)
+  add_executable(apesex_legends
+    src/game/camera.cpp src/game/debug.cpp src/game/feedback.cpp src/game/game_audio.cpp src/game/gfx.cpp
+    src/game/hud.cpp src/game/icons.cpp src/game/input.cpp src/game/level.cpp src/game/main.cpp src/game/menu.cpp
+    src/game/models.cpp src/game/options.cpp src/game/pictures.cpp src/game/play.cpp src/game/scene.cpp
+    src/game/session.cpp src/game/settings.cpp src/game/sound.cpp src/game/ui.cpp src/game/viewmodel.cpp)
   target_link_libraries(apesex_legends PRIVATE sim raylib warnings)
 
   if(WIN32)
@@ -79,6 +85,7 @@ if(BUILD_GAME)
       COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:apesex_legends>" "${PACKAGE_DIR}/"
       COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_SOURCE_DIR}/packaging/windows/README.txt" "${PACKAGE_DIR}/"
       COMMAND ${CMAKE_COMMAND} -E copy "${raylib_SOURCE_DIR}/LICENSE" "${PACKAGE_DIR}/licences/raylib.txt"
+      COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_SOURCE_DIR}/third_party/barlow/OFL.txt" "${PACKAGE_DIR}/licences/barlow.txt"
       COMMAND ${CMAKE_COMMAND} -E chdir "${CMAKE_BINARY_DIR}/package"
         ${CMAKE_COMMAND} -E tar cf "${CMAKE_BINARY_DIR}/ApesexLegends-windows-x64.zip" --format=zip ApesexLegends
       DEPENDS apesex_legends

@@ -16,15 +16,9 @@ struct Sighting {
 
 // What the match wants from a bot this step, besides staying alive.
 struct BotOrders {
-    std::optional<Vec3> zone;   // go and stand in the zone
     std::optional<Vec3> pickup; // go and take the power weapon
     const std::vector<Sighting>* intel = nullptr;
     Vec3 push;                  // where to head when there is nothing better to do
-    // For the tactics (see tactics.hpp):
-    float zoneOpensIn = 100;
-    bool zoneOurs = false, zoneTheirs = false;
-    Vec3 zoneSpot;              // this bot's place to stand in the zone
-    bool inZone = false;        // is this bot in the zone now
 };
 
 // A bot for the arena. It aims like the duel bot (same Command, same recoil, same rules),
@@ -53,7 +47,6 @@ private:
     bool doneHiding(const Fighter& me) const;
     Vec3 dodge(const Fighter& me, Vec3 enemy, Command& cmd);
     Vec3 carryOut(const World& world, int self, const NavGraph& nav, const BotOrders& orders, Command& cmd);
-    Vec3 oldWay(const World& world, const Fighter& me, const NavGraph& nav, const BotOrders& orders, Command& cmd);
 
     BotConfig config_;
     Rng rng_;

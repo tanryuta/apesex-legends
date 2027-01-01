@@ -12,7 +12,6 @@ struct BotConfig {
     float aimError = 0.9f;             // degrees; how far the aim wanders
     float recoilControl = 0.7f;        // 0 = ignores recoil, 1 = cancels it perfectly
     float preferredRange = 14.0f;      // metres
-    bool tactics = true;               // arena bots only: false plays the old, simpler way
     bool holdPosition = false;         // strafe only; used for fixed-distance duels
 };
 

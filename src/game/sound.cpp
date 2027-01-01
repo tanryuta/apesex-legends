@@ -157,11 +157,22 @@ Wave make(Sfx s) {
             return 0.9f * n.dull(0.75f) * decay(t, 24) + 0.6f * sine(70 - 40 * t, t) * decay(t, 10) +
                    0.12f * sine(2200, t) * decay(t, 18);
         });
-    case Sfx::Buy:  // two soft clicks, like a latch
+    case Sfx::Choose:  // two soft clicks, like a latch
         return synth(0.16f, [](float t) {
             const float a = 0.4f * sine(1500, t) * decay(t, 80);
             const float b = t > 0.07f ? 0.4f * sine(2000, t) * decay(t - 0.07f, 80) : 0;
             return a + b;
+        });
+    case Sfx::Hurt:  // a dull knock you feel more than hear, and different from your own hits
+        return synth(0.16f, [n](float t) mutable {
+            return 0.7f * sine(120 - 260 * t, t) * decay(t, 22) + 0.35f * n.dull(0.15f) * decay(t, 40);
+        });
+    case Sfx::DoorBreak:  // a crack, then pieces landing
+        return synth(0.6f, [n](float t) mutable {
+            float v = 0.9f * n.dull(0.5f) * decay(t, 20) + 0.5f * sine(95 - 60 * t, t) * decay(t, 14);
+            for (const float at : {0.16f, 0.25f, 0.37f})
+                if (t > at) v += 0.35f * n.dull(0.3f) * decay(t - at, 60);
+            return v;
         });
     case Sfx::Count:
         break;
@@ -196,16 +207,20 @@ void Sounds::unload() {
 }
 
 Sfx shotSound(int gun) {
-    static const Sfx sounds[] = {Sfx::Carbine, Sfx::Smg,     Sfx::Scatter,    Sfx::Longshot,
+    static const Sfx sounds[] = {Sfx::Carbine,    Sfx::Smg,     Sfx::Scatter,    Sfx::Longshot,
                                  Sfx::Peashooter, Sfx::SawnOff, Sfx::HandCannon, Sfx::Swing};
-    return sounds[std::clamp(gun, 0, 7)];
+    return sounds[std::clamp(gun, 0, sim::kWeaponCount - 1)];
+}
+
+Sfx drawSound(int gun) {
+    return gun == sim::kBanana ? Sfx::Spin : gun == sim::kScattergun ? Sfx::Rack : Sfx::Equip;
 }
 
 namespace {
 // Hit, kill and round sounds follow the interface slider; everything else, the effects one.
 bool isInterface(Sfx s) {
-    return s == Sfx::Hit || s == Sfx::Headshot || s == Sfx::Kill || s == Sfx::Tech || s == Sfx::RoundStart ||
-           s == Sfx::RoundWon || s == Sfx::RoundLost || s == Sfx::Buy;
+    return s == Sfx::Hit || s == Sfx::Headshot || s == Sfx::Kill || s == Sfx::Hurt || s == Sfx::Tech ||
+           s == Sfx::RoundStart || s == Sfx::RoundWon || s == Sfx::RoundLost || s == Sfx::Choose;
 }
 }  // namespace
 
@@ -239,7 +254,7 @@ void Sounds::playAt(Sfx s, sim::Vec3 where, sim::Vec3 listener, float listenerYa
 void Sounds::exportAll(const char* folder) {
     static const char* names[] = {"carbine", "smg", "scattergun", "longshot", "hit", "headshot", "kill", "step", "jump", "land",
                                   "door", "rope", "tech", "round_start", "round_won", "round_lost", "equip", "rack", "spin", "swing", "splat",
-                                  "peashooter", "sawn_off", "hand_cannon", "buy"};
+                                  "peashooter", "sawn_off", "hand_cannon", "choose", "hurt", "door_break"};
     for (std::size_t i = 0; i < static_cast<std::size_t>(Sfx::Count); ++i) {
         Wave w = make(static_cast<Sfx>(i));
         ExportWave(w, TextFormat("%s/%s.wav", folder, names[i]));

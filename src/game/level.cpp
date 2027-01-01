@@ -109,7 +109,7 @@ void bananaSign(Baker& k, Vec3 centre, Vec3 along, Vec3 out, float size) {
 
 }  // namespace
 
-void LevelView::build(const gfx::Kit& kit, const std::vector<sim::Box>& solids, const std::vector<sim::Surface>& surfaces,
+void LevelView::build(gfx::Kit& kit, const std::vector<sim::Box>& solids, const std::vector<sim::Surface>& surfaces,
                       const std::vector<int>& tints, const std::vector<sim::Ramp>& ramps, bool scenery) {
     Baker k(kit);
     for (std::size_t i = 0; i < solids.size(); ++i) {
@@ -133,13 +133,13 @@ void LevelView::build(const gfx::Kit& kit, const std::vector<sim::Box>& solids, 
         if (!surfaces.empty() && surfaces[i] == sim::Surface::Crate) {
             // Dark edges, so a crate reads as a crate and its height is easy to judge.
             const Color edge = ColorBrightness(p.colour, -0.35f);
+            // They stand 5 mm proud of the faces: at the same depth, the two would flicker.
             const float e = 0.05f;
-            for (const float x : {b.min.x, b.max.x - e})
-                for (const float z : {b.min.z, b.max.z - e}) k.box({x, b.min.y, z}, {x + e, b.max.y, z + e}, edge, p.finish);
-            k.box({b.min.x, b.max.y - e, b.min.z}, {b.max.x, b.max.y + 0.005f, b.min.z + e}, edge, p.finish);
-            k.box({b.min.x, b.max.y - e, b.max.z - e}, {b.max.x, b.max.y + 0.005f, b.max.z}, edge, p.finish);
-            k.box({b.min.x, b.max.y - e, b.min.z}, {b.min.x + e, b.max.y + 0.005f, b.max.z}, edge, p.finish);
-            k.box({b.max.x - e, b.max.y - e, b.min.z}, {b.max.x, b.max.y + 0.005f, b.max.z}, edge, p.finish);
+            const Vec3 lo = b.min - Vec3{0.005f, 0, 0.005f}, hi = b.max + Vec3{0.005f, 0.005f, 0.005f};
+            for (const float x : {lo.x, hi.x - e})
+                for (const float z : {lo.z, hi.z - e}) k.box({x, lo.y, z}, {x + e, hi.y, z + e}, edge, p.finish);
+            for (const float z : {lo.z, hi.z - e}) k.box({lo.x, hi.y - e, z}, {hi.x, hi.y, z + e}, edge, p.finish);
+            for (const float x : {lo.x, hi.x - e}) k.box({x, hi.y - e, lo.z}, {x + e, hi.y, hi.z}, edge, p.finish);
         }
     }
     if (scenery) {
@@ -159,6 +159,9 @@ void LevelView::build(const gfx::Kit& kit, const std::vector<sim::Box>& solids, 
     }
     for (const auto& g : k.groups_) baked_.push_back({g.batch.build(), g.colour, g.finish});
     for (const sim::Ramp& r : ramps) baked_.push_back({rampMesh(r), Color{204, 192, 162, 255}, {0.7f, 0.05f, 0, 0}});
+    kit.bakeShadows([&] {
+        for (const Baked& b : baked_) kit.mesh(b.mesh, b.colour);
+    });
 }
 
 void LevelView::unload() {
@@ -166,8 +169,7 @@ void LevelView::unload() {
     baked_.clear();
 }
 
-void LevelView::draw(gfx::Kit& k, const sim::World& world, float time) const {
-    (void)time;
+void LevelView::draw(gfx::Kit& k, const sim::World& world) const {
     for (const Baked& b : baked_) k.mesh(b.mesh, b.colour, b.finish);
 
     // Doors swing about their hinges; a broken one is gone.
@@ -199,19 +201,6 @@ void LevelView::draw(gfx::Kit& k, const sim::World& world, float time) const {
         // Knots every metre, as hand holds.
         for (float t = 0.1f; t < 1; t += 1 / r.length())
             k.sphere({{0.06f, 0, 0}, {0, 0.05f, 0}, {0, 0, 0.06f}, r.at(t)}, Color{186, 150, 96, 255}, {0, 0.1f, 0, 0.3f});
-    }
-
-}
-
-void LevelView::drawZone(gfx::Kit& k, Vec3 centre, float radius, int holder, float time) const {
-    Color c = holder == 0 || holder == 1 ? models::teamColour(holder) : holder == 2 ? Color{230, 60, 60, 255}
-                                                                                   : Color{240, 240, 230, 255};
-    const float pulse = 0.5f + 0.5f * std::sin(time * 4);
-    k.ring(centre + Vec3{0, 0.03f, 0}, {0, 1, 0}, radius, 0.05f, c, {0, 0, 0.8f + 0.2f * pulse, 0});
-    for (int i = 0; i < 24; ++i) {  // posts around the edge
-        const float a = static_cast<float>(i) * 2 * sim::kPi / 24 + time * 0.2f;
-        const Vec3 p = centre + Vec3{std::cos(a) * radius, 0, std::sin(a) * radius};
-        k.rod(p, p + Vec3{0, 0.35f + 0.1f * pulse, 0}, 0.025f, c, {0, 0, 1, 0});
     }
 }
 

@@ -27,7 +27,7 @@ void updateSlide(Body& b, const Command& cmd, const MoveTuning& t, float dt) {
     // Landing with crouch held is what chains slide -> jump -> slide ("slide-hopping").
     const bool pressed = cmd.crouch && !b.crouchHeldBefore;
     const bool landed = b.grounded && !b.groundedBefore;
-    if (!b.sliding && cmd.crouch && b.grounded && (pressed || landed) && speed >= t.slideMinSpeed) {
+    if (!b.sliding && cmd.crouch && b.grounded && (pressed || landed) && speed >= t.slideMinSpeed * b.speedScale) {
         b.sliding = true;
         b.slideTime = 0;
         // The boost has a cooldown, so hopping can keep your speed but not grow it forever.
@@ -121,6 +121,7 @@ void accelerate(Body& b, const Command& cmd, const std::vector<Ramp>& ramps, con
     if (b.crouched) maxSpeed = t.crouchSpeed;
     else if (cmd.sprint && cmd.forward > 0.5f && !cmd.ads && !cmd.fire) maxSpeed = t.sprintSpeed;
     if (cmd.ads) maxSpeed *= t.adsSpeedScale;
+    maxSpeed *= b.speedScale;
 
     // Landing faster than you can run (after a slide or a hop) bleeds the extra off over
     // a moment instead of in one step, so momentum feels like momentum.
@@ -144,6 +145,17 @@ float rampHeightUnder(const Body& b, const Ramp& r) {
 
 bool overRamp(const Box& me, const Ramp& r) {
     return me.min.x < r.max.x && me.max.x > r.min.x && me.min.z < r.max.z && me.max.z > r.min.z;
+}
+
+// The side of a ramp is a wall where it is taller than a step.
+bool besideTallRamp(const Body& b, const Ramp& r, const MoveTuning& t) {
+    return overRamp(b.bounds(), r) && b.position.y < r.max.y &&
+           rampHeightUnder(b, r) - b.position.y > t.maxStepUp + kSkin;
+}
+
+// How far outside the ramp the middle of the body is, along one axis. 0 if it isn't.
+float outside(const Body& b, const Ramp& r, float Vec3::*axis) {
+    return b.position.*axis - std::clamp(b.position.*axis, r.min.*axis, r.max.*axis);
 }
 
 // Remembers a hard hit on a wall, for wall bounces. Running along a wall barely pushes
@@ -187,14 +199,32 @@ void moveAxis(Body& b, float Vec3::*axis, const std::vector<Box>& solids,
         b.velocity.*axis = 0;
     }
     if (vertical) return;
-    // The side of a ramp is a wall where it is tall and a step where it is low.
     for (const Ramp& r : ramps) {
-        if (!overRamp(b.bounds(), r) || b.position.y >= r.max.y) continue;
-        if (rampHeightUnder(b, r) - b.position.y > t.maxStepUp + kSkin) {
-            if (!canStep) noteWallHit(b, axis, motion);
-            b.position = start;
-            b.velocity.*axis = 0;
-            return;
+        if (!besideTallRamp(b, r, t)) continue;
+        // Dropping off the side leaves you overlapping it. You may still move away or along
+        // it, or it would hold on to you; slipOffRamps does the rest.
+        Body before = b;
+        before.position = start;
+        if (besideTallRamp(before, r, t) && motion * outside(b, r, axis) >= 0) continue;
+        if (!canStep) noteWallHit(b, axis, motion);
+        b.position = start;
+        b.velocity.*axis = 0;
+        return;
+    }
+}
+
+// Having dropped off the side of a ramp, ease out of it, away from its middle.
+void slipOffRamps(Body& b, const std::vector<Box>& solids, const std::vector<Ramp>& ramps, const MoveTuning& t, float dt) {
+    constexpr float kSpeed = 4;
+    for (const Ramp& r : ramps) {
+        if (!besideTallRamp(b, r, t)) continue;
+        for (float Vec3::*axis : {&Vec3::x, &Vec3::z}) {
+            const float out = outside(b, r, axis);
+            if (out == 0) continue;
+            const float left = Body::kHalfWidth + kSkin - std::fabs(out);
+            Body moved = b;
+            moved.position.*axis += std::copysign(std::min(left, kSpeed * dt), out);
+            if (!blocked(moved.bounds(), solids)) b.position = moved.position;
         }
     }
 }
@@ -390,7 +420,7 @@ void leaveRope(Body& b, const MoveTuning& t) {
 }
 
 void rideRope(Body& b, const Command& cmd, bool jumpPressed, const std::vector<Rope>& ropes,
-              const std::vector<Box>& solids, const MoveTuning& t, float dt) {
+              const MoveTuning& t, float dt) {
     const Rope& r = ropes[static_cast<std::size_t>(b.rope)];
     const float speed = r.climbing() ? t.ropeClimbSpeed : t.ziplineSpeed;
     const Vec3 along = normalize(r.b - r.a) * b.ropeDirection;
@@ -433,17 +463,14 @@ void rideRope(Body& b, const Command& cmd, bool jumpPressed, const std::vector<R
         b.mantleForwardLeft = length(off);
         b.mantleEntrySpeed = 0;
         b.velocity = {};
-        (void)solids;
     } else {
         b.velocity = ride * 0.8f;
     }
 }
 
-}  // namespace
-
-void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
-                    const std::vector<Ramp>& ramps, const std::vector<Rope>& ropes,
-                    const MoveTuning& t, float dt) {
+// One step of movement, before the eye is smoothed.
+void move(Body& b, const Command& cmd, const std::vector<Box>& solids,
+          const std::vector<Ramp>& ramps, const std::vector<Rope>& ropes, const MoveTuning& t, float dt) {
     // Jump is a press, not a hold, so holding space doesn't bunny-hop for you. A press is
     // remembered for a moment (the buffer), so pressing slightly before landing still counts.
     const bool jumpPressed = cmd.jump && !b.jumpHeldBefore;
@@ -468,7 +495,7 @@ void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
 
     if (b.rope < 0 && tryGrabRope(b, cmd, usePressed, ropes, solids, t)) return;
     if (b.rope >= 0) {
-        rideRope(b, cmd, jumpPressed, ropes, solids, t, dt);
+        rideRope(b, cmd, jumpPressed, ropes, t, dt);
         b.groundedBefore = b.grounded = false;
         return;
     }
@@ -525,9 +552,27 @@ void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
     moveAxis(b, &Vec3::z, solids, ramps, t, canStep, dt);
     moveAxis(b, &Vec3::y, solids, ramps, t, false, dt);
     landOnRamps(b, ramps, t, wasGrounded && !b.jumpedSinceGround);
+    slipOffRamps(b, solids, ramps, t, dt);
     if (b.grounded) b.jumpedSinceGround = false;
 
     tryStartMantle(b, cmd, solids, t);
+}
+
+}  // namespace
+
+void updateMovement(Body& b, const Command& cmd, const std::vector<Box>& solids,
+                    const std::vector<Ramp>& ramps, const std::vector<Rope>& ropes,
+                    const MoveTuning& t, float dt) {
+    const Body before = b;
+    move(b, cmd, solids, ramps, ropes, t, dt);
+
+    // Whatever moved the eye at once is handed to eyeLag, so the eye itself stays put and
+    // then catches up.
+    b.eyeLag.y += before.height() - b.height();
+    if (b.rope >= 0 && before.rope < 0) b.eyeLag += before.position - b.position;
+    const float rise = b.position.y - before.position.y;
+    if (b.grounded && before.grounded && b.rampUnder < 0 && before.rampUnder < 0 && rise > 0.05f) b.eyeLag.y -= rise;
+    b.eyeLag = b.eyeLag * std::exp(-t.eyeLagRate * dt);
 }
 
 }  // namespace sim

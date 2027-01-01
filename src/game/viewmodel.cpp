@@ -25,12 +25,12 @@ const Sight& sightOf(int weapon) {
         {1.25f, 0.086f, 0.22f, false},  // SMG: ring and post
         {1.15f, 0.078f, 0.24f, false},  // Scattergun: ghost ring and bead
         {3.0f, 0.1f, 0.22f, true},      // Longshot: 3x scope, always
-        {1.15f, 0.064f, 0.34f, false},  // Peashooter: post and notch, held out
-        {1.1f, 0.058f, 0.32f, false},   // Sawn-Off: a bead between the barrels
-        {1.3f, 0.09f, 0.34f, false},    // Hand Cannon: the tall rib
+        {1.2f, 0.07f, 0.36f, false},    // Peashooter: notch and post
+        {1.1f, 0.062f, 0.32f, false},   // Sawn-Off: a bead between the barrels
+        {1.3f, 0.098f, 0.36f, false},   // Hand Cannon: tall notch and post
         {1.0f, 0.0f, 0.4f, false},      // Banana: nothing to look down
     };
-    return sights[std::clamp(weapon, 0, sim::kWeaponSlots - 1)];
+    return sights[std::clamp(weapon, 0, sim::kWeaponCount - 1)];
 }
 
 float zoomedFov(float baseFov, float zoom) {
@@ -52,25 +52,25 @@ Hold stowHold(float t) {
 }
 
 float equipSeconds(int weapon) {
-    static const float seconds[] = {0.55f, 0.42f, 0.66f, 0.70f, 0.36f, 0.5f, 0.48f, 0.85f};
-    return seconds[std::clamp(weapon, 0, sim::kWeaponSlots - 1)];
+    static const float seconds[] = {0.55f, 0.42f, 0.66f, 0.70f, 0.36f, 0.52f, 0.56f, 0.85f};
+    return seconds[std::clamp(weapon, 0, sim::kWeaponCount - 1)];
 }
 
 Hold equipHold(int weapon, float t) {
     if (t >= equipSeconds(weapon)) return {};
     t = std::max(0.0f, t);
     switch (weapon) {
-    case 0: {
+    case sim::kCarbine: {
         // Carbine: up from the hip muzzle first, then a tap on the side to seat the bolt.
         const float away = 1 - easeOutBack(t / 0.34f), tap = bump((t - 0.34f) / 0.2f);
         return {0.06f * away - 0.006f * tap, -0.32f * away, -0.04f * away, -18 * away, 42 * away, 25 * away - 9 * tap, 0, 0};
     }
-    case 1: {
+    case sim::kSmg: {
         // SMG: small and light, flicked level from its side with one hand.
         const float away = 1 - easeOutBack(t / 0.38f);
         return {0.10f * away, -0.26f * away, 0, 22 * away, -20 * away, -95 * away, 0, 0};
     }
-    case 2: {
+    case sim::kScattergun: {
         // Scattergun: heaved up, then racked.
         const float away = 1 - easeOut(t / 0.34f), rack = bump((t - 0.34f) / 0.3f);
         return {0.02f * away, -0.36f * away - 0.012f * rack, -0.03f * rack, 0, -50 * away + 5 * rack, 12 * away, 0, rack};
@@ -81,19 +81,19 @@ Hold equipHold(int weapon, float t) {
         return {-0.22f * away, -0.28f * away - 0.012f * settle, -0.10f * away, 70 * away, 30 * away, -35 * away, 0, 0};
     }
     case sim::kPeashooter: {
-        // Peashooter: out of the holster and turned level in one quick move.
-        const float away = 1 - easeOutBack(t / 0.3f);
-        return {0.08f * away, -0.3f * away, -0.04f * away, 10 * away, -30 * away, 40 * away, 0, 0};
+        // Peashooter: the quickest draw in the game, straight up from the belt.
+        const float away = 1 - easeOutBack(t / 0.34f);
+        return {0.02f * away, -0.24f * away, -0.04f * away, 0, -55 * away, 10 * away, 0, 0};
     }
     case sim::kSawnOff: {
-        // Sawn-Off: comes up broken open, then snaps shut with a flick.
-        const float away = 1 - easeOut(t / 0.3f), snap = bump((t - 0.3f) / 0.2f);
-        return {0.04f * away, -0.3f * away - 0.01f * snap, 0, 0, 35 * away - 14 * snap, 10 * away, 0, 0};
+        // Sawn-Off: comes up open, barrels hanging, and is flicked shut.
+        const float away = 1 - easeOut(t / 0.3f), shut = bump((t - 0.26f) / 0.24f);
+        return {0.04f * away, -0.28f * away + 0.015f * shut, 0, -12 * away, -40 * away + 14 * shut, 30 * away - 8 * shut, 0, 0};
     }
     case sim::kHandCannon: {
-        // Hand Cannon: heavy, so it swings up with weight and the thumb cocks the hammer.
-        const float away = 1 - easeOutBack(t / 0.36f), cock = bump((t - 0.34f) / 0.14f);
-        return {0.06f * away, -0.32f * away, -0.03f * away, 0, -40 * away + 4 * cock, 20 * away, 0, 0};
+        // Hand Cannon: heavy for its size, so it swings past level and is brought back down.
+        const float away = 1 - easeOut(t / 0.3f), over = bump((t - 0.2f) / 0.34f);
+        return {0.03f * away, -0.28f * away, -0.02f * over, 8 * away, -48 * away + 12 * over, -18 * away, 0, 0};
     }
     default: {
         // Banana: hooked out on one finger, two full turns round its ring, caught, and a

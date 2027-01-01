@@ -71,9 +71,6 @@ def plan(rows, x0, x1, z0, z1, scale, low, high, title):
         elif kind == "spawn" and low < 0.5:
             x, _, z = v[:3]
             d.ellipse([px(x - 0.7, z + 0.7), px(x + 0.7, z - 0.7)], fill=(60, 132, 238) if n == 0 else (242, 122, 40))
-        elif kind == "zone" and low < 4 < high:
-            x, _, z, r = v[:4]
-            d.ellipse([px(x - r, z + r), px(x + r, z - r)], outline=(255, 255, 255), width=3)
     d.rectangle([0, 0, w, 40], fill=(40, 44, 52))  # keeps pieces cut by the frame out of the title
     d.text((10, 10), title, fill=(255, 255, 255), font=font(20))
     return image
@@ -83,7 +80,7 @@ def main():
     rows = load(sys.argv[1])
     yard = plan(rows, -39, 39, -27, 27, 12, -0.5, 3.4, "Bananaworks: the yard and ground floor")
     floors = [plan(rows, -13, 13, -9, 9, 18, lo, hi, name)
-              for lo, hi, name in [(-0.5, 3.4, "Packhouse: ground floor"), (3.6, 7.0, "upper floor (zone)"),
+              for lo, hi, name in [(-0.5, 3.4, "Packhouse: ground floor"), (3.6, 7.0, "upper floor"),
                                    (7.2, 10, "roof")]]
     width = max(yard.width, sum(f.width for f in floors))
     sheet = Image.new("RGB", (width, yard.height + floors[0].height), (40, 44, 52))
@@ -92,7 +89,7 @@ def main():
     for f in floors:
         sheet.paste(f, (x, yard.height))
         x += f.width
-    legend = "red: doors   yellow: ropes   green: ramps, arrow uphill   numbers: heights in m   white ring: zone"
+    legend = "red: doors   yellow: ropes   green: ramps, arrow uphill   numbers: heights in m"
     ImageDraw.Draw(sheet).text((10, sheet.height - 22), legend, fill=(255, 255, 255), font=font(14))
     sheet.save(sys.argv[2])
 
