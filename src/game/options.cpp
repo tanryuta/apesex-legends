@@ -10,6 +10,14 @@ void setDifficulty(sim::MatchConfig& c, int difficulty) {
     c.botReaction = difficulty == 0 ? 0.5f : difficulty == 2 ? 0.22f : normal.botReaction;
 }
 
+void setGameMode(Options& o, sim::GameMode mode) {
+    const sim::MatchConfig before = o.config;
+    o.config = sim::configFor(mode);
+    o.config.botAimError = before.botAimError;
+    o.config.botReaction = before.botReaction;
+    if (o.mode == Options::Mode::FreeRoam) setMode(o, o.mode);  // free roam's own rules still apply
+}
+
 void setMode(Options& o, Options::Mode mode) {
     o.mode = mode;
     if (mode != Options::Mode::FreeRoam) return;
@@ -38,6 +46,10 @@ Options parseOptions(int argc, char** argv) {
             o.watch = std::atoi(next());
         }
         else if (is("--seed")) o.seed = std::strtoull(next(), nullptr, 10);
+        else if (is("--mode")) {
+            const std::string m = next();
+            setGameMode(o, m == "tdm" ? sim::GameMode::Deathmatch : m == "snd" ? sim::GameMode::SearchAndDestroy : sim::GameMode::Arena);
+        }
         else if (is("--bots")) {
             const std::string level = next();
             setDifficulty(o.config, level == "easy" ? 0 : level == "hard" ? 2 : 1);

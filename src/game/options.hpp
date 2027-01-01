@@ -34,3 +34,5 @@ Options parseOptions(int argc, char** argv);
 void setDifficulty(sim::MatchConfig& c, int difficulty);  // 0 easy, 1 normal, 2 hard
 // Fills in the rules for the mode: free roam has no clock, and weapons can be changed at any time.
 void setMode(Options& o, Options::Mode mode);
+// Picks the rules of Arena, team deathmatch or search and destroy, keeping the bots' skill.
+void setGameMode(Options& o, sim::GameMode mode);

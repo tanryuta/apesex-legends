@@ -31,8 +31,10 @@ void CameraRig::update(const Input& in) {
 
     // Aiming. The Longshot is always aimed through its scope: once the gun reaches the eye,
     // the scope's view replaces it, dark for an instant as the eye lines up.
+    // The rules decide how far up the sight is (Fighter::aim, over the weapon's adsSeconds), so the
+    // view zooms exactly as fast as the shots tighten. This only smooths it between steps.
     const bool drawn = f.swapTimer <= 0;
-    aim_ = approach(aim_, in.aiming ? 1.0f : 0.0f, 17, dt);
+    aim_ = approach(aim_, f.aim, 40, dt);
     scoped_ = in.aiming && sight.scope && drawn && aim_ > 0.8f;
     sighted_ = in.aiming && !sight.scope && aim_ > 0.6f;
     scopeAge_ = scoped_ ? scopeAge_ + dt : 0;
@@ -40,8 +42,9 @@ void CameraRig::update(const Input& in) {
 
     // The view widens a little with speed, so fast feels fast.
     const float speed = sim::length(sim::horizontal(b.velocity));
-    const float wide = in.baseFov + std::clamp((speed - 7.2f) * 1.3f, 0.0f, 9.0f);
-    fov_ = approach(fov_, in.aiming && drawn ? viewmodel::zoomedFov(in.baseFov, sight.zoom) : wide, in.aiming ? 17 : 9, dt);
+    const float wide = in.baseFov + std::clamp((speed - sim::MoveTuning{}.sprintSpeed) * 1.3f, 0.0f, 9.0f);
+    const float zoomed = viewmodel::zoomedFov(in.baseFov, sight.zoom);
+    fov_ = approach(fov_, drawn ? wide + (zoomed - wide) * aim_ : wide, aim_ > 0 ? 40 : 9, dt);
 
     const float sideways = sim::dot(b.velocity, sim::rightFrom(in.view.yaw));
     roll_ = approach(roll_, std::clamp(-sideways * 0.004f, -0.045f, 0.045f) * (b.grounded ? 0.6f : 1.0f), 10, dt);

@@ -160,7 +160,7 @@ Vec3 ArenaBot::follow(const World& world, const Fighter& me, const NavGraph& nav
 
     // Slide-hop down a long, flat, straight run, like a player would.
     const float speed = length(horizontal(body.velocity));
-    if (next_ + 4 < route_.size() && speed > 6.5f) {
+    if (next_ + 4 < route_.size() && speed > 0.9f * world.tuning.sprintSpeed) {
         bool straight = true;
         const Vec3 a = feet, b = node(next_ + 4);
         for (std::size_t k = next_; k <= next_ + 4 && straight; ++k) {
@@ -266,6 +266,7 @@ void ArenaBot::decide(const World& world, int self, const NavGraph& nav, const B
     s.sinceHurt = me.health.sinceDamage;
     s.retreatReady = retreatCooldown_ <= 0;
     s.pickupMine = orders.pickup.has_value();
+    s.objectiveMine = orders.objective;
     s.rescueMine = orders.rescue.has_value();
     s.carrying = world.carrying(self) >= 0;
     s.aliveUs = s.aliveThem = 0;
@@ -395,7 +396,17 @@ Vec3 ArenaBot::carryOut(const World& world, int self, const NavGraph& nav, const
         cmd.sprint = true;
         return move;
     }
-    case Plan::Pickup: return goTo(orders.pickup.value_or(orders.push), 0.4f);
+    case Plan::Pickup: {
+        const Vec3 goal = orders.pickup.value_or(orders.push);
+        const Vec3 move = goTo(goal, 0.4f);
+        // Planting or defusing: stand still on the spot with use held until it is done.
+        if (orders.hold && !enemy && length(horizontal(goal - feet)) < 0.6f && std::fabs(goal.y - feet.y) < 1) {
+            cmd.use = true;
+            cmd.sprint = false;
+            return {};
+        }
+        return move;
+    }
     default: return goTo(lastKnown.value_or(orders.push), 0.8f);
     }
 }

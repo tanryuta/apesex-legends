@@ -14,6 +14,7 @@ const char* techName(sim::Tech t) {
     case sim::Tech::WallBounce: return "WALL BOUNCE";
     case sim::Tech::MantleJump: return "MANTLE JUMP";
     case sim::Tech::RopeJump: return "ROPE JUMP";
+    case sim::Tech::Superglide: return "SUPERGLIDE";
     default: return "";
     }
 }

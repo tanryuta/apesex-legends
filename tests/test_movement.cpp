@@ -284,6 +284,92 @@ TEST_CASE("movement: jumping near the top of a mantle launches you over (mantle 
     CHECK(launched.position.y >= 1.5f - 0.01f);
 }
 
+namespace {
+// As mantleThenJump, holding forward, with crouch pressed `crouchAfter` steps after the jump
+// (negative: before it). `launch` is the fastest it went over the ground afterwards.
+Body mantleThenSuperglide(int crouchAfter, float* launch = nullptr) {
+    auto solids = makeDuelField();
+    solids.push_back(boxAt({0, 0, -8}, 6, 1.5f, 10));
+    Body b = standingAt({});
+    bool jumped = false;
+    int jumpStep = -1000, step = 0;
+    float climbing = 0;
+    drive(b, solids, {}, 1.2f, [&](const Body& body) {
+        Command c = walk(true);
+        if (body.mantling) climbing += kStep;
+        c.jump = !jumped && body.position.z < -2.2f;
+        jumped = jumped || c.jump;
+        if (climbing >= 0.3f - static_cast<float>(std::max(0, -crouchAfter)) * kStep && jumpStep < 0 && climbing > 0)
+            jumpStep = step + std::max(0, -crouchAfter);
+        if (step == jumpStep) c.jump = true;
+        c.crouch = jumpStep >= 0 && step == jumpStep + crouchAfter;
+        ++step;
+        if (launch && !body.mantling && jumpStep >= 0) *launch = std::max(*launch, speedOf(body));
+        return c;
+    });
+    return b;
+}
+}  // namespace
+
+TEST_CASE("movement: jump and crouch together at the top of a climb is a superglide") {
+    for (const int after : {-1, 0, 1}) {
+        float launch = 0;
+        const Body glided = mantleThenSuperglide(after, &launch);
+        CHECK(glided.lastTech == Tech::Superglide);
+        CHECK(launch == Approx(MoveTuning{}.superglideSpeed).epsilon(0.02));
+    }
+    // Crouch too long after the jump is only a mantle jump, at little more than half the speed.
+    float launch = 0;
+    CHECK(mantleThenSuperglide(4, &launch).lastTech == Tech::MantleJump);
+    CHECK(launch < MoveTuning{}.superglideSpeed * 0.6f);
+}
+
+TEST_CASE("movement: ground speeds are Apex Legends', with a gun out and put away") {
+    const MoveTuning t;
+    constexpr float kInch = 0.0254f;  // Apex measures in units of an inch
+    CHECK(t.walkSpeed == Approx(173.5f * kInch).epsilon(0.005));
+    CHECK(t.sprintSpeed == Approx(260 * kInch).epsilon(0.005));
+    CHECK(t.crouchSpeed == Approx(80 * kInch).epsilon(0.005));
+    CHECK(t.jumpSpeed == Approx(285 * kInch).epsilon(0.005));
+    CHECK(t.superglideSpeed == Approx(540 * kInch).epsilon(0.005));
+    // Holstered is 15% faster: 299 units a second sprinting.
+    CHECK(t.sprintSpeed * weaponAt(kBanana).runSpeed == Approx(299 * kInch).epsilon(0.005));
+
+    Body b = standingAt({});
+    run(b, walk(true), makeDuelField(), 2);
+    CHECK(speedOf(b) == Approx(t.sprintSpeed).epsilon(0.02));
+    run(b, walk(false), makeDuelField(), 2);
+    CHECK(speedOf(b) == Approx(t.walkSpeed).epsilon(0.02));
+}
+
+TEST_CASE("movement: a wall bounce is never slower or faster than Apex's") {
+    int bounces = 0;
+    for (const float speed : {2.0f, 8.0f, 15.0f}) {
+        auto solids = makeDuelField();
+        solids.push_back(boxAt({0, 0, -6}, 20, 6, 2));  // near face at z = -5
+        Body b;
+        b.position = {0, 2, -3};
+        b.velocity = {0, 0, -speed};
+        bool jumped = false;
+        const MoveTuning t;
+        for (int i = 0; i < 40; ++i) {
+            Command c;
+            c.jump = !jumped && b.sinceWallHit < 0.1f;
+            jumped = jumped || c.jump;
+            const int before = b.techCount;
+            updateMovement(b, c, solids, {}, t, kStep);
+            if (b.techCount == before || b.lastTech != Tech::WallBounce) continue;
+            ++bounces;
+            // One step of gravity has already acted on it.
+            const float whole = length(b.velocity + Vec3{0, t.gravity * kStep, 0});
+            CHECK(whole >= t.wallBounceMinSpeed - 0.05f);
+            CHECK(whole <= t.wallBounceMaxSpeed + 0.05f);
+            break;
+        }
+    }
+    CHECK(bounces >= 2);
+}
+
 TEST_CASE("movement: letting go of forward and jumping early in a mantle wall bounces") {
     const Body bounced = mantleThenJump(0.02f, false);
     CHECK(bounced.lastTech == Tech::WallBounce);
@@ -496,7 +582,7 @@ TEST_CASE("movement: jumping at a ledge you can reach climbs onto it (mantle)") 
     const Body climbed = tryClimb(1.5f, false);
     CHECK(climbed.position.y == Approx(1.5f).epsilon(0.01));
     CHECK_FALSE(climbed.mantling);
-    CHECK(tryClimb(3.0f, false).position.y < 0.1f);  // too high to reach
+    CHECK(tryClimb(3.5f, false).position.y < 0.1f);  // too high to reach
     CHECK(tryClimb(1.5f, true).position.y < 0.1f);   // no room to stand on top
 }
 
@@ -507,7 +593,7 @@ TEST_CASE("movement: walking up a ramp gets you to the top, and onto the platfor
     Command c;
     c.yaw = kPi;  // face +Z, up the north ramp
     c.forward = 1;
-    drive(b, solids, ramps, 2.2f, [&](const Body&) { return c; });
+    drive(b, solids, ramps, 2.6f, [&](const Body&) { return c; });
     CHECK(b.position.z > -2);                       // made it past the top of the ramp
     CHECK(b.position.y == Approx(1.9f).epsilon(0.01));  // and is standing on the platform
 }

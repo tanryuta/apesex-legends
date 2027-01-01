@@ -45,7 +45,22 @@ private:
     int selected_ = 0, waiting_ = -1;  // on the controls page: the row, and the one awaiting a key
 };
 
+// Three cards, one for each way to play, side by side.
+class ModePicker {
+public:
+    struct Result {
+        int chosen = -1;    // a sim::GameMode, clicked or picked with Enter
+        bool back = false;  // Esc
+    };
+    Result run(float top);
+    void reset() { selected_ = 0; }
+
+private:
+    int selected_ = 0;
+};
+
 const char* keyName(int key);
 // Applies the settings that belong to the window and the sound device.
 void applyToDevice(const Settings& s);
 void menuTitle(const std::string& title);
+float menuLeft();  // where menu columns start, in ui units

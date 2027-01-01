@@ -10,15 +10,19 @@
 
 namespace ui {
 
-// The palette. Use these instead of new colours, so the interface stays one thing.
-inline constexpr Color kInk{240, 243, 247, 255};      // main text
-inline constexpr Color kDim{178, 186, 197, 255};      // labels and hints
+// The palette, and the look: flat, square-cornered panels on a deep slate, cream text, thin
+// rules, and banana yellow for what is yours or selected. Headings are capitals with wide
+// letter spacing. Use these instead of new colours, so the interface stays one thing.
+inline constexpr Color kInk{236, 232, 225, 255};      // main text: a warm cream
+inline constexpr Color kDim{150, 161, 173, 255};      // labels and hints
 inline constexpr Color kGold{255, 214, 90, 255};      // yours, selected, important
 inline constexpr Color kGood{126, 224, 166, 255};     // healing, carried
 inline constexpr Color kWarn{255, 178, 84, 255};
 inline constexpr Color kBad{255, 98, 86, 255};
-inline constexpr Color kPanel{12, 16, 23, 168};       // behind text on the game
-inline constexpr Color kPanelSolid{15, 20, 28, 236};  // menus
+inline constexpr Color kPanel{13, 19, 27, 178};       // behind text on the game
+inline constexpr Color kPanelSolid{13, 19, 27, 238};  // menus
+inline constexpr Color kRaised{30, 40, 52, 240};      // a tile or row under the pointer
+inline constexpr Color kLine{236, 232, 225, 46};      // thin rules and frames
 inline constexpr Color kDark{24, 20, 8, 255};         // text on gold
 
 void load();
@@ -37,8 +41,17 @@ void text(const std::string& s, float x, float y, float size, Color c = kInk, Al
 // Text on its own small panel, for things that sit on top of the world.
 void label(const std::string& s, float x, float y, float size, Color c = kInk, Align align = Align::Centre);
 float textWidth(const std::string& s, float size);
+// Breaks `s` into lines no wider than `w` and draws them. Returns where the next line would go.
+float paragraph(const std::string& s, float x, float y, float w, float size, Color c = kInk);
+// A heading: capitals, spaced out. `s` is turned to capitals here.
+void caps(const std::string& s, float x, float y, float size, Color c = kInk, Align align = Align::Left);
+float capsWidth(const std::string& s, float size);
 
 void panel(float x, float y, float w, float h, Color c = kPanel);
+// A panel with its top right corner cut off at 45 degrees, for the things that matter most.
+void cutPanel(float x, float y, float w, float h, Color c = kPanelSolid, float cut = 14);
+void frame(float x, float y, float w, float h, Color c = kLine, float thickness = 1);
+void rule(float x, float y, float w, Color c = kLine);  // a thin line across
 void bar(float x, float y, float w, float h, float fraction, Color c);
 Color fade(Color c, float amount);  // amount 0 (gone) to 1 (as it is)
 

@@ -3,16 +3,25 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../sim/match.hpp"
 #include "ui.hpp"
 
 namespace {
 
-constexpr float kTitleY = 66, kPagesTop = 170;
+// Menus sit in a column on the left, over the game, the way a title screen does.
+constexpr float kLeft = 96, kTitleY = 56, kPagesTop = 170;
 constexpr float kRow = 42, kRowGap = 5, kRowWidth = 480;
 
-// The look every row in every menu shares.
-void drawRow(const Rectangle& box, bool selected, Color back = ui::kGold) {
-    ui::panel(box.x, box.y, box.width, box.height, selected ? back : ui::kPanelSolid);
+// The look every row in every menu shares: a flat strip with a yellow edge when selected, a
+// thin rule under it otherwise.
+void drawRow(const Rectangle& box, bool selected, Color edge = ui::kGold) {
+    if (selected) {
+        ui::panel(box.x, box.y, box.width, box.height, ui::kRaised);
+        DrawRectangleRec({box.x, box.y, 4, box.height}, edge);
+    } else {
+        ui::panel(box.x, box.y, box.width, box.height, ui::fade(ui::kPanelSolid, 0.55f));
+        ui::rule(box.x, box.y + box.height - 1, box.width);
+    }
 }
 
 int rowUnderMouse(const std::vector<Rectangle>& boxes) {
@@ -30,11 +39,16 @@ bool mouseActive() {
 
 }  // namespace
 
-void menuTitle(const std::string& title) { ui::text(title, ui::width() / 2, kTitleY, 84, ui::kGold, ui::Align::Centre); }
+void menuTitle(const std::string& title) {
+    ui::caps(title, kLeft, kTitleY, 64, ui::kInk);
+    DrawRectangleRec({kLeft, kTitleY + 80, 56, 4}, ui::kGold);
+}
+
+float menuLeft() { return kLeft; }
 
 MenuResult MenuList::run(const std::vector<MenuRow>& rows, float top) {
     const int count = static_cast<int>(rows.size());
-    const float left = (ui::width() - kRowWidth) / 2;
+    const float left = kLeft;
     std::vector<Rectangle> boxes;
     for (int i = 0; i < count; ++i) boxes.push_back({left, top + static_cast<float>(i) * (kRow + kRowGap), kRowWidth, kRow});
 
@@ -61,17 +75,16 @@ MenuResult MenuList::run(const std::vector<MenuRow>& rows, float top) {
         const MenuRow& row = rows[static_cast<std::size_t>(i)];
         const Rectangle& b = boxes[static_cast<std::size_t>(i)];
         const bool on = i == selected_;
-        const Color ink = on ? ui::kDark : ui::kInk;
-        const float y = b.y + 6;
+        const Color ink = on ? ui::kGold : ui::kInk;
         drawRow(b, on);
         if (row.value.empty()) {
-            ui::text(row.label, b.x + b.width / 2, y, 28, ink, ui::Align::Centre);
+            ui::caps(row.label, b.x + 22, b.y + 10, 24, ink);
             continue;
         }
-        ui::text(row.label, b.x + 18, y, 28, ink);
-        ui::text(row.value, b.x + b.width * 0.75f, y, 28, ink, ui::Align::Centre);
-        ui::text("<", b.x + b.width / 2 + 12, y, 28, ink);
-        ui::text(">", b.x + b.width - 18, y, 28, ink, ui::Align::Right);
+        ui::text(row.label, b.x + 22, b.y + 8, 24, ink);
+        ui::text(row.value, b.x + b.width * 0.75f, b.y + 8, 24, ui::kInk, ui::Align::Centre);
+        ui::text("<", b.x + b.width / 2 + 12, b.y + 8, 24, on ? ui::kGold : ui::kDim);
+        ui::text(">", b.x + b.width - 18, b.y + 8, 24, on ? ui::kGold : ui::kDim, ui::Align::Right);
     }
     return result;
 }
@@ -132,7 +145,7 @@ void SettingsPages::runControls(Settings& s) {
     // Two columns of actions, then Reset and Back under them.
     constexpr int kRows = (kActions + 1) / 2, kReset = kActions, kCount = kActions + 2;
     constexpr float kColumn = 380, kGap = 20;
-    const float left = ui::width() / 2 - kColumn - kGap / 2;
+    const float left = kLeft;
     std::vector<Rectangle> boxes;
     for (int i = 0; i < kCount; ++i) {
         const int column = i < kActions ? i / kRows : i - kActions, row = i < kActions ? i % kRows : kRows;
@@ -171,16 +184,75 @@ void SettingsPages::runControls(Settings& s) {
     for (int i = 0; i < kCount; ++i) {
         const Rectangle& b = boxes[static_cast<std::size_t>(i)];
         const bool asking = i == waiting_, on = i == selected_ || asking;
-        const Color ink = on ? ui::kDark : ui::kInk;
+        const Color ink = asking ? ui::kGood : on ? ui::kGold : ui::kInk;
         drawRow(b, on, asking ? ui::kGood : ui::kGold);
         if (i >= kActions) {
-            ui::text(i == kReset ? "Reset to defaults" : "Back", b.x + b.width / 2, b.y + 6, 28, ink, ui::Align::Centre);
+            ui::caps(i == kReset ? "Reset to defaults" : "Back", b.x + 22, b.y + 10, 24, ink);
             continue;
         }
         const auto a = static_cast<Action>(i);
-        ui::text(actionName(a), b.x + 16, b.y + 7, 26, ink);
-        ui::text(asking ? "press a key" : keyName(s.key(a)), b.x + b.width - 16, b.y + 7, 26, ink, ui::Align::Right);
+        ui::text(actionName(a), b.x + 22, b.y + 8, 24, ink);
+        ui::text(asking ? "press a key" : keyName(s.key(a)), b.x + b.width - 16, b.y + 8, 24, asking ? ui::kGood : ui::kInk,
+                 ui::Align::Right);
     }
+}
+
+ModePicker::Result ModePicker::run(float top) {
+    struct Card {
+        sim::GameMode mode;
+        const char* name[2];
+        std::string lines[3];
+        std::string goal;
+    };
+    const sim::MatchConfig arena = sim::configFor(sim::GameMode::Arena), tdm = sim::configFor(sim::GameMode::Deathmatch),
+                           snd = sim::configFor(sim::GameMode::SearchAndDestroy);
+    const Card cards[] = {
+        {sim::GameMode::Arena,
+         {"Arena", ""},
+         {"One life a round. Knock out the other team to take it.",
+          "Carry a knocked-out teammate home to bring them back.", "Out of time, the team with more health wins."},
+         TextFormat("First to %d rounds", arena.roundsToWin)},
+        {sim::GameMode::Deathmatch,
+         {"Team", "deathmatch"},
+         {TextFormat("Knocked out, you are back at your spawn in %.0f seconds.", static_cast<double>(tdm.deathmatch.respawnSeconds)),
+          "Change weapons any time you are in your spawn.", "The Longshot comes back to the roof after it is lost."},
+         TextFormat("First to %d knockouts", tdm.deathmatch.knockoutsToWin)},
+        {sim::GameMode::SearchAndDestroy,
+         {"Search and", "destroy"},
+         {"Attack: carry the charge to site A or B and plant it.", "Defend: stop the plant, or defuse the charge.",
+          TextFormat("Sides swap after %d rounds.", snd.demolition.swapAfter)},
+         TextFormat("First to %d rounds", snd.roundsToWin)},
+    };
+    constexpr int kCards = 3;
+    constexpr float kW = 300, kH = 340, kGap = 18;
+    std::vector<Rectangle> boxes;
+    for (int i = 0; i < kCards; ++i) boxes.push_back({kLeft + static_cast<float>(i) * (kW + kGap), top, kW, kH});
+
+    if (IsKeyPressed(KEY_RIGHT)) selected_ = (selected_ + 1) % kCards;
+    if (IsKeyPressed(KEY_LEFT)) selected_ = (selected_ + kCards - 1) % kCards;
+    const int hovered = rowUnderMouse(boxes);
+    if (hovered >= 0 && mouseActive()) selected_ = hovered;
+    Result r;
+    r.back = IsKeyPressed(KEY_ESCAPE);
+    if (IsKeyPressed(KEY_ENTER) || (hovered >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)))
+        r.chosen = static_cast<int>(cards[selected_].mode);
+
+    for (int i = 0; i < kCards; ++i) {
+        const Card& c = cards[i];
+        const Rectangle& b = boxes[static_cast<std::size_t>(i)];
+        const bool on = i == selected_;
+        ui::cutPanel(b.x, b.y, b.width, b.height, on ? ui::kRaised : ui::kPanelSolid, 22);
+        DrawRectangleRec({b.x, b.y, b.width - 22, 4}, on ? ui::kGold : ui::kLine);
+        ui::caps(TextFormat("0%d", i + 1), b.x + 22, b.y + 22, 18, on ? ui::kGold : ui::kDim);
+        ui::caps(c.name[0], b.x + 22, b.y + 52, 32, on ? ui::kGold : ui::kInk);
+        if (*c.name[1]) ui::caps(c.name[1], b.x + 22, b.y + 88, 32, on ? ui::kGold : ui::kInk);
+        float y = b.y + 142;
+        ui::rule(b.x + 22, y - 10, b.width - 44);
+        for (const std::string& line : c.lines) y = ui::paragraph(line, b.x + 22, y, b.width - 44, 18, ui::kDim) + 8;
+        ui::rule(b.x + 22, b.y + b.height - 56, b.width - 44);
+        ui::caps(c.goal, b.x + 22, b.y + b.height - 42, 18, ui::kInk);
+    }
+    return r;
 }
 
 void applyToDevice(const Settings& s) {

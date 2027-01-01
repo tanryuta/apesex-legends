@@ -27,6 +27,10 @@ hit, look in `src/sim`. If it only looks or sounds wrong, look in `src/game`.
 | Coming back to life, and which bot goes to help | `Match::updateRevives` and `Match::rescueFor`, `sim/match.cpp` |
 | The camera after a knock-out | `CameraRig::fallen`, `game/camera.cpp`; when it moves on, `Spectator`, `game/play.cpp` |
 | Rounds, score, choosing weapons, the Longshot | `sim/match.cpp`; the numbers are in `MatchConfig`, `match.hpp` |
+| Team deathmatch respawns, the search and destroy charge, how each mode ends | `Match::updateRespawns`, `Match::updateCharge`, `Match::checkEnd`, `sim/match.cpp`; rules in [GAME_MODES.md](GAME_MODES.md) |
+| What bots do in each mode | `Match::ordersFor`, `sim/match.cpp` |
+| The mode cards on the main menu | `ModePicker`, `game/menu.cpp` |
+| The sites and the charge, drawn | `Scene::drawCharge`, `game/scene.cpp`; on the HUD, `drawObjective()` in `game/hud.cpp` |
 | Something in the wrong place, or a gap in a wall | `sim/map.cpp` |
 | Bots: a bad decision | `sim/tactics.cpp` |
 | Bots: aiming, choosing a gun, getting stuck | `sim/arena_bot.cpp` |
@@ -36,7 +40,7 @@ hit, look in `src/sim`. If it only looks or sounds wrong, look in `src/game`.
 | Health bar, ammo, crosshair, loadout menu, kill banner | `game/hud.cpp` |
 | What the loadout menu says about a weapon | numbers: `drawDetails()` in `game/hud.cpp`, from the weapon itself; the paragraph: `howItWorks()` beside it |
 | Main menu, settings, controls page | `game/menu.cpp`; `game/play.cpp` for what the buttons do |
-| Text size, colours, scaling with the window | `game/ui.cpp`, `game/ui.hpp` |
+| Text size, colours, the flat look, headings in capitals, scaling with the window | `game/ui.cpp`, `game/ui.hpp` |
 | Damage numbers, hit marker, red edges: when they appear | `game/feedback.cpp` |
 | A sound at the wrong time, or missing | `game/game_audio.cpp` |
 | How a sound sounds | `game/sound.cpp` |
@@ -75,6 +79,7 @@ is the F3 overlay, `pictures.cpp` makes the pictures in the README.
        cmake --build build
        build/bin/tests                run one with: tests -tc="movement: walls*"
        build/bin/match_sim 100        after touching the rules, the map or the bots
+       build/bin/match_sim 20 --mode snd    the same, for a mode (tdm or snd)
 
 4. Add a line to `CHANGELOG.md`.
 

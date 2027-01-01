@@ -27,6 +27,17 @@ std::string promptFor(const Session& session, const Settings& settings) {
     }
     if (b.rope >= 0)
         return std::string(keyName(settings.key(Action::Jump))) + " jump off    " + keyName(settings.key(Action::Slide)) + " let go";
+    // Search and destroy: planting and defusing.
+    if (const sim::Match* m = session.match(); m && m->demolition() && m->phase == sim::Phase::Live) {
+        const sim::Charge& c = m->charge;
+        const bool working = c.worker == kPlayer;
+        if (c.state == sim::Charge::State::Carried && c.carrier == kPlayer && m->siteAt(b.position) >= 0)
+            return working ? "Planting: keep still" : "Hold " + use + "Plant the charge";
+        const sim::Fighter& me = session.fighter(kPlayer);
+        if (c.state == sim::Charge::State::Planted && me.team != m->attackers() &&
+            sim::length(sim::horizontal(c.position - b.position)) <= m->config.demolition.defuseReach)
+            return working ? "Defusing: keep still" : "Hold " + use + "Defuse the charge";
+    }
     if (const int door = w.doorInReach(kPlayer); door >= 0)
         return use + (w.doors[static_cast<std::size_t>(door)].open ? "Close door" : "Open door") +
                (session.fighter(kPlayer).weapon().melee ? "    Click to smash it" : "");
@@ -151,7 +162,7 @@ bool play(Stage& stage, const Options& options) {
             }
         }
         if (hasLoadout && !paused) {
-            const bool canChoose = session.match()->canChoose();
+            const bool canChoose = session.match()->canChoose(kPlayer);
             if (canChoose && settings.key(Action::Loadout) > 0 && IsKeyPressed(settings.key(Action::Loadout))) openLoadout(!choosing);
             if (choosing && !canChoose) openLoadout(false);
         }
@@ -275,10 +286,12 @@ bool mainMenu(Stage& stage, Options& options) {
     Feedback feedback;
     MenuList list;
     SettingsPages settings;
+    ModePicker modes;
     stage.scene.loadLevel(session);
     feedback.looks.resize(static_cast<std::size_t>(session.fighters()));
     const bool picture = options.shotFrame > 0;
     bool inSettings = false, start = false, quit = false;
+    int picking = -1;  // choosing a mode for this Options::Mode, or -1
     float accumulator = 0, seconds = 0;
     int frame = 0;
     EnableCursor();
@@ -305,22 +318,40 @@ bool mainMenu(Stage& stage, Options& options) {
         stage.scene.drawWorld(session, feedback, camera, accumulator / sim::kStep, seconds, -1, 0.002f);
 
         ui::begin();
-        DrawRectangleRec({0, 0, ui::width(), ui::height()}, Color{8, 12, 18, 110});
-        menuTitle(inSettings ? settings.title() : "APEx ARENA");
-        if (inSettings) {
+        // Darker on the left, where the menu is, fading out over the match behind it.
+        const int w = static_cast<int>(ui::width()) + 1, h = static_cast<int>(ui::height());
+        DrawRectangleGradientH(0, 0, w * 3 / 5, h, Color{8, 12, 18, 225}, Color{8, 12, 18, 40});
+        DrawRectangleRec({ui::width() * 0.6f, 0, ui::width() * 0.4f + 1, ui::height()}, Color{8, 12, 18, 40});
+        static const Options::Mode kinds[] = {Options::Mode::Match, Options::Mode::FreeRoam, Options::Mode::Practice, Options::Mode::Watch};
+        if (picking >= 0) {
+            menuTitle(picking == static_cast<int>(Options::Mode::Watch) ? "Watch a mode" : "Choose a mode");
+            const ModePicker::Result r = modes.run(200);
+            if (r.chosen >= 0) {
+                setMode(options, static_cast<Options::Mode>(picking));
+                setGameMode(options, static_cast<sim::GameMode>(r.chosen));
+                start = true;
+            }
+            if (r.back) picking = -1;
+        } else if (inSettings) {
+            menuTitle(settings.title());
             if (settings.run(stage.settings)) inSettings = false;
         } else {
+            menuTitle("APEx ARENA");
+            ui::caps("3v3 arena shooter", menuLeft(), 150, 18, ui::kDim);
             enum { Play, FreeRoam, Practice, Watch, SettingsRow, Quit };
             const MenuResult r = list.run({{"Play 3v3"}, {"Free roam"}, {"Practice yard"}, {"Watch the bots"}, {"Settings"}, {"Quit"}}, 220);
-            static const Options::Mode modes[] = {Options::Mode::Match, Options::Mode::FreeRoam, Options::Mode::Practice, Options::Mode::Watch};
-            if (r.pressed >= Play && r.pressed <= Watch) {
-                setMode(options, modes[r.pressed]);
+            // Playing and watching ask which mode first; the yard and free roam have their own rules.
+            if (r.pressed == Play || r.pressed == Watch) {
+                picking = static_cast<int>(kinds[r.pressed]);
+                modes.reset();
+            } else if (r.pressed == FreeRoam || r.pressed == Practice) {
+                setMode(options, kinds[r.pressed]);
                 start = true;
             }
             if (r.pressed == SettingsRow) inSettings = true;
             quit = r.pressed == Quit;
         }
-        ui::text("Arrow keys or mouse to choose, Enter to select, Esc to go back", ui::width() / 2, 676, 20, ui::kDim, ui::Align::Centre);
+        ui::text("Arrow keys or mouse to choose, Enter to select, Esc to go back", menuLeft(), 676, 20, ui::kDim);
         ui::end();
         EndDrawing();
         if (picture && ++frame >= options.shotFrame) {

@@ -315,6 +315,13 @@ void wallBounce(Body& b, Vec3 normal, float speedIn, const Command& cmd, const M
     const float out = std::max(t.wallBounceOut, speedIn * t.wallBounceKeep);
     const Vec3 push = normal * out + wish * 1.5f;
     b.velocity = {along.x + push.x, t.wallBounceUp, along.z + push.z};
+    // Keep the whole bounce between the slowest and fastest Apex allows.
+    const float whole = length(b.velocity), flat = length(horizontal(b.velocity));
+    const float wanted = std::clamp(whole, t.wallBounceMinSpeed, t.wallBounceMaxSpeed);
+    if (flat > 0.01f && wanted != whole) {
+        const float keepFlat = std::sqrt(std::max(0.0f, wanted * wanted - t.wallBounceUp * t.wallBounceUp));
+        setHorizontalSpeed(b, keepFlat);
+    }
     b.lastBounceNormal = normal;
     b.bouncedSinceGround = true;
     b.sinceWallHit = 1000;
@@ -327,10 +334,25 @@ bool canBounceOff(const Body& b, Vec3 normal) {
     return !b.bouncedSinceGround || dot(normal, b.lastBounceNormal) < 0.7f;
 }
 
+void superglide(Body& b, const MoveTuning& t) {
+    b.position.y = std::max(b.position.y, b.mantleTopY);
+    const Vec3 dir = b.mantleDirection;
+    b.velocity = {dir.x * t.superglideSpeed, t.superglideUp, dir.z * t.superglideSpeed};
+    b.mantling = false;
+    b.jumpedSinceGround = true;
+    b.sinceMantleJump = 1000;
+    markTech(b, Tech::Superglide);
+}
+
 // A jump pressed during a climb. Returns true if it ended the climb.
 bool jumpOutOfMantle(Body& b, const Command& cmd, const MoveTuning& t) {
     const bool forward = cmd.forward > 0.5f;
     const bool nearTop = b.position.y >= b.mantleTopY - t.mantleJumpWindow;
+    // Crouch pressed with the jump, or just before it: a superglide.
+    if (nearTop && b.sinceCrouchPress <= t.superglideWindow) {
+        superglide(b, t);
+        return true;
+    }
     if (forward && nearTop) {
         // Mantle jump: pop up over the edge with a burst of speed.
         b.position.y = std::max(b.position.y, b.mantleTopY);
@@ -338,6 +360,7 @@ bool jumpOutOfMantle(Body& b, const Command& cmd, const MoveTuning& t) {
         b.velocity = {dir.x * t.mantleJumpForward, t.mantleJumpUp, dir.z * t.mantleJumpForward};
         b.mantling = false;
         b.jumpedSinceGround = true;
+        b.sinceMantleJump = 0;
         markTech(b, Tech::MantleJump);
         return true;
     }
@@ -474,6 +497,12 @@ void move(Body& b, const Command& cmd, const std::vector<Box>& solids,
     // Jump is a press, not a hold, so holding space doesn't bunny-hop for you. A press is
     // remembered for a moment (the buffer), so pressing slightly before landing still counts.
     const bool jumpPressed = cmd.jump && !b.jumpHeldBefore;
+    const bool crouchPressed = cmd.crouch && !b.crouchPressHeld;
+    b.crouchPressHeld = cmd.crouch;
+    b.sinceCrouchPress = crouchPressed ? 0 : b.sinceCrouchPress + dt;
+    // Crouch pressed just after a mantle jump: still a superglide.
+    if (crouchPressed && b.sinceMantleJump <= t.superglideWindow && b.lastTech == Tech::MantleJump) superglide(b, t);
+    b.sinceMantleJump += dt;
     if (jumpPressed) b.jumpQueued = t.jumpBuffer;
     else b.jumpQueued = std::max(0.0f, b.jumpQueued - dt);
     b.jumpHeldBefore = cmd.jump;
