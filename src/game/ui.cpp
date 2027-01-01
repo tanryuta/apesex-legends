@@ -33,18 +33,74 @@ Vector2 mouse() { return fromScreen(GetMousePosition()); }
 
 float textWidth(const std::string& s, float size) { return MeasureTextEx(gFont, s.c_str(), size, size * 0.02f).x; }
 
-void text(const std::string& s, float x, float y, float size, Color c, Align align) {
-    if (align != Align::Left) x -= textWidth(s, size) * (align == Align::Centre ? 0.5f : 1.0f);
+namespace {
+constexpr float kCapsSpacing = 0.14f;  // of the size, between letters of a heading
+
+void draw(const std::string& s, float x, float y, float size, float spacing, Color c) {
     const float drop = std::max(1.0f, size * 0.05f);
     const Color shadow{0, 0, 0, static_cast<unsigned char>(c.a * 0.55f)};
-    DrawTextEx(gFont, s.c_str(), {x + drop, y + drop}, size, size * 0.02f, shadow);
-    DrawTextEx(gFont, s.c_str(), {x, y}, size, size * 0.02f, c);
+    DrawTextEx(gFont, s.c_str(), {x + drop, y + drop}, size, spacing, shadow);
+    DrawTextEx(gFont, s.c_str(), {x, y}, size, spacing, c);
 }
 
-void panel(float x, float y, float w, float h, Color c) {
-    // The corner radius is the same on every panel, whatever its size.
-    DrawRectangleRounded({x, y, w, h}, std::min(1.0f, 12 / std::min(w, h)), 6, c);
+std::string upper(std::string s) {
+    for (char& ch : s)
+        if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+    return s;
 }
+}  // namespace
+
+void text(const std::string& s, float x, float y, float size, Color c, Align align) {
+    if (align != Align::Left) x -= textWidth(s, size) * (align == Align::Centre ? 0.5f : 1.0f);
+    draw(s, x, y, size, size * 0.02f, c);
+}
+
+float capsWidth(const std::string& s, float size) {
+    return MeasureTextEx(gFont, upper(s).c_str(), size, size * kCapsSpacing).x;
+}
+
+void caps(const std::string& s, float x, float y, float size, Color c, Align align) {
+    if (align != Align::Left) x -= capsWidth(s, size) * (align == Align::Centre ? 0.5f : 1.0f);
+    draw(upper(s), x, y, size, size * kCapsSpacing, c);
+}
+
+float paragraph(const std::string& s, float x, float y, float w, float size, Color c) {
+    std::string line, word;
+    const auto flush = [&] {
+        text(line, x, y, size, c);
+        y += size * 1.3f;
+        line.clear();
+    };
+    for (std::size_t i = 0; i <= s.size(); ++i) {
+        if (i < s.size() && s[i] != ' ') {
+            word += s[i];
+            continue;
+        }
+        const std::string tryLine = line.empty() ? word : line + " " + word;
+        if (!line.empty() && textWidth(tryLine, size) > w) {
+            flush();
+            line = word;
+        } else {
+            line = tryLine;
+        }
+        word.clear();
+    }
+    if (!line.empty()) flush();
+    return y;
+}
+
+void panel(float x, float y, float w, float h, Color c) { DrawRectangleRec({x, y, w, h}, c); }
+
+void cutPanel(float x, float y, float w, float h, Color c, float cut) {
+    cut = std::min(cut, std::min(w, h));
+    DrawRectangleRec({x, y + cut, w, h - cut}, c);
+    DrawRectangleRec({x, y, w - cut, cut}, c);
+    DrawTriangle({x + w - cut, y}, {x + w - cut, y + cut}, {x + w, y + cut}, c);
+}
+
+void frame(float x, float y, float w, float h, Color c, float thickness) { DrawRectangleLinesEx({x, y, w, h}, thickness, c); }
+
+void rule(float x, float y, float w, Color c) { DrawRectangleRec({x, y, w, 1}, c); }
 
 void label(const std::string& s, float x, float y, float size, Color c, Align align) {
     const float w = textWidth(s, size), pad = size * 0.45f;

@@ -26,6 +26,9 @@ public:
     gfx::Kit kit;
     LevelView level;
     Icons icons;
+
+private:
+    void drawCharge(const sim::Match& match, int yours, float seconds, int hidden);
 };
 
 // How a model stands for the state a fighter is in.

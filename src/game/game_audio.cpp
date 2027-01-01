@@ -81,9 +81,28 @@ void GameAudio::update(const Session& session, const Feedback& feedback) {
 
     if (const sim::Match* m = session.match()) {
         if (phase_ == sim::Phase::Countdown && m->phase == sim::Phase::Live) sounds_.play(Sfx::RoundStart, 0.6f);
-        if (phase_ == sim::Phase::Live && m->phase == sim::Phase::RoundOver)
+        if (phase_ == sim::Phase::Live && (m->phase == sim::Phase::RoundOver || m->phase == sim::Phase::MatchOver))
             sounds_.play(m->lastWinner == ear.team ? Sfx::RoundWon : Sfx::RoundLost, 0.7f);
         phase_ = m->phase;
+
+        // The charge: a click when it goes down, a tick that quickens as the fuse runs out, then
+        // the blast or the sound of it winding down.
+        const sim::Charge& c = m->charge;
+        if (m->demolition()) {
+            if (c.state == sim::Charge::State::Planted) {
+                if (charge_ != sim::Charge::State::Planted) {
+                    sounds_.play(Sfx::Planted, 0.7f);
+                    beep_ = 1;
+                }
+                if ((beep_ -= sim::kStep) <= 0) {
+                    from(Sfx::Beep, c.position, 0.9f);
+                    beep_ = std::clamp(c.fuse / m->config.demolition.fuseSeconds, 0.15f, 1.0f);
+                }
+            }
+            if (charge_ == sim::Charge::State::Planted && c.state == sim::Charge::State::Detonated) from(Sfx::Blast, c.position, 1);
+            if (charge_ == sim::Charge::State::Planted && c.state == sim::Charge::State::Defused) sounds_.play(Sfx::Defused, 0.7f);
+        }
+        charge_ = c.state;
         const std::array<int, 2> carried{ear.stowedPrimary, ear.secondary};
         if (carried != carried_ && carried_[0] >= 0) sounds_.play(Sfx::Choose, 0.6f);
         carried_ = carried;
@@ -96,4 +115,6 @@ void GameAudio::reset() {
     carriers_.clear();
     carried_ = {-1, -1};
     phase_ = sim::Phase::Countdown;
+    charge_ = sim::Charge::State::Carried;
+    beep_ = 0;
 }

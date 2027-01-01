@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "ui.hpp"
+
 // One OpenGL call that raylib doesn't wrap: clearing only the depth buffer, so your own arms
 // and gun draw over the world even when you stand against a wall.
 #ifdef _WIN32
@@ -82,6 +84,47 @@ void Scene::loadLevel(const Session& session) {
     else level.build(kit, session.world().solids, {}, {}, session.world().ramps, false);
 }
 
+// Search and destroy: each site is a painted square on the ground with a post at each corner,
+// yellow for the attackers and green for the defenders. The charge is a dark, banded case with
+// a light: it rides on its carrier's back, lies where it fell, or sits blinking where it was
+// planted, faster as the fuse runs down.
+void Scene::drawCharge(const sim::Match& m, int yours, float seconds, int hidden) {
+    const bool attacking = m.attackers() == yours;
+    const Color mark = attacking ? Color{255, 214, 90, 255} : Color{126, 224, 166, 255};
+    for (int k = 0; k < 2; ++k) {
+        const sim::Box& site = m.map.sites[static_cast<std::size_t>(k)];
+        const Vec3 c[] = {{site.min.x, 0.03f, site.min.z}, {site.max.x, 0.03f, site.min.z}, {site.max.x, 0.03f, site.max.z},
+                          {site.min.x, 0.03f, site.max.z}};
+        kit.box({site.min.x, 0.005f, site.min.z}, {site.max.x, 0.02f, site.max.z}, ui::fade(mark, 0.12f), {0, 0, 0.2f, 0});
+        for (int i = 0; i < 4; ++i) {
+            kit.rod(c[i], c[(i + 1) % 4], 0.05f, mark, kGlow);
+            kit.rod(c[i], c[i] + Vec3{0, 0.9f, 0}, 0.04f, mark, kGlow);
+        }
+    }
+    const sim::Charge& ch = m.charge;
+    Vec3 at, ahead{0, 0, 1};
+    if (ch.state == sim::Charge::State::Carried) {
+        if (ch.carrier == hidden) return;  // not in your own view
+        const sim::Fighter& f = m.world.fighters[static_cast<std::size_t>(ch.carrier)];
+        ahead = sim::forwardFrom(f.yaw, 0);
+        at = f.body.position + Vec3{0, f.body.visibleHeight() * 0.62f, 0} - ahead * 0.32f;
+    } else if (ch.state == sim::Charge::State::Dropped || ch.state == sim::Charge::State::Planted) {
+        at = ch.position + Vec3{0, 0.13f, 0};
+    } else {
+        return;
+    }
+    const Vec3 right = sim::normalize(Vec3{-ahead.z, 0, ahead.x});
+    kit.block(at, right, {0, 1, 0}, ahead, {0.2f, 0.13f, 0.14f}, Color{40, 44, 50, 255});
+    for (const float band : {-0.12f, 0.12f})
+        kit.block(at + right * band, right, {0, 1, 0}, ahead, {0.02f, 0.14f, 0.15f}, Color{255, 214, 90, 255});
+    float light = 0.35f;
+    if (ch.state == sim::Charge::State::Planted) {
+        const float rate = 1.5f + 8 * (1 - ch.fuse / m.config.demolition.fuseSeconds);
+        light = std::sin(seconds * rate * 2 * sim::kPi) > 0.3f ? 1.0f : 0.2f;
+    }
+    kit.sphere({{0.045f, 0, 0}, {0, 0.045f, 0}, {0, 0, 0.045f}, at + Vec3{0, 0.15f, 0}}, ui::fade(Color{255, 80, 60, 255}, light), kGlow);
+}
+
 void Scene::drawWorld(const Session& session, const Feedback& feedback, const Camera3D& camera, float blend, float seconds,
                       int hidden, float fog) {
     const sim::World& w = session.world();
@@ -109,6 +152,8 @@ void Scene::drawWorld(const Session& session, const Feedback& feedback, const Ca
         kit.ring(spot + Vec3{0, 0.04f, 0}, {0, 1, 0}, 0.9f, 0.05f, gold, kGlow);
         kit.rod(spot, spot + Vec3{0, 6, 0}, 0.02f, gold, kGlow);
     }
+
+    if (m && m->demolition()) drawCharge(*m, session.myTeam(), seconds, hidden);
 
     const int yours = session.myTeam();
     for (std::size_t i = 0; i < w.fighters.size(); ++i) {

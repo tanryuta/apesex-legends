@@ -11,7 +11,8 @@
 
 enum class Sfx {
     Carbine, Smg, Scatter, Longshot, Hit, Headshot, Kill, Step, Jump, Land, Door, Rope, Tech, RoundStart, RoundWon, RoundLost, Equip, Rack, Spin, Swing, Splat,
-    Peashooter, SawnOff, HandCannon, Choose, Hurt, DoorBreak, Pop, PickUp, Revive, Count
+    Peashooter, SawnOff, HandCannon, Choose, Hurt, DoorBreak, Pop, PickUp, Revive,
+    Beep, Planted, Defused, Blast, Count
 };
 
 // The sound a weapon makes when fired, and when drawn.
