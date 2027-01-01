@@ -128,7 +128,7 @@ void drawInventory(const Scene& scene, const sim::Fighter& f, const Settings& se
     struct Row { int gun; Action key; };
     const Row rows[] = {{f.primary, Action::Primary}, {f.secondary, Action::Secondary}, {sim::kBanana, Action::Melee}};
 
-    constexpr float kW = 270, kRow = 44, kGap = 5;
+    constexpr float kW = 156, kRow = 44, kGap = 5;
     const float x = ui::width() - kMargin - kW;
     float y = ui::height() - kMargin - (kRow + kGap) * static_cast<float>(std::size(rows)) + kGap;
 
@@ -152,9 +152,7 @@ void drawInventory(const Scene& scene, const sim::Fighter& f, const Settings& se
         ui::panel(x, y, kW, kRow, held ? ui::kPanelSolid : ui::kPanel);
         if (held) DrawRectangleRec({x, y + 8, 3, kRow - 16}, ui::kGold);
         ui::text(keyName(settings.key(r.key)), x + 12, y + 12, 20, ui::fade(ui::kDim, strength));
-        scene.drawIcon(r.gun, {x + 34, y + 4, 100, kRow - 8}, ui::fade(WHITE, strength));
-        ui::text(sim::weaponAt(r.gun).name, x + kW - 14, y + 11, 22, ui::fade(r.gun == sim::kLongshot ? ui::kGold : ui::kInk, strength),
-                 Align::Right);
+        scene.icons.weapon(r.gun, {x + 36, y + 6, kW - 48, kRow - 12}, ui::fade(r.gun == sim::kLongshot ? ui::kGold : WHITE, strength));
         y += kRow + kGap;
     }
 }
@@ -200,25 +198,33 @@ void drawScore(const Session& session) {
     }
 }
 
-// Top right: who got whom.
-void drawFeed(const Session& session) {
+// Top right: who got whom, and with what. A skull marks a headshot.
+void drawFeed(const Session& session, const Icons& icons) {
     const sim::Match& m = *session.match();
+    constexpr float kRow = 32, kSize = 21, kSpace = 10;
     const auto name = [&](int i) { return i == session.me() && !session.watching() ? std::string("You") : fighterName(i); };
     float y = 16;
     int shown = 0;
     for (auto it = m.feed.rbegin(); it != m.feed.rend() && shown < 5 && m.matchTime - it->time < 6; ++it, ++shown) {
         const float strength = std::min(1.0f, (6 - (m.matchTime - it->time)) * 2);
         const bool pickup = it->victim < 0;
-        const std::string who = name(it->attacker), victim = pickup ? "" : name(it->victim);
-        const std::string how = pickup ? "took the Longshot" : sim::weaponAt(it->gun).name + (it->headshot ? " headshot" : "");
-        constexpr float kSize = 21, kSpace = 10;
-        const float a = ui::textWidth(who, kSize), b = ui::textWidth(how, kSize), c = ui::textWidth(victim, kSize);
-        float x = ui::width() - kMargin - a - b - c - 2 * kSpace;
-        ui::panel(x - 12, y, a + b + c + 2 * kSpace + 24, 28, ui::fade(ui::kPanel, strength));
-        ui::text(who, x, y + 3, kSize, ui::fade(models::teamColour(m.teamOf(it->attacker)), strength));
-        ui::text(how, x += a + kSpace, y + 3, kSize, ui::fade(it->headshot || pickup ? ui::kGold : ui::kDim, strength));
-        if (!pickup) ui::text(victim, x + b + kSpace, y + 3, kSize, ui::fade(models::teamColour(m.teamOf(it->victim)), strength));
-        y += 32;
+        const Vector2 gun = icons.weaponSize(it->gun, 72, 22);
+        const Vector2 skull = icons.headshotSize(44, 28);
+        const std::string who = name(it->attacker) + (pickup ? std::string(" took") : ""), victim = pickup ? "" : name(it->victim);
+        const float width = ui::textWidth(who, kSize) + kSpace + gun.x + (it->headshot ? kSpace + skull.x : 0) +
+                            (pickup ? 0 : kSpace + ui::textWidth(victim, kSize));
+        float x = ui::width() - kMargin - width;
+        ui::panel(x - 12, y, width + 24, kRow, ui::fade(ui::kPanel, strength));
+        ui::text(who, x, y + 5, kSize, ui::fade(models::teamColour(m.teamOf(it->attacker)), strength));
+        x += ui::textWidth(who, kSize) + kSpace;
+        icons.weapon(it->gun, {x, y, gun.x, kRow}, ui::fade(it->gun == sim::kLongshot ? ui::kGold : WHITE, strength));
+        x += gun.x + kSpace;
+        if (it->headshot) {
+            icons.headshot({x, y + (kRow - skull.y) / 2, skull.x, skull.y}, ui::fade(WHITE, strength));
+            x += skull.x + kSpace;
+        }
+        if (!pickup) ui::text(victim, x, y + 5, kSize, ui::fade(models::teamColour(m.teamOf(it->victim)), strength));
+        y += kRow + 4;
     }
 }
 
@@ -355,7 +361,7 @@ void drawHud(const Session& session, const Feedback& fb, const Scene& scene, con
     drawInventory(scene, f, settings);
     if (match) {
         drawScore(session);
-        drawFeed(session);
+        drawFeed(session, scene.icons);
         drawRoundBanner(session, frame.choosing);
     }
     if (settings.help && !frame.choosing && !session.watching()) drawKeyHints(settings);
@@ -465,7 +471,7 @@ void drawDetails(const Scene& scene, int gun, float x, float y, float w, float h
     float at = y + pad;
     ui::text(kindOf(def), x + pad, at, 16, ui::kGold);
     ui::text(def.name, x + pad, at += 20, 36, ui::kInk);
-    scene.drawIcon(gun, {x + pad, at += 44, inner, 92}, WHITE);
+    scene.icons.weapon(gun, {x + pad, at += 44, inner, 92}, WHITE);
     at += 104;
 
     // Bars, scaled against the guns you can choose. The banana has no bars but run speed.
@@ -537,11 +543,11 @@ int drawLoadoutMenu(const Session& session, const Scene& scene, const Settings& 
         if (carried) {
             // Carried: a gold frame round the tile.
             DrawRectangleRoundedLinesEx({r.x, r.y, r.width, r.height}, std::min(1.0f, 12 / r.height), 6, 2, ui::kGold);
-            ui::text(choosable ? "EQUIPPED" : "ALWAYS", r.x + r.width - 12, r.y + 8, 14, ui::kGold, Align::Right);
+            ui::text(choosable ? "EQUIPPED" : "ALWAYS", r.x + r.width - 12, r.y + r.height - 24, 14, ui::kGold, Align::Right);
         }
-        // The icon fills the tile, except in the wide banana strip, where it keeps to the middle.
-        const float iconH = r.height - 34, iconW = std::min(r.width - 28, 2.5f * kTileH);
-        scene.drawIcon(gun, {r.x + (r.width - iconW) / 2, r.y + 6, iconW, iconH}, hover || carried ? WHITE : Color{210, 214, 222, 235});
+        // The icon sits above the name, except in the wide banana strip, where it has the middle to itself.
+        const float iconH = r.height - (choosable ? 34.0f : 12.0f), iconW = std::min(r.width - 28, 2.5f * kTileH);
+        scene.icons.weapon(gun, {r.x + (r.width - iconW) / 2, r.y + 6, iconW, iconH}, hover || carried ? WHITE : Color{210, 214, 222, 235});
         ui::text(sim::weaponAt(gun).name, r.x + 14, r.y + r.height - 28, 20, carried ? ui::kGold : ui::kInk);
         if (choosable && !carried && hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) clicked = gun;
     };

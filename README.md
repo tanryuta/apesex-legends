@@ -115,7 +115,8 @@ itself if you switch to another window.
 
 Health is in the bottom left: what a hit just took shows in red for a moment, and a green pulse
 shows while you heal. An arc round the crosshair points at whoever hit you. Your weapons are in
-the bottom right, the one in hand lit up with its ammo above. You hear enemies' footsteps from
+the bottom right, the one in hand lit up with its ammo above. In the kill feed, a skull with a bullet
+through it marks a headshot. You hear enemies' footsteps from
 where they are; walking is quieter than sprinting, and crouching is silent.
 
 ![In a match](docs/hud.png)

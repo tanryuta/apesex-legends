@@ -37,6 +37,7 @@ hit, look in `src/sim`. If it only looks or sounds wrong, look in `src/game`.
 | Damage numbers, hit marker, red edges: when they appear | `game/feedback.cpp` |
 | A sound at the wrong time, or missing | `game/game_audio.cpp` |
 | How a sound sounds | `game/sound.cpp` |
+| Weapon icons, the headshot skull | `game/icons.cpp` |
 | A weapon's look, or a monkey's | `game/models.cpp` |
 | Sights, zoom, draw animations | `game/viewmodel.cpp` |
 | The look of the map, doors, palms | `game/level.cpp` |
