@@ -1,9 +1,8 @@
 #pragma once
 // Draws the 3D world: the level, the fighters, shots, and the gun in your hands.
-#include <array>
-
 #include "camera.hpp"
 #include "feedback.hpp"
+#include "icons.hpp"
 #include "level.hpp"
 #include "models.hpp"
 
@@ -23,15 +22,10 @@ public:
                    int hidden, float fog = 0.0045f);
     // Your arms and weapon, in front of everything.
     void drawHands(const Session& session, const Feedback& feedback, const CameraRig& rig, const Camera3D& camera, int viewer);
-    // A white picture of a weapon, fitted into `box`. In interface units.
-    void drawIcon(int weapon, Rectangle box, Color tint) const;
 
     gfx::Kit kit;
     LevelView level;
-
-private:
-    void makeIcons();
-    std::array<RenderTexture2D, sim::kWeaponCount> icons_{};
+    Icons icons;
 };
 
 // How a model stands for the state a fighter is in.

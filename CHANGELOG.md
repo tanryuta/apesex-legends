@@ -16,6 +16,8 @@ Every number is in `docs/TUNING.md`.
   between rounds, even after being knocked out, and when you play again.
 - **One primary, one secondary and the banana, never more.** The Longshot used to be a fourth weapon on
   key 4. Now it takes your primary's place, on key 1, until it is empty.
+- **Icons in place of weapon names** in the kill feed and the bottom right of the screen. A skull with a
+  bullet through it marks a headshot.
 - The loadout menu shows each weapon's run speed and full-damage distance.
 - Options: `--pick N` replaces `--buy N`, `--nomenu` replaces `--nobuy`, and `--credits` is gone.
 - `match_sim` prints how far away hits land.

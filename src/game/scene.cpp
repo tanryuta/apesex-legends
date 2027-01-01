@@ -61,11 +61,11 @@ models::Pose poseOf(const sim::Fighter& f, const sim::View& at, const Feedback::
 
 void Scene::load() {
     kit.load();
-    makeIcons();
+    icons.load(kit);
 }
 
 void Scene::unload() {
-    for (RenderTexture2D& t : icons_) UnloadRenderTexture(t);
+    icons.unload();
     kit.unload();
 }
 
@@ -157,41 +157,4 @@ void Scene::drawHands(const Session& session, const Feedback& feedback, const Ca
     kit.begin(eye, kHorizon, 0);
     models::drawViewModel(kit, models::lookFor(viewer % 3, f.team), eye, at.yaw + at.recoilYaw, at.pitch + at.recoilPitch, v);
     EndMode3D();
-}
-
-void Scene::makeIcons() {
-    // Where the middle of each weapon is from its grip, and how wide a view takes it all in,
-    // in metres.
-    struct Framing { float x, y, span; };
-    static const Framing framing[] = {{0.165f, -0.03f, 1.18f}, {0.05f, -0.02f, 0.82f}, {0.1f, -0.01f, 1.06f}, {0.3f, -0.005f, 1.52f},
-                                      {0.08f, -0.03f, 0.58f},  {0.14f, -0.03f, 0.58f}, {0.105f, -0.01f, 0.7f}, {0.1f, 0.09f, 0.62f}};
-    for (int gun = 0; gun < sim::kWeaponCount; ++gun) {
-        RenderTexture2D& t = icons_[static_cast<std::size_t>(gun)];
-        t = LoadRenderTexture(960, 360);
-        const Framing& fr = framing[gun];
-        Camera3D camera{};
-        camera.projection = CAMERA_ORTHOGRAPHIC;
-        camera.fovy = fr.span * 360.0f / 960.0f;  // an orthographic view's height, in metres
-        camera.position = {fr.x, fr.y, 3};
-        camera.target = {fr.x, fr.y, 0};
-        camera.up = {0, 1, 0};
-        BeginTextureMode(t);
-        ClearBackground(BLANK);
-        BeginMode3D(camera);
-        kit.begin({fr.x + 0.6f, fr.y + 0.8f, 3}, BLANK, 0);
-        models::drawGun(kit, gun, {0, 0, 0}, {1, 0, 0}, {0, 1, 0}, 0, true);
-        EndMode3D();
-        EndTextureMode();
-        // Drawn big and shrunk through mipmaps, which is what smooths the edges.
-        GenTextureMipmaps(&t.texture);
-        SetTextureFilter(t.texture, TEXTURE_FILTER_TRILINEAR);
-    }
-}
-
-void Scene::drawIcon(int weapon, Rectangle box, Color tint) const {
-    const Texture2D& t = icons_[static_cast<std::size_t>(weapon)].texture;
-    const auto tw = static_cast<float>(t.width), th = static_cast<float>(t.height);
-    const float scale = std::min(box.width / tw, box.height / th), w = tw * scale, h = th * scale;
-    // Render textures come out upside down, hence the negative height.
-    DrawTexturePro(t, {0, 0, tw, -th}, {box.x + (box.width - w) / 2, box.y + (box.height - h) / 2, w, h}, {0, 0}, 0, tint);
 }
