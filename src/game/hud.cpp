@@ -287,10 +287,12 @@ void drawRoundBanner(const Session& session, bool shopping) {
 // A monkey face in a ring, with a banana round it for each of your kills this round.
 void drawKillBanner(const Feedback& fb) {
     if (fb.bannerKills <= 0 || fb.bannerAge > 2.6f) return;
-    const float t = fb.bannerAge, s = t < 0.12f ? 1.35f - 2.9f * t : 1.0f;  // overshoots, then settles
+    // Small and low, so it never covers what you are aiming at. Overshoots, then settles.
+    constexpr float kSize = 0.78f;
+    const float t = fb.bannerAge, s = kSize * (t < 0.12f ? 1.35f - 2.9f * t : 1.0f);
     const float strength = std::clamp((2.6f - t) / 0.5f, 0.0f, 1.0f);
     const auto tint = [&](Color c) { return ui::fade(c, strength); };
-    const Vector2 c{ui::width() / 2, ui::height() * 0.68f};
+    const Vector2 c{ui::width() / 2, ui::height() * 0.8f};
     const auto at = [&](float x, float y) { return Vector2{c.x + x * s, c.y + y * s}; };
     const auto disc = [&](float x, float y, float r, Color colour) { DrawCircleV(at(x, y), r * s, tint(colour)); };
 
@@ -325,9 +327,9 @@ void drawKillBanner(const Feedback& fb) {
         for (const float end : {middle - half, middle + half})
             DrawCircleV({c.x + std::cos(end * DEG2RAD) * r, c.y + std::sin(end * DEG2RAD) * r}, 4.5f * s, tint({92, 66, 32, 255}));
     }
-    ui::text(fb.bannerKills >= 3 ? "CLEAN SWEEP" : fb.bannerKills == 2 ? "DOUBLE" : "TAKEDOWN", c.x, c.y + 84, 34, tint(ui::kGold),
+    ui::text(fb.bannerKills >= 3 ? "CLEAN SWEEP" : fb.bannerKills == 2 ? "DOUBLE" : "TAKEDOWN", c.x, c.y + 66, 30, tint(ui::kGold),
              Align::Centre);
-    ui::text(fb.bannerVictim, c.x, c.y + 116, 22, tint(ui::kInk), Align::Centre);
+    ui::text(fb.bannerVictim, c.x, c.y + 96, 20, tint(ui::kInk), Align::Centre);
 }
 
 void drawKeyHints(const Settings& s) {

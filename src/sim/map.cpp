@@ -257,7 +257,9 @@ ArenaMap makeBananaworks() {
     m.ramps.push_back(turned(up));
 
     // ---- Teams ------------------------------------------------------------------------
-    m.spawns[0] = {{-34, 0.01f, -3}, {-34, 0.01f, 0}, {-34, 0.01f, 3}};
+    // On half metres, like the points of the bots' map. On whole ones the nearest point was a
+    // metre further forward for the west team, which got it the first shot more often.
+    m.spawns[0] = {{-34.5f, 0.01f, -2.5f}, {-34.5f, 0.01f, 0.5f}, {-34.5f, 0.01f, 3.5f}};
     for (const Vec3 p : m.spawns[0]) m.spawns[1].push_back(turned(p));
     m.spawnYaw = {kPi / 2, -kPi / 2};  // facing the Packhouse
     // The strip behind the low wall and its two pillars, out to the boundary.

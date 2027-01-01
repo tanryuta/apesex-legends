@@ -18,7 +18,6 @@ public:
     float yaw() const { return yaw_; }
     float pitch() const { return pitch_; }
     void buy(int gun) { buy_ = gun; }
-    void select(int gun) { select_ = gun; }
     // Forget anything pressed and ignore the mouse button until it is let go: the click that
     // closed a menu must not also fire the gun.
     void release();
@@ -38,5 +37,6 @@ private:
         bool fire = false, jump = false, use = false, crouch = false, reload = false, forward = false;
     } taps_;
     bool jumpTapBefore_ = false, forwardTapBefore_ = false, holdFire_ = true;
+    int settling_ = 0;  // frames left to ignore the mouse, just after the cursor was caught or freed
     int select_ = -1, buy_ = -1;
 };

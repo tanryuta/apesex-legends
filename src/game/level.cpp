@@ -133,13 +133,13 @@ void LevelView::build(gfx::Kit& kit, const std::vector<sim::Box>& solids, const 
         if (!surfaces.empty() && surfaces[i] == sim::Surface::Crate) {
             // Dark edges, so a crate reads as a crate and its height is easy to judge.
             const Color edge = ColorBrightness(p.colour, -0.35f);
+            // They stand 5 mm proud of the faces: at the same depth, the two would flicker.
             const float e = 0.05f;
-            for (const float x : {b.min.x, b.max.x - e})
-                for (const float z : {b.min.z, b.max.z - e}) k.box({x, b.min.y, z}, {x + e, b.max.y, z + e}, edge, p.finish);
-            k.box({b.min.x, b.max.y - e, b.min.z}, {b.max.x, b.max.y + 0.005f, b.min.z + e}, edge, p.finish);
-            k.box({b.min.x, b.max.y - e, b.max.z - e}, {b.max.x, b.max.y + 0.005f, b.max.z}, edge, p.finish);
-            k.box({b.min.x, b.max.y - e, b.min.z}, {b.min.x + e, b.max.y + 0.005f, b.max.z}, edge, p.finish);
-            k.box({b.max.x - e, b.max.y - e, b.min.z}, {b.max.x, b.max.y + 0.005f, b.max.z}, edge, p.finish);
+            const Vec3 lo = b.min - Vec3{0.005f, 0, 0.005f}, hi = b.max + Vec3{0.005f, 0.005f, 0.005f};
+            for (const float x : {lo.x, hi.x - e})
+                for (const float z : {lo.z, hi.z - e}) k.box({x, lo.y, z}, {x + e, hi.y, z + e}, edge, p.finish);
+            for (const float z : {lo.z, hi.z - e}) k.box({lo.x, hi.y - e, z}, {hi.x, hi.y, z + e}, edge, p.finish);
+            for (const float x : {lo.x, hi.x - e}) k.box({x, hi.y - e, lo.z}, {x + e, hi.y, hi.z}, edge, p.finish);
         }
     }
     if (scenery) {

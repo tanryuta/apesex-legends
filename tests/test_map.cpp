@@ -35,6 +35,16 @@ TEST_CASE("map: spawns are clear, and doors fit their doorways") {
     }
 }
 
+TEST_CASE("nav: both teams start their routes from the same place, mirrored") {
+    for (std::size_t i = 0; i < 3; ++i) {
+        const auto start = [&](std::size_t team) {
+            return bananaworksNav().nodes[static_cast<std::size_t>(bananaworksNav().nearest(bananaworks().spawns[team][i]))].position;
+        };
+        const Vec3 west = start(0), east = start(1);
+        CHECK(length(west - Vec3{-east.x, east.y, -east.z}) < 0.01f);
+    }
+}
+
 TEST_CASE("nav: every floor and the roof can be reached from both spawns") {
     const ArenaMap& m = bananaworks();
     const NavGraph& nav = bananaworksNav();

@@ -19,10 +19,13 @@ bool PlayerInput::aiming(const sim::Fighter& me) const {
 void PlayerInput::release() {
     taps_ = {};
     holdFire_ = true;
+    settling_ = 2;  // the cursor jumps to the middle, which must not turn the view
 }
 
 void PlayerInput::poll(float zoom) {
-    if (!menuOpen) {
+    if (settling_ > 0) {
+        --settling_;
+    } else if (!menuOpen) {
         const float perPixel = 0.0022f * settings_.sensitivity / zoom;
         const Vector2 mouse = GetMouseDelta();
         yaw_ = sim::wrapAngle(yaw_ + mouse.x * perPixel);

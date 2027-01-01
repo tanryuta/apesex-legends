@@ -32,9 +32,9 @@ The order inside `updateMovement` matters, so here it is step by step:
      (`slideSteer`), but steering only turns you; it never adds speed.
    - **In the air:** Source-engine air acceleration (`PM_AirAccelerate` in Quake and
      Half-Life). Only the part of your velocity *along the direction you press* counts, and
-     that part can only be raised to `airWishSpeed` (1.2 m/s, the "30 units" of Source).
+     that part can only be raised to `airWishSpeed` (0.9 m/s, like the "30 units" of Source).
      Press straight ahead at speed and nothing happens, because you are already far past
-     1.2 m/s in that direction. Press to the side while turning the mouse the same way and
+     0.9 m/s in that direction. Press to the side while turning the mouse the same way and
      every step finds fresh room in a new direction: that is air strafing, and it builds
      speed. Above `airSoftCap` (11 m/s) gains are scaled by `airSoftCapScale`, so a long
      strafe chain tops out instead of running away. Section "Movement tech" below has the
@@ -48,11 +48,17 @@ The order inside `updateMovement` matters, so here it is step by step:
    - **Ramps** are their own shape (`Ramp` in `geometry.hpp`), because boxes can't slope.
      The feet are put on the slope after the vertical move, and `groundSnap` keeps you on it
      while running downhill instead of bouncing down in tiny falls. A ramp's tall side
-     blocks you like a wall.
+     blocks you like a wall. If you walk off that side you slide clear of it as you fall
+     (`slipOffRamps`).
 6. **Mantle.** In the air, holding forward, against a ledge whose top is 0.5 to 1.7 m above
    your feet, with room to stand on top: you climb. The climb is scripted (straight up, then
    forward, then you leave with `mantleExitSpeed`), ignores gravity and input, and you can't
    shoot during it.
+
+7. **The eye** (`eyeLag`). Crouching, sliding, stepping onto a crate edge and grabbing a rope all
+   move your body in one step, because hit boxes should change at once. The camera doesn't: the
+   difference is kept in `eyeLag` and fades out at `eyeLagRate`, 95% of it in a sixth of a second.
+   Shots leave from the eye, so what you see is what you shoot from.
 
 ### Things to try
 
@@ -68,7 +74,7 @@ The order inside `updateMovement` matters, so here it is step by step:
 
 These are the moves strong players use in hero shooters and arena shooters. Each one is a
 rule in `updateMovement` with its own numbers in `MoveTuning`, and each one has a test in
-`tests/tests.cpp`. The game flashes the move's name when you pull one off.
+`tests/test_movement.cpp`. The game flashes the move's name when you pull one off.
 
 | Move | How | The rule |
 |---|---|---|
@@ -101,6 +107,7 @@ describe it to a player in one sentence.
 | Carbine | The hook | hard climb, drift right, swing back left past centre, gentle settle |
 | SMG | The zigzag | short climb, then left, right, left, right with less climb each time |
 | Longshot | The bolt | one hard kick per shot; four shots and it's gone |
+| Peashooter, Sawn-Off, Hand Cannon | One kick each | One shot per click, so there is no spray to learn, only a kick to wait out |
 | Scattergun | The pump | one big kick per blast that settles before the next; 9 pellets in a fixed ring (`pelletOffset`) |
 
 `patternPoint(def, n)` is where shot `n` lands relative to the crosshair if you don't pull
@@ -124,7 +131,7 @@ Stop firing for `patternReset` (0.3 s) and the pattern starts again from the fir
 
 ### What the tests prove
 
-`tests/tests.cpp` fires whole magazines on an empty field and checks that every aimed shot
+`tests/test_gunplay.cpp` fires whole magazines on an empty field and checks that every aimed shot
 lands on `patternPoint` to within 0.001 degrees, that two different random seeds give
 bit-for-bit identical sprays, that a second spray after a pause matches the first, and that
 hip fire is random but the first shot stays inside the tighter cone.

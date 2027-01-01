@@ -12,8 +12,8 @@ in `src/sim/match.cpp`, the movement in `src/sim/movement.cpp` and the map in
    from an angle nobody expected.
 2. **Fights happen in three dimensions.** The Packhouse has two floors, a roof, holes
    between them and many ways in, so "where is he?" has more than one answer.
-3. **Every round ends.** No respawns, and a capture zone that opens late, so a round can't
-   be won by hiding in a corner.
+3. **It is only about the other team.** No respawns and nothing to capture: knock them out.
+   Out of time, the team with more health left wins, so hiding while behind loses.
 
 ## Original work
 
@@ -22,7 +22,7 @@ building with a rope, many doors and lots of climbing. Bananaworks and its Packh
 original level built to deliver those *gameplay ideas* (vertical fights, a rope to the roof,
 several entries, climb routes). The layout, name, look, characters, guns and sounds are not
 taken from any other game. Generic mechanics (air strafing, slides, mantles, ropes,
-elimination rounds, capture zones) are shared by many shooters and are written here from
+elimination rounds, buy phases) are shared by many shooters and are written here from
 scratch.
 
 ## Inspirations from other arena shooters
@@ -30,8 +30,7 @@ scratch.
 | Idea | Seen in | How it shows up here |
 |---|---|---|
 | Short elimination rounds, no respawns | Counter-Strike, Valorant, Call of Duty's Gunfight | Rounds of 90 s, first to 4 |
-| A late objective that ends stalemates | Gunfight's overtime flag | The zone opens 40 s in; hold it alone for 5 s |
-| A control point on high ground | King of the Hill modes, Overwatch control maps | The zone is on the Packhouse's upper floor, under the roof hatches |
+| Buying guns between rounds | Counter-Strike, Valorant | A 10 s buy phase; winning and kills pay credits |
 | Power positions with a price | Halo's towers and catwalks | The roof sees the whole yard, but has low cover and four ways up |
 | Air strafing and bunny hopping | Quake, Half-Life, Counter-Strike: Source | Source air acceleration, exactly as the engines do it |
 | Momentum moves | Titanfall, hero shooters | Slide hops, tap strafes, wall bounces, mantle jumps, rope jumps |
@@ -41,17 +40,19 @@ scratch.
 | Rule | Value | Why |
 |---|---|---|
 | Teams | 3 against 3 | Small enough that every player matters, big enough to flank |
-| Countdown | 3 s, frozen at spawn | Time to pick a gun and a route; nobody gets a head start |
+| Buy phase | 10 s, held in your spawn room, no shooting | Time to buy and pick a route; nobody gets a head start |
+| Health | 150, no shield; heals 10 a second after 5 s without a hit | One number to read; a won fight that was close can still be recovered from |
 | Round length | 90 s | Long enough to try a flank, short enough that a bad round is soon over |
-| Zone opens | 40 s into the round | Bots meet after about 14 s, so most rounds end before it; when they don't, it forces the issue |
-| Capture | 5 s alone in the zone; your progress drains at half speed while they hold it alone | A full hold is a commitment you can be punished for |
-| Time out | The team with more health and shield left wins | No draws for playing safe |
+| Time out | The team with more health left wins; equal health is a draw | Hiding only pays if you are ahead, so the other team has to come to you |
 | Match | First to 4 rounds | 4 to 7 rounds, about 3 to 5 minutes |
-| Loadout | A main weapon, a secondary and the banana; pick any two of the three guns | Each pair leaves one range uncovered, so it is a choice about where you mean to fight |
+| Guns | One primary and one secondary, bought with credits, plus the banana | Winning pays, so the team that is behind has to choose when to save |
 | Doors | Shut at the start of each round | The same building every round |
 
-Kills appear in the feed, the scoreboard shows a pip for each living fighter, and the HUD
-counts down to the zone and then shows each team's capture bar.
+Kills appear in the feed, the score shows a dot for each living fighter, and holding Tab shows
+everyone's numbers.
+
+The first version had a zone to capture 40 s in. It was removed: it decided 1 round in 590, and
+it was a second thing to explain in a game about beating the other team.
 
 ## Movement tuning
 
@@ -101,17 +102,17 @@ From each spawn there are three ways forward:
 Ground floor: four outside doors, a vault window on each long side, packing tables to fight
 round, and a stairwell along each long wall. In the middle, a crate stack sits under a 4 m
 hole in the floor above: small crate, big crate, then jump across and mantle up through the
-hole onto the upper floor. It's the fastest way into the zone, and the most exposed.
+hole onto the upper floor. It's the fastest way up, and the most exposed.
 
-Upper floor: the zone ring around the atrium hole. A small room in two corners, each with a
+Upper floor: open floor around the atrium hole. A small room in two corners, each with a
 door and an open doorway, looks out of two windows. Crates under each roof hatch make a
 staircase up: step, big crate, roof.
 
 Roof: low parapets and air units for cover, the ropes arriving at two gaps in the parapet,
-and the hatches dropping straight into the zone.
+and the hatches dropping back inside.
 
-So the zone can be reached from the stairs, from the atrium climb, from the upper windows
-and from the roof hatches. A team holding it has to watch four directions.
+So the upper floor can be reached from the stairs, from the atrium climb, from the upper windows
+and from the roof hatches. Anyone holding it has to watch four directions.
 
 ### Doors
 
@@ -125,24 +126,31 @@ and sight, so a shut door is cover and a sound you can't hear yet. Shots break a
 - From the rope, jump towards the upper window beside it.
 - Bounce off the tank or a container to reach a container roof the bots can't.
 - Slide down the stairs and hop out of the slide through the door at the bottom.
-- Mantle jump out of the atrium hole to clear the zone ring in one move.
+- Mantle jump out of the atrium hole to land on the far side in one move.
 
 ### How bots play it
 
-`match_sim` plays whole matches between bots with no window. 100 matches with seeds
-1000 to 1099:
+`match_sim` plays whole matches between bots with no window. `match_sim 100 1000`:
 
 | Measure | Result |
 |---|---|
-| Rounds won | west 304, east 283 (52% to 48%) |
-| Matches won | west 57, east 43 |
-| Round length | 12.4 s of live play on average |
-| How rounds ended | 586 elimination, 1 zone, 3 draws (the last two fighters trading blasts) |
-| Where people died | Packhouse ground floor 51%, roof 29%, upper floor 17%, yard 3% |
-| Kills by gun | Carbine 32%, SMG 35%, Scattergun 31%, Longshot 3%, banana 0% (one kill) |
-| Longshot | taken in 472 of 590 rounds |
-| Moves used | 1246 rope rides, 2332 doors opened, 261 slide hops, 79 wall bounces, 49 rope jumps |
-| Bots stuck | 3.0 replans per minute of play across all six bots, each one a short pause |
+| Rounds won | west 303, east 287 |
+| Matches won | west 54, east 46 |
+| Round length | 12.8 s of live play on average |
+| How rounds ended | 589 elimination, 1 out of time, 7 draws (the last two fighters trading blasts) |
+| Where people died | Packhouse ground floor 50%, roof 30%, upper floor 16%, yard 4% |
+| Kills by gun | SMG 28%, Sawn-Off 23%, Hand Cannon 21%, Carbine 12%, Scattergun 8%, Peashooter 4%, Longshot 4%, banana 1% |
+| Kills per death while holding it | Sawn-Off 1.66, SMG 1.24, Scattergun 1.14, Longshot 0.91, Hand Cannon 0.90, Peashooter 0.78, Carbine 0.56, banana 0.22 |
+| Longshot | taken in 496 of 597 rounds |
+| Moves used | 1374 rope rides, 2267 doors opened, 751 slide hops, 62 wall bounces, 64 rope jumps |
+| Bots stuck | 0.16 replans per minute of play across all six bots |
+
+**Is either side better?** 100 matches can't tell: 54 to 46 is ordinary luck. Over 2,000 matches west
+won 49.4% of 11,677 rounds and got 50.4% of first kills, both within chance of 50%.
+
+**The cheapest gun is the best one, for bots.** The $300 Sawn-Off trades better than the $2,900
+Carbine. Bots fight indoors at close range, which suits it, so check it against people before
+changing prices.
 
 Bots use doors, stairs, the atrium climb, the ropes and the hatches, but they don't
 wall bounce or tap strafe on purpose (the counts above come from them changing direction in
@@ -155,17 +163,23 @@ Each gun owns a range band, so where you choose to fight decides what you hold.
 
 | Gun | Band | Numbers | Feel |
 |---|---|---|---|
-| Carbine | 16 m and out: the yard, roof to roof | 18 damage, 640 RPM, 28 rounds | A learnable spray, "the hook" |
-| SMG | 7 to 16 m: the floors and the stairs | 13 damage, 1000 RPM, 27 rounds | Shreds, but falls off fast |
+| Carbine | 16 m and out: the yard, roof to roof | 20 damage, 640 RPM, 28 rounds, 2900 | A learnable spray, "the hook". 8 body shots kill |
+| SMG | 7 to 16 m: the floors and the stairs | 13 damage, 1000 RPM, 27 rounds | Shreds up close |
 | Scattergun | Under 7 m: doorways, the hatch, the atrium | 9 pellets of 12, 72 RPM, 5 shells | 108 point blank, so two blasts or a blast and a burst |
 | Longshot | Anywhere you can see, once you hold it | 95 damage (180 to the head), 48 RPM, 4 rounds, no reload | The power weapon: one per round, on the roof |
+| Peashooter | Secondary, free | 26 damage (52 to the head), 400 RPM semi-automatic, 12 rounds | Three headshots kill. The gun you start every match with |
+| Sawn-Off | Secondary, under 5 m | 12 pellets of 10, two shells, 2.2 s reload, 300 | A cheap ambush: two blasts and then you're exposed |
+| Hand Cannon | Secondary, any range standing still | 55 damage (151 to the head), 140 RPM semi-automatic, 6 rounds, 800 | One headshot kills, but every m/s you move adds 0.55 degrees of spread, aimed or not |
+
+Every gun has numbers for losing damage with distance, but the function that uses them is
+Exercise 2 in [LEARNING_PATH.md](LEARNING_PATH.md) and isn't written yet, so for now a hit does the
+same at any range. That makes the SMG stronger at long range than the table says.
 
 The Scattergun's pellets leave in the same ring every time (a centre pellet, an inner ring
 and an outer ring), so close range is about aim, not luck. One blast never kills from full
-health and shield, which keeps a doorway ambush beatable: the person who walked in can still
+health, which keeps a doorway ambush beatable: the person who walked in can still
 answer. It settles between pumps, so the view is back on target for the next blast. Q swaps
-to the last weapon you held, so "Scattergun out for the door, Carbine back for the roof" is
-one key, if those are the two you brought.
+to the last gun you held, so "Scattergun out for the door, Carbine back for the roof" is one key.
 
 ### Sights
 
@@ -177,6 +191,9 @@ exactly where it points, recoil included. `src/game/viewmodel.cpp` holds the num
 | Carbine | Red dot in a wide, thin window | 1.4x |
 | SMG | Open irons: a thin rear ring, and a post between two short wings | 1.25x |
 | Scattergun | Ghost ring at the back, a bead at the muzzle | 1.15x |
+| Peashooter | A notch and a post | 1.2x |
+| Sawn-Off | A bead between the barrels | 1.1x |
+| Hand Cannon | A notch and a post, larger | 1.3x |
 | Longshot | A scope. It can't be aimed any other way | 3x |
 
 Zoom is a ratio of tangents, so 3x makes things look three times bigger at any field of view.
@@ -207,7 +224,7 @@ the mouse; four rounds and it is thrown away. Both spawns are the same climb fro
 first decision of every round is who goes up for it and who covers them.
 
 Bots send one player a team for it and take it in most rounds, but they rarely land its
-slow, precise shots (3% of kills), so in practice it is a weapon for people. If it starts to
+slow, precise shots (4% of kills), so in practice it is a weapon for people. If it starts to
 decide too many rounds against people, the dials are `longshotAt` in `MatchConfig` and its
 damage in `weapons()`.
 
@@ -217,7 +234,7 @@ damage in `weapons()`.
 `NavGraph` (`src/sim/nav.cpp`): a point every metre on everything you can stand on, linked
 by walking, drops, mantles, jumps across gaps and the ropes, built from the level itself.
 Each slot has a lane, and teammates share where they last saw each enemy. What to do next
-(hunt, fight, retreat, regroup, take the zone) is decided in `tactics.cpp`; see
+(hunt, fight, retreat, regroup, take the Longshot) is decided in `tactics.cpp`; see
 [BOT_TACTICS.md](BOT_TACTICS.md). Each bot adds a little noise to its route costs every round, so a
 team doesn't always take the same door.
 

@@ -8,9 +8,10 @@ The game is not signed with a paid certificate, so SmartScreen does not know it 
 
 Your graphics driver needs OpenGL 3.3, which any PC from the last ten years has.
 
-Controls: WASD move, mouse look, Shift sprint, Ctrl or C slide, Space jump,
+Controls: WASD move, mouse look, Shift sprint, Ctrl slide, Space jump,
 E doors and ropes, left mouse fire, right mouse aim, R reload, 1 and 2 guns,
-3 banana, 4 Longshot, Q last weapon, Esc pause and settings.
+3 banana, 4 Longshot, Q last weapon, B buy, Tab scores, Esc pause.
+Every key can be changed under Settings > Controls.
 
 Other modes: make a shortcut to ApesexLegends.exe, open its Properties and add
 one of these after the path in Target:
@@ -22,3 +23,4 @@ one of these after the path in Target:
 Source, full controls and movement tech: https://github.com/tanryuta/apesex-legends
 
 Built with raylib (zlib licence, see licences/raylib.txt).
+Lettering: Barlow Condensed (SIL Open Font Licence, see licences/barlow.txt).

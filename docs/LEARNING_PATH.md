@@ -15,7 +15,7 @@ how you work.
 2. In `src/sim/movement.hpp`, change `slideBoost`, `gravity` and `airWishSpeed` one at a time.
    Rebuild and feel the difference. Then run `tests` and see which ones notice.
 3. Read the code in this order: `world.hpp`, `World::step` in `world.cpp`, `movement.cpp`,
-   then the loop in `src/game/main.cpp`. For the arena: `map.cpp`, `match.cpp`, then
+   then the loop in `src/game/play.cpp`. For the arena: `map.cpp`, `match.cpp`, then
    `nav.cpp` and `arena_bot.cpp`. `docs/ARENA_DESIGN.md` explains why each rule exists.
 4. Change one stroke of the Carbine's pattern in `weapon.cpp`, press P in game, and run the
    tests. Which test notices, and why does it still pass the "same every time" test?
