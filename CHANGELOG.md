@@ -16,6 +16,9 @@ Newest first. "Measured" numbers come from `match_sim`, which plays bots against
 - **Your off-hand holds the vine.** Grab a rope and your free hand lets go of the gun, reaches up
   and closes round it near the top of your view, shifting its grip as you climb; the gun, now in
   one hand, cants over a little. You can still aim and shoot. Other monkeys on a rope hold it too.
+- **The SMG and the Scattergun aim through plain iron sights**: the rings round their rear sights
+  are gone, replaced by open notches, so nothing circles the view. Zoom and where shots go are
+  unchanged.
 - Nothing solid moved: no collision, route, weapon or tuning number changed.
 - Options, for pictures: `--vines F.png`, `--onrope`, `--look YAW PITCH`.
 

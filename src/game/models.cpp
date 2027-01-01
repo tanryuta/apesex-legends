@@ -52,15 +52,13 @@ void barrel(gfx::Kit& k, const GunFrame& g, float from, float to, float up, floa
     k.rod(g.at(from, up), g.at(to, up), radius, maybe(c, white), kMetal);
 }
 
-// A ring of thin wire. Kit::ring's section grows with its radius, which is too thick to aim
-// through.
-void wireRing(gfx::Kit& k, const GunFrame& g, float along, float up, float radius, float wire, Color c) {
-    constexpr int kSides = 28;
-    const auto at = [&](int i) {
-        const float a = 2 * sim::kPi * static_cast<float>(i) / kSides;
-        return g.at(along, up + radius * std::sin(a), radius * std::cos(a));
-    };
-    for (int i = 0; i < kSides; ++i) k.rod(at(i), at(i + 1), wire, c, kMetal);
+// An open rear sight: two short posts from `base` up to the sight line, `gap` apart, with
+// nothing round them, so the view through the sight stays clear.
+void rearNotch(gfx::Kit& k, const GunFrame& g, int gun, float along, float base, float gap, bool white) {
+    const float s = viewmodel::sightOf(gun).height, half = (s - base) / 2;
+    for (const float side : {-1.0f, 1.0f})
+        k.block(g.at(along, base + half, side * (gap / 2 + 0.0035f)), g.r, g.u, g.f, {0.0035f, half, 0.004f}, maybe(kBlack, white),
+                kMetal);
 }
 
 // Pistol sights: two rear posts with a gap, and a bright-tipped front post level with them,
@@ -121,11 +119,11 @@ Hands smg(gfx::Kit& k, const GunFrame& g, bool white) {
     part(k, g, 0.05f, 0.048f, 0.11f, 0.007f, 0.016f, kBlack, kMetal, white);
     barrel(k, g, 0.17f, 0.4f, 0.005f, 0.026f, kBlack, white);  // the suppressor
     k.ring(g.at(0.4f, 0.005f), g.f, 0.026f, 0.004f, maybe(kSteel, white), kMetal);
-    // Iron sights, open and quick to read: a thin round ring at the back and a post between
-    // two short wings at the front, with a banana-yellow tip exactly on the sight line.
+    // Iron sights, open and quick to read: a notch at the back and a post between two short
+    // wings at the front, with a banana-yellow tip exactly on the sight line. No ring.
     const float s = viewmodel::sightOf(sim::kSmg).height;
     part(k, g, -0.05f, 0.058f, 0.01f, 0.006f, 0.011f, kBlack, kMetal, white);
-    wireRing(k, g, -0.05f, s, 0.0185f, 0.0018f, maybe(kBlack, white));
+    rearNotch(k, g, sim::kSmg, -0.05f, 0.064f, 0.008f, white);
     part(k, g, 0.15f, 0.056f, 0.012f, 0.006f, 0.014f, kBlack, kMetal, white);
     k.block(g.at(0.15f, (s + 0.056f) / 2 - 0.001f), g.r, g.u, g.f, {0.0016f, (s - 0.056f) / 2 - 0.001f, 0.003f},
             maybe(kBlack, white), kMetal);
@@ -158,11 +156,11 @@ Hands scattergun(gfx::Kit& k, const GunFrame& g, bool white, float pump) {
     k.ellipsoid(g.at(0.31f + back, -0.032f), g.r, g.u, g.f, {0.038f, 0.034f, 0.075f}, maybe(coconut, white), kMatte);
     for (int i = 0; i < 3; ++i)
         k.ring(g.at(0.26f + back + 0.05f * static_cast<float>(i), -0.032f), g.f, 0.036f, 0.004f, maybe(husk, white), kMatte);
-    // Ghost ring: a big ring at the back that blurs out of notice, and a bead on a tall
-    // post at the muzzle. Fast, and precise enough for the ranges it is made for.
+    // A wide open notch at the back and a bead on a tall post at the muzzle: nothing round
+    // the view, fast, and precise enough for the ranges it is made for.
     const float s = viewmodel::sightOf(sim::kScattergun).height;
     part(k, g, 0.0f, 0.054f, 0.009f, 0.006f, 0.012f, kBlack, kMetal, white);
-    wireRing(k, g, 0.0f, s, 0.022f, 0.0023f, maybe(kBlack, white));
+    rearNotch(k, g, sim::kScattergun, 0.0f, 0.06f, 0.012f, white);
     part(k, g, 0.53f, 0.044f, 0.016f, 0.006f, 0.006f, kBlack, kMetal, white);
     k.block(g.at(0.53f, (s + 0.04f) / 2 - 0.002f), g.r, g.u, g.f, {0.0028f, (s - 0.04f) / 2 - 0.002f, 0.004f},
             maybe(kSteel, white), kMetal);

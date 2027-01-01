@@ -22,8 +22,8 @@ float bump(float x) { return x <= 0 || x >= 1 ? 0.0f : std::sin(sim::kPi * x); }
 const Sight& sightOf(int weapon) {
     static const Sight sights[] = {
         {1.4f, 0.093f, 0.20f, false},   // Carbine: red dot
-        {1.25f, 0.086f, 0.22f, false},  // SMG: ring and post
-        {1.15f, 0.078f, 0.24f, false},  // Scattergun: ghost ring and bead
+        {1.25f, 0.086f, 0.22f, false},  // SMG: notch and post
+        {1.15f, 0.078f, 0.24f, false},  // Scattergun: wide notch and bead
         {3.0f, 0.1f, 0.22f, true},      // Longshot: 3x scope, always
         {1.2f, 0.07f, 0.36f, false},    // Peashooter: notch and post
         {1.1f, 0.062f, 0.32f, false},   // Sawn-Off: a bead between the barrels

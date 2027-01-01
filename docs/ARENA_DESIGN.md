@@ -198,8 +198,8 @@ exactly where it points, recoil included. `src/game/viewmodel.cpp` holds the num
 | Gun | Sight | Zoom |
 |---|---|---|
 | Carbine | Red dot in a wide, thin window | 1.4x |
-| SMG | Open irons: a thin rear ring, and a post between two short wings | 1.25x |
-| Scattergun | Ghost ring at the back, a bead at the muzzle | 1.15x |
+| SMG | Open irons: a rear notch, and a post between two short wings | 1.25x |
+| Scattergun | A wide notch at the back, a bead at the muzzle | 1.15x |
 | Peashooter | A notch and a post | 1.2x |
 | Sawn-Off | A bead between the barrels | 1.1x |
 | Hand Cannon | A notch and a post, larger | 1.3x |
