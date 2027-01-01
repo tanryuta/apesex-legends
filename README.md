@@ -15,9 +15,21 @@ window.
 
 ## The game
 
-**3v3 Arena on Bananaworks.** You and two bot teammates against three bots. Knock out the
-other team to win the round; there is nothing to capture. If 90 seconds run out, the team with
-more health left wins. First to four rounds takes the match.
+**3v3 on Bananaworks, three ways.** You and two bot teammates against three bots. Choose a mode
+when you press Play; [docs/GAME_MODES.md](docs/GAME_MODES.md) has the full rules.
+
+- **Arena:** knock out the other team to win the round; there is nothing to capture. If 90 seconds
+  run out, the team with more health left wins. First to four rounds takes the match.
+- **Team deathmatch:** one long fight. Knocked out, you are back at your spawn 4 seconds later,
+  protected for 2 seconds. First team to 50 knockouts wins.
+- **Search and destroy:** the attackers carry a charge to site A or B and hold E for 4 seconds to
+  plant it; the defenders stop them, or hold E for 7 seconds to defuse it within its 40-second
+  fuse. Sides swap after four rounds; first to five.
+
+**It moves like Apex Legends.** Walking, sprinting, crouching, jumping, the slide boost, climbing
+and wall bounces use Apex's own published speeds, and the superglide is in. Sights take a moment
+to come up, with the spread closing as they do, and being hit makes your aim flinch. Where each
+number comes from, and which are estimates, is in [docs/TUNING.md](docs/TUNING.md).
 
 **Knocked out, you turn into a banana.** It tumbles to the floor where you fell, and a teammate can
 bring you back: with their own banana in hand, hold E beside yours for half a second to pick it up,
@@ -102,11 +114,12 @@ release with the zip attached. The icon is drawn by `tools/make_icon.py`.
 | Space, or mouse wheel down | Jump. Jump on the step you land to keep your speed (bunny hop) |
 | Space at a ledge, holding W | Mantle onto it (ledges 0.5 to 1.7 m above your feet) |
 | E | Open or close the door in front of you, or grab a rope. A banana swing smashes a door |
+| Hold E, standing still | Search and destroy: plant the charge on a site, or defuse it |
 | Hold E, banana in hand | Pick up a teammate who has been knocked out |
 | Left / right mouse | Fire or swing / look down the sight (the three sidearms fire once per click) |
 | 1, 2, 3 | Primary (or the Longshot while you have it), secondary, banana |
 | R, Q | Reload, back to the last weapon |
-| B | Open or close the loadout menu (it opens by itself before each round) |
+| B | Open or close the loadout menu (it opens by itself before each round; in team deathmatch, open it in your spawn room) |
 | Tab | Hold to see everyone's kills, deaths and damage |
 | P | Show the spray pattern around the crosshair |
 | H | Show or hide the key hints |
@@ -127,6 +140,12 @@ the bottom right, the one in hand lit up with its ammo above. In the kill feed, 
 through it marks a headshot. You hear enemies' footsteps from
 where they are; walking is quieter than sprinting, and crouching is silent. Your team's bananas are
 marked through walls, with how far away they are.
+
+The menus and the HUD have a flat, square-cornered look: slate panels, cream text, thin rules,
+headings in spaced-out capitals, and banana yellow for what is yours. The main menu sits in a
+column on the left over a bot match, and Play opens three mode cards. At the top of the screen
+the clock sits in a box between the two scores, with a square for each fighter, filled while
+they are up. The pictures below were taken before this look and haven't been remade yet.
 
 ![In a match](docs/hud.png)
 
@@ -153,6 +172,7 @@ in [docs/TUNING.md](docs/TUNING.md), with where to change each one.
 | Tap strafe | In the air at speed, tap W (or scroll the wheel up) while turning: your momentum swings to where you look |
 | Wall bounce | Jump just after you hit a wall in the air, or let go of W and jump as a mantle starts |
 | Mantle jump | Hold W and jump near the top of a climb to launch over the ledge |
+| Superglide | Press jump and crouch together near the top of a climb: a much faster launch than a mantle jump |
 | Rope jump | Jump off a rope: you keep some of its speed and fly where you look |
 
 The game flashes the move's name when you pull one off. How each one works, and why each
@@ -163,6 +183,7 @@ number is what it is, is in [docs/MOVEMENT_AND_GUNPLAY.md](docs/MOVEMENT_AND_GUN
 On Windows the program is `ApexArena.exe`: run it from a terminal with these options, or
 add them after the path in a shortcut's Target box.
 
+    apex_arena --mode tdm              skip the menu into a mode: arena, tdm or snd (with --demo, watch one)
     apex_arena --freeroam              Bananaworks with nobody fighting back: learn the routes and tech
     apex_arena --practice              the old open arena, free for all with respawns
     apex_arena --demo                  bots play every slot; you watch through fighter 0

@@ -64,9 +64,10 @@ your eyes, and a mistake costs speed rather than stopping you dead.
 
 | Number | Value | What it does |
 |---|---|---|
-| `walkSpeed`, `sprintSpeed` | 4.8, 7.2 m/s | A sprint crosses the yard's open middle in about 3 s |
-| `slideBoost`, cooldown | +2.5 m/s, 2 s | A slide is a burst, not a way of life |
-| `airWishSpeed` | 0.9 m/s | The small budget that makes Source air control work. From a sprint, one jump of perfect strafing reaches 9.4 m/s; from 9 m/s, 10.8 |
+| `walkSpeed`, `sprintSpeed` | 4.41, 6.60 m/s | Apex Legends' speeds with a gun out. A sprint crosses the yard's open middle in about 3.3 s |
+| `jumpSpeed`, `gravity` | 7.24 m/s, 19.05 m/s² | Apex's jump: 1.38 m high, 0.76 s in the air |
+| `slideBoost`, cooldown | +3.81 m/s, 2 s | Apex's boost. A slide is a burst, not a way of life |
+| `airWishSpeed` | 0.9 m/s | The small budget that makes Source air control work |
 | `airAccelerate` | 12 | How fast that budget fills. Higher feels twitchier |
 | `airSoftCap`, scale | 11 m/s, 0.25 | Past 11 m/s strafing gains a quarter as much, so speed stays readable |
 | `absoluteMaxSpeed` | 16 m/s | A hard stop for any combination of moves |
@@ -74,9 +75,11 @@ your eyes, and a mistake costs speed rather than stopping you dead.
 | `wallBounceWindow` | 0.15 s | Long enough to land on purpose, short enough to need it |
 | `wallBounceOut`, `wallBounceUp` | 5 m/s, 5.4 m/s | Enough to reach a ledge you couldn't mantle from the ground |
 | `mantleJumpForward` | 7.5 m/s | Faster than a sprint, so climbing into a fight doesn't make you a target |
+| `superglideSpeed` | 13.72 m/s | Apex's superglide: jump and crouch together at the top of a climb |
 | `ropeClimbSpeed`, `ziplineSpeed` | 6.5, 11 m/s | The Packhouse rope takes 1.25 s from the yard to the roof |
 
 `docs/MOVEMENT_AND_GUNPLAY.md` explains each rule. Every movement tech has a test.
+[TUNING.md](TUNING.md), "Apex Legends numbers", has where each Apex figure comes from.
 
 ## The map: Bananaworks
 

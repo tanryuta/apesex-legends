@@ -85,6 +85,7 @@ rule in `updateMovement` with its own numbers in `MoveTuning`, and each one has 
 | Wall bounce | Jump within `wallBounceWindow` (0.15 s) of hitting a wall hard | Keeps your speed along the wall, replaces your speed into it with a push away (at least `wallBounceOut`, or 85% of the hit), and adds `wallBounceUp`. The same wall twice in a row doesn't bounce until you land, or you could climb any wall |
 | Mantle bounce | Jump at a ledge, then let go of W and jump as the climb starts | The same wall bounce, using the speed you had when the climb began |
 | Mantle jump | Hold W and jump in the last `mantleJumpWindow` (0.45 m) of a climb | Pops you over the ledge at `mantleJumpForward` (7.5 m/s) with a small hop, instead of the slow scripted finish |
+| Superglide | In the same window, press jump and crouch together: the same step, or crouch one step before or after the jump | Launches you over the ledge at `superglideSpeed` (13.72 m/s, Apex's 540 units a second) with a low hop. At 60 steps a second the window is one step, about 17 ms: more forgiving than Apex, where it is one frame of the display |
 | Rope climb | Press E near a rope | Carries you up at 6.5 m/s and steps you off at the top like a mantle. Ziplines carry you towards the end you face |
 | Rope jump | Jump while on a rope | Keeps some of the ride's speed and throws you where you look: from the Packhouse rope you can jump straight into the upper window |
 
@@ -93,7 +94,20 @@ quirks in how air acceleration was computed. A small game doesn't have those qui
 has to say exactly what a tap does, how much it costs and when it can't be used. That also
 makes it testable: the test turns 90 degrees with one tap and checks the 4% cost.
 
+Since January 2027 the speeds, jump, slide boost, climb and wall bounce are Apex Legends'
+own, converted from its published velocities; [TUNING.md](TUNING.md), "Apex Legends numbers",
+has each one, its source, and which are estimates.
+
 ## Gunplay
+
+Two things make shooting feel like Apex (both in [TUNING.md](TUNING.md), "Shooting feel"):
+
+- **Raising the sight takes time.** `Fighter::aim` climbs from 0 to 1 over the weapon's
+  `adsSeconds`, and the hip-fire cone shrinks with it. The camera zooms from the same number, so
+  what you see and where shots go always agree.
+- **Being hit makes you flinch.** Each hit kicks your view up a little, by damage, and it drifts
+  back the way recoil does. Trading shots costs the one being hit some aim.
+
 
 ### Patterns are written as strokes
 

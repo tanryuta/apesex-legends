@@ -2,6 +2,40 @@
 
 Newest first. "Measured" numbers come from `match_sim`, which plays bots against bots.
 
+## Unreleased: three game modes, Apex Legends movement, a flatter look
+
+- **Three modes**, picked from cards when you press Play (or Watch the bots), or with `--mode`:
+  Arena as before; **team deathmatch**, first to 50 knockouts with 4-second respawns, a 2-second
+  spawn guard and loadout changes in your spawn room; and **search and destroy**, with a charge
+  to plant on site A or B (4 s), a 40 s fuse, a 7 s defuse, sides swapping after 4 rounds, first
+  to 5. Rules: [docs/GAME_MODES.md](docs/GAME_MODES.md). Bots play all three.
+- **Apex Legends movement speeds**, from its published velocities at an inch a unit: walk
+  4.41 m/s, sprint 6.60, crouch 2.03 (was 4.8, 7.2, 2.4), jump 7.24 m/s up with gravity
+  19.05 m/s² (was 5.6 and 15: jumps are 1.38 m high, with the same time in the air), slide boost
+  3.81 m/s to at most 10.16 (was 2.5 and 10), climbing 5.72 m/s (was 4.5), wall bounces between
+  8.89 and 12.29 m/s. The banana's 1.15 already matched Apex's holstered speed. Gravity is an
+  estimate. Every figure and its source: [docs/TUNING.md](docs/TUNING.md).
+- **Superglide**: jump and crouch together at the top of a climb to launch over at 13.72 m/s.
+- **Sights take time to raise** (`adsSeconds`, 0.16 to 0.38 s by weapon, estimates), with the
+  hip-fire cone closing as they come up; the camera zooms from the same value. **Being hit flinches
+  your view** up a little. No damage, fire rate, recoil or falloff number changed.
+- **A new look**, inspired by tactical shooters and drawn from scratch: flat, square panels, cream
+  text, thin rules, capital headings with wide spacing, banana yellow for yours. The main menu is a
+  column on the left; the top bar is a clock box between two score boxes with a square per fighter.
+  Kill feed rows carry the killer's team colour, the scoreboard has a band and the mode, the round
+  banner sits between thin rules.
+- The sites are painted on the ground with posts at the corners, and marked on screen with their
+  distance. The charge is a banded case with a light that blinks faster as the fuse runs down, with
+  new sounds for its tick, the plant, the defuse and the blast.
+- Bots slide-hop at 90% of sprint speed instead of a fixed 6.5 m/s, so they still do it at the new
+  speeds.
+- Measured: Arena 40 bot matches, 20 to 20, rounds 122 to 116 (main: 20 to 20, 114 to 115); time
+  to kill 2.43 s (main 2.45 s). Search and destroy 20 matches, rounds 86 to 80.
+- Tests: 30 new, for every mode rule, the Apex speeds, the superglide, wall bounce speeds, raising
+  a sight and flinch. Two movement tests were changed for the new speeds: a 3 m ledge is now in reach
+  (a 3.5 m one is not), and walking up the practice ramp takes 2.6 s instead of 2.2.
+- Not yet seen running: the game was built and tested with no display.
+
 ## Unreleased: a jungle Bananaworks, green and red teams, a hand on the vine
 
 - **Bananaworks is overgrown.** Jungle earth underfoot, moss on the stone, ivy down the Packhouse
