@@ -169,6 +169,7 @@ int World::addFighter(int team, Vec3 position, float yaw, int gun) {
 }
 
 void World::respawn(int id, Vec3 position, float yaw) {
+    std::erase_if(fallen, [id](const Fallen& b) { return b.owner == id; });
     Fighter& f = fighters[static_cast<std::size_t>(id)];
     f.body = Body{};
     f.body.position = position;
@@ -205,6 +206,128 @@ void World::step(const std::vector<Command>& commands) {
         updateFighter(static_cast<int>(i), commands[i]);
     updateMelee();
     updateProjectiles();
+    updateFallen();
+}
+
+int World::bananaInReach(int id) const {
+    const Fighter& f = fighters[static_cast<std::size_t>(id)];
+    int best = -1;
+    float nearest = kRevive.reach;
+    for (std::size_t i = 0; i < fallen.size(); ++i) {
+        const Fallen& b = fallen[i];
+        const Vec3 to = b.position - f.body.position;
+        const float distance = length(horizontal(to));
+        if (b.carrier >= 0 || fighters[static_cast<std::size_t>(b.owner)].team != f.team || b.owner == id) continue;
+        if (distance > nearest || std::fabs(to.y) > 1.6f || !canSee(f.body.eye(), b.position + Vec3{0, 0.15f, 0})) continue;
+        nearest = distance;
+        best = static_cast<int>(i);
+    }
+    return best;
+}
+
+int World::carrying(int id) const {
+    for (std::size_t i = 0; i < fallen.size(); ++i)
+        if (fallen[i].carrier == id) return static_cast<int>(i);
+    return -1;
+}
+
+bool World::canPickUp(int id) const {
+    const Fighter& f = fighters[static_cast<std::size_t>(id)];
+    return f.health.alive() && f.weapon().melee && f.swapTimer <= 0 && carrying(id) < 0;
+}
+
+const Fallen* World::fallenOf(int owner) const {
+    for (const Fallen& b : fallen)
+        if (b.owner == owner) return &b;
+    return nullptr;
+}
+
+// Thrown, bounced and slid to a stop, one axis at a time like a body.
+void World::tumble(Fallen& b) const {
+    constexpr float kBounce = 0.38f, kSize = 0.34f, kHeight = 0.18f;
+    b.velocity.y -= tuning.gravity * kStep;
+    bool floor = false;
+    for (float Vec3::*axis : {&Vec3::x, &Vec3::z, &Vec3::y}) {
+        const float from = b.position.*axis;
+        b.position.*axis += b.velocity.*axis * kStep;
+        for (const Box& s : solids) {
+            if (!overlaps(boxAt(b.position, kSize, kHeight, kSize), s)) continue;
+            const bool landing = axis == &Vec3::y && b.velocity.y < 0;
+            b.position.*axis = landing ? s.max.y + 0.001f : from;
+            b.velocity.*axis *= -kBounce;
+            floor = floor || landing;
+        }
+    }
+    for (const Ramp& r : ramps) {
+        if (!r.inside(b.position) || b.position.y > r.surfaceAt(b.position) || b.position.y < r.min.y - 0.01f) continue;
+        b.position.y = r.surfaceAt(b.position);
+        b.velocity.y = std::fabs(b.velocity.y) * kBounce;
+        floor = true;
+    }
+    if (!floor) return;
+    b.velocity.x *= 0.72f;
+    b.velocity.z *= 0.72f;
+    if (b.velocity.y < 0.9f && length(horizontal(b.velocity)) < 0.4f) {
+        b.velocity = {};
+        b.resting = true;
+    }
+}
+
+void World::updateFallen() {
+    // Anyone newly out becomes a banana, thrown the way the blow was going.
+    for (std::size_t i = 0; i < fighters.size(); ++i) {
+        const int id = static_cast<int>(i);
+        const Fighter& f = fighters[i];
+        if (f.health.alive() || fallenOf(id)) continue;
+        Fallen b;
+        b.owner = id;
+        b.position = b.before = f.body.position + Vec3{0, 0.6f, 0};
+        b.velocity = horizontal(f.body.velocity) * 0.5f + Vec3{0, 3.4f, 0};
+        for (const HitEvent& hit : hits)
+            if (hit.killed && hit.victim == id)
+                b.velocity += normalize(horizontal(f.body.position - fighters[static_cast<std::size_t>(hit.attacker)].body.position)) * 2.0f;
+        fallen.push_back(b);
+    }
+
+    for (Fallen& b : fallen) {
+        b.before = b.position;
+        b.age += kStep;
+        if (b.carrier >= 0) {
+            const Fighter& c = fighters[static_cast<std::size_t>(b.carrier)];
+            b.position = c.body.position + Vec3{0, 0.9f, 0};
+            if (c.health.alive() && c.weapon().melee) continue;
+            // Dropped: they were knocked out, or reached for a gun.
+            b.carrier = -1;
+            b.held = 0;
+            b.resting = false;
+            b.velocity = horizontal(c.body.velocity) * 0.5f + Vec3{0, 2, 0};
+        }
+        if (!b.resting) tumble(b);
+    }
+
+    // Picking up. Everyone who is holding use beside a banana is found first, and the closest
+    // gets it, so the order of the fighters makes no difference.
+    std::vector<int> wants(fighters.size(), -1);
+    for (std::size_t i = 0; i < fighters.size(); ++i)
+        if (fighters[i].useHeldBefore && canPickUp(static_cast<int>(i))) wants[i] = bananaInReach(static_cast<int>(i));
+    for (std::size_t k = 0; k < fallen.size(); ++k) {
+        Fallen& b = fallen[k];
+        int picker = -1;
+        float nearest = 1e9f;
+        for (std::size_t i = 0; i < fighters.size(); ++i) {
+            if (wants[i] != static_cast<int>(k)) continue;
+            const float distance = static_cast<int>(i) == b.picker ? 0 : length(fighters[i].body.position - b.position);
+            if (distance >= nearest) continue;
+            nearest = distance;
+            picker = static_cast<int>(i);
+        }
+        b.pickup = picker >= 0 && picker == b.picker ? b.pickup + kStep : 0;
+        b.picker = picker;
+        if (picker < 0 || b.pickup < kRevive.pickupSeconds) continue;
+        b.carrier = picker;
+        b.picker = -1;
+        b.pickup = b.held = 0;
+    }
 }
 
 // Swings land after everyone has moved, and all at once, so two fighters can trade blows
@@ -271,7 +394,9 @@ void World::updateFighter(int id, const Command& cmd) {
     f.pitch = std::clamp(cmd.pitch, radians(-89), radians(89));
     // Use opens a door if one is in reach; otherwise it is left for grabbing ropes.
     Command move = cmd;
-    if (cmd.use && !f.useHeldBefore) {
+    if (cmd.use && canPickUp(id) && bananaInReach(id) >= 0) {
+        move.use = false;  // a teammate comes before a door
+    } else if (cmd.use && !f.useHeldBefore) {
         const int door = doorInReach(id);
         if (door >= 0) {
             toggleDoor(door, id);

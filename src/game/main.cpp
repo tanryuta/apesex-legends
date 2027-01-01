@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
 
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
     SetTraceLogLevel(LOG_WARNING);
-    InitWindow(1280, 720, "Apesex Legends");
+    InitWindow(1280, 720, "APEx ARENA");
     SetWindowMinSize(960, 540);
     SetExitKey(KEY_NULL);  // Esc opens and closes menus; it must not quit the game
     rlDisableBackfaceCulling();

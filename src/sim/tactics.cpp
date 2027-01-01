@@ -8,7 +8,7 @@
 namespace sim {
 
 const char* planName(Plan p) {
-    static const char* const names[] = {"hunt", "fight", "retreat", "regroup", "pickup"};
+    static const char* const names[] = {"hunt", "fight", "retreat", "regroup", "pickup", "rescue"};
     return names[static_cast<std::size_t>(p)];
 }
 
@@ -51,6 +51,12 @@ PlanScores scorePlans(const Situation& s) {
         at(Plan::Regroup) = 0.60f;
 
     if (s.pickupMine) at(Plan::Pickup) = 0.55f;
+
+    // Rescue: a third gun is worth more than the Longshot or standing together. Not with an enemy
+    // in view, because it means putting the gun away; but once the banana is in hand, keep running
+    // unless they are close enough to make that hopeless.
+    if (s.rescueMine && !s.enemyVisible) at(Plan::Rescue) = 0.70f;
+    if (s.carrying && s.enemyVisible && s.enemyDistance > 16) at(Plan::Rescue) = 0.95f;
     return score;
 }
 

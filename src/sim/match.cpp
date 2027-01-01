@@ -38,6 +38,8 @@ Match::Match(const ArenaMap& m, std::shared_ptr<const NavGraph> n, MatchConfig c
                                                           : nullptr);
     }
     commands.resize(static_cast<std::size_t>(total));
+    spots_.resize(static_cast<std::size_t>(total));
+    spotKnown_.resize(static_cast<std::size_t>(total), false);
     // Each bot on a team has its own favourites, the same for both teams.
     static const int primaries[] = {kCarbine, kSmg, kScattergun}, secondaries[] = {kHandCannon, kSawnOff, kHandCannon};
     for (int i = 0; i < total; ++i) {
@@ -139,6 +141,7 @@ void Match::updateLongshot() {
         const Fighter& f = world.fighters[i];
         const Vec3 d = f.body.position - map.longshotSpot;
         if (!f.health.alive() || length(horizontal(d)) > closest || std::fabs(d.y) > 1.2f) continue;
+        if (world.carrying(static_cast<int>(i)) >= 0) continue;  // their hands are full
         closest = length(horizontal(d));
         taker = static_cast<int>(i);
     }
@@ -147,6 +150,78 @@ void Match::updateLongshot() {
     longshot = Longshot::Taken;
     longshotTakenBy = taker;
     feed.push_back({taker, -1, false, matchTime, kLongshot});
+}
+
+void Match::updateRevives() {
+    for (const Fallen& b : world.fallen) {
+        const auto i = static_cast<std::size_t>(b.owner);
+        const bool lying = b.resting && b.carrier < 0;
+        if (lying && !spotKnown_[i]) spots_[i] = standingSpot(b);
+        spotKnown_[i] = lying;
+    }
+    for (std::size_t k = 0; k < world.fallen.size(); ++k) {
+        Fallen& b = world.fallen[k];
+        if (b.carrier < 0) continue;
+        const int team = teamOf(b.owner);
+        // It has to be one unbroken hold: step out and it starts again.
+        const bool home = map.inSpawnRoom(team, world.fighters[static_cast<std::size_t>(b.carrier)].body.position);
+        b.held = home ? b.held + kStep : 0;
+        if (b.held < kRevive.holdSeconds) continue;
+        const int owner = b.owner, carrier = b.carrier;
+        const auto& spawns = map.spawns[static_cast<std::size_t>(team)];
+        world.respawn(owner, spawns[static_cast<std::size_t>(owner % config.teamSize) % spawns.size()],
+                      map.spawnYaw[static_cast<std::size_t>(team)]);  // this takes b out of the list
+        if (bots_[static_cast<std::size_t>(owner)]) bots_[static_cast<std::size_t>(owner)]->reset();
+        feed.push_back({carrier, owner, false, matchTime, kBanana, true});
+        return;  // the list has changed; anyone else's turn comes next step
+    }
+}
+
+// The closest point of the bots' map from which the banana is in reach and in sight. Empty for one
+// that has rolled somewhere they can't get at, such as between a crate and a wall.
+std::optional<Vec3> Match::standingSpot(const Fallen& b) const {
+    std::optional<Vec3> best;
+    float nearest = kRevive.reach - 0.4f;  // a little to spare, as bots stop near a point, not on it
+    for (const NavNode& n : nav->nodes) {
+        const float distance = length(horizontal(n.position - b.position));
+        if (distance >= nearest || std::fabs(n.position.y - b.position.y) > 1) continue;
+        if (!lineOfSight(map.solids, map.ramps, n.position + Vec3{0, 1.65f, 0}, b.position + Vec3{0, 0.15f, 0})) continue;
+        nearest = distance;
+        best = n.position;
+    }
+    return best;
+}
+
+// Where bot `id` should go to help bring someone back, if that is its job: to the spawn with the
+// banana in its hands, or to a banana it is the closest bot to. One bot a team at a time.
+std::optional<Vec3> Match::rescueFor(int id) const {
+    const int team = teamOf(id);
+    const Box& home = map.spawnRooms[static_cast<std::size_t>(team)];
+    if (world.carrying(id) >= 0) return Vec3{(home.min.x + home.max.x) / 2, 0, (home.min.z + home.max.z) / 2};
+    int chosen = -1;
+    std::optional<Vec3> where;
+    float nearest = 1e9f;
+    for (const Fallen& b : world.fallen) {
+        if (teamOf(b.owner) != team) continue;
+        if (b.carrier >= 0) return std::nullopt;  // someone is already on it
+        if (!b.resting) continue;
+        const std::optional<Vec3>& spot = spots_[static_cast<std::size_t>(b.owner)];
+        if (!spot) continue;
+        // Not while an enemy was just seen standing over it.
+        bool watched = false;
+        for (const Sighting& s : intel[static_cast<std::size_t>(team)])
+            watched = watched || (s.age < 3 && length(s.position - b.position) < 9);
+        if (watched) continue;
+        for (int i = 0; i < static_cast<int>(world.fighters.size()); ++i) {
+            const Fighter& f = world.fighters[static_cast<std::size_t>(i)];
+            const float distance = length(f.body.position - b.position);
+            if (f.team != team || !f.health.alive() || !bots_[static_cast<std::size_t>(i)] || distance >= nearest) continue;
+            nearest = distance;
+            chosen = i;
+            where = spot;
+        }
+    }
+    return chosen == id ? where : std::nullopt;
 }
 
 void Match::step(const std::vector<Command>& human) {
@@ -169,6 +244,7 @@ void Match::step(const std::vector<Command>& human) {
         orders.push = lane(slot, team, roundClock > 22);
         // One bot a team climbs for the Longshot a little before it appears.
         if (slot == 2 && longshot != Longshot::Taken && roundClock > config.longshotAt - 6) orders.pickup = map.longshotSpot;
+        orders.rescue = rescueFor(static_cast<int>(i));
         commands[i] = bots_[i]->think(world, static_cast<int>(i), *nav, orders);
     }
     for (std::size_t i = 0; i < commands.size(); ++i)
@@ -198,6 +274,7 @@ void Match::step(const std::vector<Command>& human) {
         roundClock += kStep;
         updateIntel();
         updateLongshot();
+        updateRevives();
         const int a0 = aliveOn(0), a1 = aliveOn(1);
         if (a0 == 0 || a1 == 0) {
             endRound(a0 > 0 ? 0 : a1 > 0 ? 1 : -1, a0 == a1 ? RoundEnd::Draw : RoundEnd::Elimination);

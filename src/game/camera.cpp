@@ -87,3 +87,26 @@ Camera3D CameraRig::chase(const sim::World& world) const {
     c.fovy = 55;
     return c;
 }
+
+Camera3D CameraRig::fallen(const sim::World& world, const sim::Fallen& banana, sim::Vec3 at) {
+    const Camera3D from = firstPerson();
+    const sim::Vec3 middle = at + sim::Vec3{0, 0.3f, 0};
+    if (banana.age < 0.1f) watched_ = middle;
+    watched_ = middle + (watched_ - middle) * std::exp(-9 * in_.seconds);
+
+    // Where it is heading: behind and above, turning. Pulled in if a wall is in the way.
+    const float turn = in_.view.yaw + 0.25f * banana.age;
+    const sim::Vec3 wanted = watched_ + sim::forwardFrom(turn, 0) * -2.7f + sim::Vec3{0, 1.5f, 0};
+    sim::Vec3 away = wanted;
+    for (float t = 0.9f; t > 0.15f && !world.canSee(watched_, away); t -= 0.1f) away = sim::lerp(watched_, wanted, t);
+
+    // Ease from the eye to there.
+    const float x = std::clamp(banana.age / 0.7f, 0.0f, 1.0f), ease = x * x * (3 - 2 * x);
+    const auto vec = [](Vector3 v) { return sim::Vec3{v.x, v.y, v.z}; };
+    Camera3D c = from;
+    c.position = gfx::rl(sim::lerp(vec(from.position), away, ease));
+    c.target = gfx::rl(sim::lerp(vec(from.target), watched_, std::min(1.0f, ease * 1.6f)));
+    c.up = {0, 1, 0};
+    c.fovy = std::lerp(from.fovy, 55.0f, ease);
+    return c;
+}

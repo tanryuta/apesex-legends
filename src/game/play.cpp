@@ -18,6 +18,13 @@ std::string promptFor(const Session& session, const Settings& settings) {
     const sim::World& w = session.world();
     const sim::Body& b = session.fighter(kPlayer).body;
     const std::string use = std::string("[") + keyName(settings.key(Action::Use)) + "] ";
+    // A teammate's banana comes before doors, as it does in the rules.
+    if (const int near = w.bananaInReach(kPlayer); near >= 0 && w.carrying(kPlayer) < 0) {
+        const std::string who = fighterName(w.fallen[static_cast<std::size_t>(near)].owner);
+        if (!session.fighter(kPlayer).weapon().melee)
+            return std::string("[") + keyName(settings.key(Action::Melee)) + "] Take out your banana to pick up " + who;
+        return "Hold " + use + "Pick up " + who;
+    }
     if (b.rope >= 0)
         return std::string(keyName(settings.key(Action::Jump))) + " jump off    " + keyName(settings.key(Action::Slide)) + " let go";
     if (const int door = w.doorInReach(kPlayer); door >= 0)
@@ -29,14 +36,17 @@ std::string promptFor(const Session& session, const Settings& settings) {
     return "";
 }
 
-// Whose eyes to look through: your own, or a living teammate's while you are out. Clicking
-// moves on to the next one.
+// Whose eyes to look through: your own, or a living teammate's while you are out. First you see
+// what became of you. Clicking goes straight on, and then to the next teammate.
 class Spectator {
 public:
     int viewer(const Session& session) {
         const int me = session.me();
         if (session.fighter(me).health.alive() || !session.match()) return watched_ = me;
-        if (!session.fighter(watched_).health.alive() || IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+        const sim::Fallen* banana = session.world().fallenOf(me);
+        const bool clicked = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+        if (watched_ == me && banana && banana->age < kOwnBananaSeconds && !(clicked && banana->age > 0.3f)) return me;
+        if (!session.fighter(watched_).health.alive() || clicked)
             for (int k = 1; k <= session.fighters(); ++k) {
                 const int next = (watched_ + k) % session.fighters();
                 const sim::Fighter& f = session.fighter(next);
@@ -48,6 +58,7 @@ public:
     }
 
 private:
+    static constexpr float kOwnBananaSeconds = 2.2f;
     int watched_ = 0;
 };
 
@@ -104,6 +115,7 @@ bool play(Stage& stage, const Options& options) {
     bool paused = false, choosing = false, leave = false, hadFocus = false, debug = false, pattern = options.pattern;
     float accumulator = 0, seconds = 0, noticeAge = 99;
     int frame = 0, lastViewer = -1;
+    float sinceCut = 99;  // seconds since the view jumped to someone else
 
     // The mouse belongs to the camera, unless a menu is open.
     const auto updateCursor = [&] {
@@ -183,6 +195,10 @@ bool play(Stage& stage, const Options& options) {
                 input.face(session.spawnYaw());
                 if (opensByItself()) openLoadout(true);
             }
+            if (session.revived() && !watching) {
+                input.release();
+                input.face(session.spawnYaw());
+            }
         }
         const float blend = accumulator / sim::kStep;
 
@@ -190,6 +206,7 @@ bool play(Stage& stage, const Options& options) {
         const int viewer = spectator.viewer(session);
         const sim::Fighter& seen = session.fighter(viewer);
         const bool own = viewer == kPlayer && !watching && seen.health.alive();
+        sinceCut = viewer != lastViewer && lastViewer >= 0 ? 0 : sinceCut + elapsed;
         if (viewer != lastViewer) rig.reset();
         lastViewer = viewer;
         sim::View view = sim::blend(seen.before, seen.view(), blend);
@@ -202,13 +219,18 @@ bool play(Stage& stage, const Options& options) {
         rig.update({&seen, view, own ? input.aiming(seen) : session.isAiming(viewer) && !seen.weapon().melee, settings.fov, elapsed});
 
         // ---- Drawing ----
-        const Camera3D camera = options.chase ? rig.chase(session.world()) : rig.firstPerson();
+        const sim::Fallen* out = session.match() ? session.world().fallenOf(viewer) : nullptr;
+        const Camera3D camera = out               ? rig.fallen(session.world(), *out, sim::lerp(out->before, out->position, blend))
+                                : options.chase ? rig.chase(session.world())
+                                                : rig.firstPerson();
         BeginDrawing();
         ClearBackground(kHorizon);
         stage.scene.drawWorld(session, feedback, camera, blend, seconds, options.chase ? -1 : viewer);
         if (!options.chase && seen.health.alive() && !rig.scoped()) stage.scene.drawHands(session, feedback, rig, camera, viewer);
 
         ui::begin();
+        // Jumping to another pair of eyes opens out of black, which is easier to follow than a cut.
+        if (sinceCut < 0.25f) DrawRectangleRec({0, 0, ui::width(), ui::height()}, ui::fade(BLACK, 1 - sinceCut / 0.25f));
         HudFrame hud;
         hud.viewer = viewer;
         hud.rig = &rig;
@@ -283,7 +305,7 @@ bool mainMenu(Stage& stage, Options& options) {
 
         ui::begin();
         DrawRectangleRec({0, 0, ui::width(), ui::height()}, Color{8, 12, 18, 110});
-        menuTitle(inSettings ? settings.title() : "APESEX LEGENDS");
+        menuTitle(inSettings ? settings.title() : "APEx ARENA");
         if (inSettings) {
             if (settings.run(stage.settings)) inSettings = false;
         } else {

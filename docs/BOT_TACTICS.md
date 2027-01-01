@@ -10,7 +10,7 @@ About six times a second, each bot:
 
 1. **Looks.** Fills in a `Situation`: its health, who it can see, what teammates called out,
    the round clock. Nothing a player couldn't know.
-2. **Scores** five plans in `scorePlans()`.
+2. **Scores** six plans in `scorePlans()`.
 3. **Picks** the best in `choosePlan()`, leaning towards the plan it already has.
 
 Aiming and shooting run on every step whatever the plan is, so a retreating bot shoots back.
@@ -19,6 +19,7 @@ Aiming and shooting run on every step whatever the plan is, so a retreating bot 
 |---|---|---|
 | Hunt | 0.30 | Always available: the fallback |
 | Pickup | 0.55 | This bot's job is to take the Longshot |
+| Rescue | 0.70, 0.95 | It is the closest bot to a teammate's banana and no enemy is in view; carrying one, with the enemy over 16 m away |
 | Regroup | 0.60 | Alone, no enemy in view, and fewer teammates alive than enemies |
 | Fight | 0.60 | Enemy in view. +/-0.10 per player ahead or behind, +0.25 if they are under 60% health, +0.20 under 5 m |
 | Retreat | 0.75 | Outnumbered, under 60% health, cover within 4 m. More if hurt, less if they are hurt too |
@@ -43,6 +44,10 @@ turned, and leaving an even fight makes a teammate's one on one a one on two.
 **Regroup only when behind.** Always sticking together won 54% of rounds, but moved 95% of
 deaths to the roof, because all three followed the bot climbing for the Longshot. Winning
 more is not the goal; being good to play against is. A test now guards against this.
+
+**One rescuer, and not into a trap.** `Match::rescueFor` sends the closest bot to a banana, one per team,
+and nobody if an enemy was seen within 9 m of it in the last 3 seconds. A bot that meets an enemy with
+the banana in its hands drops it and draws a gun, unless they are far enough away to outrun.
 
 **Going round open doors.** The bots' map of the level knows doorways but not which way a door
 has swung. A bot beside an open door used to walk into the back of it. Now, if the leaf is

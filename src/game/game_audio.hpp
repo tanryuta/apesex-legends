@@ -25,6 +25,7 @@ private:
     Sounds& sounds_;
     std::vector<Before> before_;
     std::vector<int> doors_;
+    std::vector<int> carriers_;  // per fighter: who is holding their banana, or -1
     std::array<int, 2> carried_{-1, -1};  // your primary and secondary
     sim::Phase phase_ = sim::Phase::Countdown;
 };

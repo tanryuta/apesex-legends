@@ -1,7 +1,7 @@
 // Windows resources: the icon Explorer shows for the .exe, and its Properties > Details.
 #include <winver.h>
 
-1 ICON "apesex.ico"
+1 ICON "apex.ico"
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION 0,3,0,0
@@ -13,11 +13,11 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "FileDescription", "Apesex Legends"
+      VALUE "FileDescription", "APEx ARENA"
       VALUE "FileVersion", "0.3.0"
-      VALUE "InternalName", "apesex_legends"
-      VALUE "OriginalFilename", "ApesexLegends.exe"
-      VALUE "ProductName", "Apesex Legends"
+      VALUE "InternalName", "apex_arena"
+      VALUE "OriginalFilename", "ApexArena.exe"
+      VALUE "ProductName", "APEx ARENA"
       VALUE "ProductVersion", "0.3.0"
     END
   END

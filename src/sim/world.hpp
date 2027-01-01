@@ -89,6 +89,28 @@ struct Fighter {
     Box torsoBox() const;
 };
 
+// Coming back from the dead. Knocked out, you become a banana on the floor. A teammate picks it
+// up, which takes their own banana out and both hands, and holds it in your team's spawn.
+struct ReviveRules {
+    float pickupSeconds = 0.5f;  // holding use beside it
+    float reach = 1.7f;          // metres
+    float holdSeconds = 3;       // standing in the spawn room with it
+};
+inline constexpr ReviveRules kRevive{};
+
+// A knocked out fighter's banana.
+struct Fallen {
+    int owner = 0;
+    Vec3 position, before;   // the underside, now and one step ago
+    Vec3 velocity;
+    float age = 0;           // seconds since the knock-out
+    bool resting = false;    // it has stopped tumbling
+    int picker = -1;         // who is picking it up, and for how long they have been at it
+    float pickup = 0;
+    int carrier = -1;        // who has it in their hands
+    float held = 0;          // seconds held in the spawn room
+};
+
 struct Projectile {
     Vec3 position, previousPosition, velocity;
     int owner = 0;
@@ -137,10 +159,17 @@ public:
     int doorInReach(int fighter) const;
     bool toggleDoor(int door, int fighter);
     void resetDoors();
+    // Indexes into `fallen`, or -1: a teammate's banana this fighter could pick up from here,
+    // and the one in their hands. To pick up, you must have your own banana out.
+    int bananaInReach(int fighter) const;
+    int carrying(int fighter) const;
+    bool canPickUp(int fighter) const;
+    const Fallen* fallenOf(int owner) const;  // null while they are alive
 
     std::vector<Box> solids;
     std::vector<Fighter> fighters;
     std::vector<Projectile> projectiles;
+    std::vector<Fallen> fallen;  // one for each fighter who is out
     std::vector<Ramp> ramps;
     std::vector<Rope> ropes;
     std::vector<Door> doors;
@@ -152,6 +181,8 @@ private:
     void updateFighter(int id, const Command& cmd);
     void fireShot(int id, bool ads);
     void updateMelee();
+    void updateFallen();
+    void tumble(Fallen& b) const;
     void updateProjectiles();
     bool advance(Projectile& p);  // false when the projectile is finished
 

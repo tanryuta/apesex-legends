@@ -174,6 +174,23 @@ Wave make(Sfx s) {
                 if (t > at) v += 0.35f * n.dull(0.3f) * decay(t - at, 60);
             return v;
         });
+    case Sfx::Pop:  // a cork, then a soft bounce
+        return synth(0.42f, [n](float t) mutable {
+            const float bounce = t > 0.24f ? 0.35f * sine(150, t) * decay(t - 0.24f, 30) : 0;
+            return 0.6f * sine(260 + 900 * t, t) * decay(t, 24) + 0.25f * n.dull(0.3f) * decay(t, 50) + bounce;
+        });
+    case Sfx::PickUp:  // two quick notes up
+        return synth(0.22f, [](float t) {
+            return 0.35f * sine(440, t) * decay(t, 22) + (t > 0.08f ? 0.35f * sine(660, t) * decay(t - 0.08f, 20) : 0);
+        });
+    case Sfx::Revive:  // a rising chord
+        return synth(0.9f, [](float t) {
+            float v = 0;
+            const float notes[] = {392, 494, 587, 784};
+            for (int i = 0; i < 4; ++i)
+                if (const float at = 0.09f * static_cast<float>(i); t > at) v += 0.24f * sine(notes[i], t) * decay(t - at, 5);
+            return v;
+        });
     case Sfx::Count:
         break;
     }
@@ -220,7 +237,7 @@ namespace {
 // Hit, kill and round sounds follow the interface slider; everything else, the effects one.
 bool isInterface(Sfx s) {
     return s == Sfx::Hit || s == Sfx::Headshot || s == Sfx::Kill || s == Sfx::Hurt || s == Sfx::Tech ||
-           s == Sfx::RoundStart || s == Sfx::RoundWon || s == Sfx::RoundLost || s == Sfx::Choose;
+           s == Sfx::RoundStart || s == Sfx::RoundWon || s == Sfx::RoundLost || s == Sfx::Choose || s == Sfx::Revive;
 }
 }  // namespace
 
@@ -254,7 +271,7 @@ void Sounds::playAt(Sfx s, sim::Vec3 where, sim::Vec3 listener, float listenerYa
 void Sounds::exportAll(const char* folder) {
     static const char* names[] = {"carbine", "smg", "scattergun", "longshot", "hit", "headshot", "kill", "step", "jump", "land",
                                   "door", "rope", "tech", "round_start", "round_won", "round_lost", "equip", "rack", "spin", "swing", "splat",
-                                  "peashooter", "sawn_off", "hand_cannon", "choose", "hurt", "door_break"};
+                                  "peashooter", "sawn_off", "hand_cannon", "choose", "hurt", "door_break", "pop", "pick_up", "revive"};
     for (std::size_t i = 0; i < static_cast<std::size_t>(Sfx::Count); ++i) {
         Wave w = make(static_cast<Sfx>(i));
         ExportWave(w, TextFormat("%s/%s.wav", folder, names[i]));

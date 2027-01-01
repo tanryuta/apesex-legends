@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "models.hpp"
+
 namespace {
 
 const char* techName(sim::Tech t) {
@@ -37,7 +39,20 @@ void Feedback::breakDoor(const sim::Door& door) {
                            std::lerp(b.min.z, b.max.z, mix(0.618f))};
         const float way = 2 * sim::kPi * mix(0.755f);
         splinters.push_back({at, {2.2f * std::cos(way), 1 + 2.5f * mix(0.57f), 2.2f * std::sin(way)},
-                             {0.05f + 0.06f * mix(0.29f), 0.1f + 0.16f * mix(0.83f), 0.05f}});
+                             {0.05f + 0.06f * mix(0.29f), 0.1f + 0.16f * mix(0.83f), 0.05f}, Color{62, 128, 86, 255}});
+    }
+}
+
+// A burst of yellow and team-coloured bits, to cover the change from monkey to banana.
+void Feedback::pop(sim::Vec3 where, Color team) {
+    popped.push_back(where);
+    constexpr int kBits = 16;
+    for (int i = 0; i < kBits; ++i) {
+        const float way = 2 * sim::kPi * static_cast<float>(i) / kBits, lift = 1.5f + 1.3f * static_cast<float>(i % 3);
+        const float size = 0.05f + 0.02f * static_cast<float>(i % 4);
+        splinters.push_back({where + sim::Vec3{0.2f * std::cos(way), 0.2f * static_cast<float>(i % 4), 0.2f * std::sin(way)},
+                             {2.0f * std::cos(way), lift, 2.0f * std::sin(way)}, {size, size, size},
+                             i % 2 ? team : Color{250, 214, 70, 255}});
     }
 }
 
@@ -66,6 +81,17 @@ void Feedback::update(const Session& session) {
         if (w.doors[i].broken() && !doorWasBroken_[i]) breakDoor(w.doors[i]);
         doorWasBroken_[i] = w.doors[i].broken();
     }
+
+    popped.clear();
+    for (const sim::Fallen& b : w.fallen)
+        if (b.age < sim::kStep * 1.5f) pop(b.position, models::teamColour(w.fighters[static_cast<std::size_t>(b.owner)].team));
+    revived.clear();
+    if (const sim::Match* m = session.match()) {
+        feedSeen_ = std::min(feedSeen_, m->feed.size());  // a new match starts a new feed
+        for (; feedSeen_ < m->feed.size(); ++feedSeen_)
+            if (m->feed[feedSeen_].revived) revived.push_back(m->feed[feedSeen_].victim);
+    }
+    if (std::find(revived.begin(), revived.end(), me) != revived.end()) deathNote.clear();
 
     if (session.roundStarted()) {
         bannerKills = 0;

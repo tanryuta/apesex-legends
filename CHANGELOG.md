@@ -2,6 +2,22 @@
 
 Newest first. "Measured" numbers come from `match_sim`, which plays bots against bots.
 
+## Unreleased: APEx ARENA, and bananas that come back
+
+- **The game is now called APEx ARENA.** The program is `ApexArena.exe` (`apex_arena` on Linux).
+- **Knocked out, you turn into a banana** that is thrown, bounces and settles where you fell. The
+  camera rises out of your eyes and circles it before moving on to a teammate, and every jump between
+  views now opens out of black.
+- **Teammates can bring you back.** Banana in hand, hold E for 0.5 s to pick yours up, carry it to your
+  team's spawn, and stay there for 3 s. You return with full health. Drawing a gun or being knocked out
+  drops it.
+- Your team's bananas are marked through walls. Rings show a pick-up and a revive as they happen, and
+  while you are out a line says who has you.
+- Bots rescue each other, and you.
+- Bots dropping through a hatch no longer grab the edge and climb back out, and they find their way
+  round an open door from either side.
+- Numbers to tune: `ReviveRules` in `src/sim/world.hpp`, listed in `docs/TUNING.md`.
+
 ## Unreleased: a new loadout menu
 
 - **The loadout menu is a grid of weapon tiles**, one column for sidearms and one for primaries,

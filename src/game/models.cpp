@@ -316,6 +316,28 @@ Hands drawGun(gfx::Kit& kit, int gun, Vec3 grip, Vec3 forward, Vec3 up, float fl
     return h;
 }
 
+void drawFallen(gfx::Kit& k, const Look& look, Vec3 middle, Vec3 along, Vec3 belly, float size) {
+    const Vec3 side = cross(along, belly);
+    // The arc: `t` from -1 at the stalk to 1 at the tip.
+    const auto at = [&](float t) { return middle + along * (0.36f * size * t) + belly * (0.15f * size * (0.6f - t * t)); };
+    const auto thick = [&](float t) { return size * (0.03f + 0.075f * std::sqrt(std::max(0.0f, 1 - t * t))); };
+    constexpr int kParts = 12;
+    for (int i = 0; i < kParts; ++i) {
+        const float t0 = -1 + 2 * static_cast<float>(i) / kParts, t1 = -1 + 2 * static_cast<float>(i + 1) / kParts;
+        k.limb(at(t0), at(t1), thick((t0 + t1) / 2), kBanana, kMatte);
+    }
+    k.limb(at(-1), at(-1) - along * (0.09f * size) - belly * (0.05f * size), 0.026f * size, kBananaTip, kMatte);
+    k.limb(at(0.98f), at(1.04f), 0.03f * size, kBananaTip, kMatte);
+    // A ribbon and a fruit label in the team's colour, on the outside of the curve. A label, not a
+    // face: round shapes up here start to look like eyes.
+    k.ring(at(-0.5f), sim::normalize(at(-0.45f) - at(-0.55f)), thick(-0.5f) * 1.04f, 0.018f * size, look.team, kCloth);
+    const float top = thick(0.05f);
+    const Vec3 label = at(0.05f) + belly * (top * 0.9f);
+    k.block(label, side, along, belly, {0.055f * size, 0.1f * size, 0.02f * size}, RAYWHITE, kMatte);
+    k.block(label, side, along, belly, {0.045f * size, 0.09f * size, 0.023f * size}, look.team, kMatte);
+    k.block(label, side, along, belly, {0.045f * size, 0.022f * size, 0.025f * size}, RAYWHITE, kMatte);
+}
+
 void drawMonkey(gfx::Kit& k, const Look& lookIn, const Pose& pose, float muzzleFlash) {
     const bool w = pose.flash;
     const Look look = w ? Look{RAYWHITE, RAYWHITE, RAYWHITE, RAYWHITE, RAYWHITE} : lookIn;

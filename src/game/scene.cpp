@@ -21,6 +21,7 @@ namespace {
 
 constexpr unsigned int kDepthBufferBit = 0x00000100;
 constexpr gfx::Finish kGlow{0, 0, 1, 0};
+constexpr float kSquashSeconds = 0.14f;  // from monkey to banana
 
 // What the hands are doing: drawing, racking the pump, or swinging. `delay` is how long the
 // old weapon takes to drop out of view first, which only the player holding it sees.
@@ -111,6 +112,46 @@ void Scene::drawWorld(const Session& session, const Feedback& feedback, const Ca
         models::drawMonkey(kit, models::lookFor(static_cast<int>(i) % 3, f.team), p, flashOf(f));
     }
 
+    for (const sim::Fallen& b : w.fallen) {
+        const sim::Fighter& owner = session.fighter(b.owner);
+        const models::Look look = models::lookFor(b.owner % 3, owner.team);
+        // The monkey squashes down as the banana springs up out of it.
+        if (b.age < kSquashSeconds) {
+            models::Pose p = poseOf(owner, owner.view(), feedback.looks[static_cast<std::size_t>(b.owner)]);
+            p.height *= 1 - 0.8f * b.age / kSquashSeconds;
+            models::drawMonkey(kit, look, p, 0);
+        }
+        if (b.carrier >= 0) {
+            if (b.carrier == hidden) continue;  // drawn in your hands instead
+            // Over the carrier's shoulder.
+            const sim::Fighter& c = session.fighter(b.carrier);
+            const sim::View v = sim::blend(c.before, c.view(), blend);
+            const Vec3 ahead = sim::forwardFrom(v.yaw, 0), right = sim::rightFrom(v.yaw);
+            models::drawFallen(kit, look, v.position + Vec3{0, v.height * 0.72f, 0} - ahead * 0.3f, sim::normalize(Vec3{0, 1, 0} + right * 0.5f),
+                               ahead * -1.0f, 1);
+            continue;
+        }
+        const float t = std::min(1.0f, b.age / 0.25f), grow = t < 1 ? t * (1.9f - 0.9f * t) : 1.0f;
+        // Tumbling end over end, slower and slower, until it lies flat with its face up.
+        const float spin = b.resting ? 0 : std::max(0.0f, 1.6f - b.age) * 7;
+        const Vec3 flat = sim::forwardFrom(static_cast<float>(b.owner) * 2.1f + owner.yaw, 0), up{0, 1, 0};
+        const Vec3 along = flat * std::cos(spin) + up * std::sin(spin), belly = up * std::cos(spin) - flat * std::sin(spin);
+        const Vec3 at = sim::lerp(b.before, b.position, blend);
+        if (b.resting) level.drawShadow(kit, w, at);
+        models::drawFallen(kit, look, at + Vec3{0, 0.1f, 0}, along, belly, grow);
+    }
+    if (const int mate = hidden >= 0 ? w.carrying(hidden) : -1; m && mate >= 0) {
+        // Carrying someone: the edge of your spawn room glows, to show where to stand.
+        const int team = session.fighter(hidden).team;
+        const sim::Box& room = session.map().spawnRooms[static_cast<std::size_t>(team)];
+        const Color c = models::teamColour(team);
+        const Vec3 corners[] = {{room.min.x, 0.03f, room.min.z}, {room.max.x, 0.03f, room.min.z}, {room.max.x, 0.03f, room.max.z}, {room.min.x, 0.03f, room.max.z}};
+        for (int i = 0; i < 4; ++i) kit.rod(corners[i], corners[(i + 1) % 4], 0.06f, c, kGlow);
+        const Vec3 middle = (corners[0] + corners[2]) * 0.5f;
+        // And a beam to find it by from further off.
+        if (sim::length(sim::horizontal(middle - eye)) > 10) kit.rod(middle, middle + Vec3{0, 9, 0}, 0.04f, c, kGlow);
+    }
+
     for (const sim::Projectile& p : w.projectiles) {
         if (p.owner == hidden && p.travelled < 6) continue;  // your own shots start at your eye
         const Vec3 head = sim::lerp(p.previousPosition, p.position, blend);
@@ -125,7 +166,7 @@ void Scene::drawWorld(const Session& session, const Feedback& feedback, const Ca
     }
     for (const Feedback::Splinter& s : feedback.splinters) {
         const Vec3 half = s.size * (0.5f * std::min(1.0f, (1.1f - s.age) * 4));  // shrinks away at the end
-        kit.box(s.position - half, s.position + half, Color{62, 128, 86, 255}, {0, 0.1f, 0, 0.1f});
+        kit.box(s.position - half, s.position + half, s.colour, {0, 0.1f, 0, 0.1f});
     }
     for (const Feedback::Mark& s : feedback.sparks) {
         const float r = 0.05f + 0.25f * s.age;
@@ -156,5 +197,14 @@ void Scene::drawHands(const Session& session, const Feedback& feedback, const Ca
     const Vec3 eye{camera.position.x, camera.position.y, camera.position.z};
     kit.begin(eye, kHorizon, 0);
     models::drawViewModel(kit, models::lookFor(viewer % 3, f.team), eye, at.yaw + at.recoilYaw, at.pitch + at.recoilPitch, v);
+    if (const int mate = session.world().carrying(viewer); mate >= 0) {
+        // Their banana, cradled in your other arm.
+        const int owner = session.world().fallen[static_cast<std::size_t>(mate)].owner;
+        const Vec3 ahead = sim::forwardFrom(at.yaw, at.pitch), right = sim::rightFrom(at.yaw),
+                   up = sim::forwardFrom(at.yaw, at.pitch + sim::kPi / 2);
+        const float sway = 0.012f * std::sin(look.walkPhase);
+        models::drawFallen(kit, models::lookFor(owner % 3, f.team), eye + ahead * 0.66f - right * 0.3f - up * (0.17f + sway),
+                           sim::normalize(right * 0.4f - up * 0.85f + ahead * 0.1f), sim::normalize(ahead * -1.0f + right * 0.35f), 0.46f);
+    }
     EndMode3D();
 }

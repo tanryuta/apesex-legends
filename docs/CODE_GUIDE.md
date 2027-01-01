@@ -23,6 +23,9 @@ hit, look in `src/sim`. If it only looks or sounds wrong, look in `src/game`.
 | Walking, jumping, sliding, climbing, ramps, getting caught on something | `sim/movement.cpp`; the numbers are in `MoveTuning`, `movement.hpp` |
 | Damage, fire rate, spray, spread, reload, run speed, damage by distance | `sim/weapon.cpp`; see [TUNING.md](TUNING.md) |
 | Shots, hits, doors, swapping weapons, the banana | `sim/world.cpp` |
+| Turning into a banana, picking one up, dropping it | `World::updateFallen` and `World::tumble`, `sim/world.cpp` |
+| Coming back to life, and which bot goes to help | `Match::updateRevives` and `Match::rescueFor`, `sim/match.cpp` |
+| The camera after a knock-out | `CameraRig::fallen`, `game/camera.cpp`; when it moves on, `Spectator`, `game/play.cpp` |
 | Rounds, score, choosing weapons, the Longshot | `sim/match.cpp`; the numbers are in `MatchConfig`, `match.hpp` |
 | Something in the wrong place, or a gap in a wall | `sim/map.cpp` |
 | Bots: a bad decision | `sim/tactics.cpp` |

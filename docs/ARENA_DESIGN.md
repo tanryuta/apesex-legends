@@ -1,6 +1,6 @@
 # 3v3 Arena: design notes
 
-Apesex Legends is a three-against-three arena shooter. This page explains the mode, the
+APEx ARENA is a three-against-three arena shooter. This page explains the mode, the
 movement tuning and how the map plays, with the numbers behind each choice. The rules live
 in `src/sim/match.cpp`, the movement in `src/sim/movement.cpp` and the map in
 `src/sim/map.cpp`.
@@ -12,7 +12,8 @@ in `src/sim/match.cpp`, the movement in `src/sim/movement.cpp` and the map in
    from an angle nobody expected.
 2. **Fights happen in three dimensions.** The Packhouse has two floors, a roof, holes
    between them and many ways in, so "where is he?" has more than one answer.
-3. **It is only about the other team.** No respawns and nothing to capture: knock them out.
+3. **It is only about the other team.** Nothing to capture: knock them out,
+   and stop them carrying each other home.
    Out of time, the team with more health left wins, so hiding while behind loses.
 
 ## Original work
@@ -29,7 +30,7 @@ scratch.
 
 | Idea | Seen in | How it shows up here |
 |---|---|---|
-| Short elimination rounds, no respawns | Counter-Strike, Valorant, Call of Duty's Gunfight | Rounds of 90 s, first to 4 |
+| Short elimination rounds | Counter-Strike, Valorant, Call of Duty's Gunfight | Rounds of 90 s, first to 4 |
 | Choosing guns between rounds | Counter-Strike, Gunfight | 10 s to pick one primary and one secondary, free |
 | Lighter weapons run faster | Counter-Strike | Banana 1.15x, Carbine 0.95x, Longshot 0.85x |
 | Power positions with a price | Halo's towers and catwalks | The roof sees the whole yard, but has low cover and four ways up |
@@ -45,6 +46,7 @@ scratch.
 | Health | 150, no shield; heals 10 a second after 5 s without a hit | One number to read; a won fight that was close can still be recovered from |
 | Round length | 90 s | Long enough to try a flank, short enough that a bad round is soon over |
 | Time out | The team with more health left wins; equal health is a draw | Hiding only pays if you are ahead, so the other team has to come to you |
+| Coming back | Hold E 0.5 s with your banana out to pick a teammate up, then 3 s in your own spawn | A second chance that costs something: the carrier is unarmed, and the spawn is far from the fight |
 | Match | First to 4 rounds | 4 to 7 rounds, about 3 to 5 minutes |
 | Weapons | One primary, one secondary and the banana, all free | Every round starts even, so the choice is about how you want to fight, not what you can afford |
 | Doors | Shut at the start of each round | The same building every round |
@@ -136,17 +138,18 @@ as people). One swing of the banana breaks it at once. A broken door is gone unt
 
 | Measure | Result |
 |---|---|
-| Rounds won | west 288, east 284 |
-| Matches won | west 50, east 50 |
-| Round length | 12.7 s of live play on average |
-| How rounds ended | 570 elimination, 2 out of time, 5 draws (the last two fighters trading blasts) |
-| Where people died | Packhouse ground floor 51%, roof 30%, upper floor 15%, yard 4% |
-| Kills by gun | SMG 31%, Carbine 21%, Sawn-Off 21%, Hand Cannon 17%, Scattergun 6%, Longshot 3%, banana 1% |
-| Kills per death while holding it | Sawn-Off 1.95, SMG 1.80, Hand Cannon 0.91, Longshot 0.90, Scattergun 0.78, Carbine 0.55, banana 0.22 |
-| Distance of hits | half within 7.7 m, 90% within 13.4 m, longest 29 m |
-| Longshot | taken in 458 of 577 rounds |
-| Moves used | 1322 rope rides, 2206 doors opened, 715 slide hops, 36 wall bounces, 39 rope jumps |
-| Bots stuck | 0.19 replans per minute of play across all six bots |
+| Rounds won | west 326, east 284 |
+| Matches won | west 61, east 39 |
+| Round length | 14.2 s of live play on average |
+| How rounds ended | 610 elimination, 0 out of time, 3 draws (the last two fighters trading blasts) |
+| Bananas | picked up 630 times, 148 brought all the way back: about one revive every four rounds |
+| Where people died | Packhouse ground floor 54%, roof 26%, upper floor 11%, yard 8% |
+| Kills by gun | SMG 31%, Carbine 24%, Hand Cannon 18%, Sawn-Off 16%, Scattergun 6%, Longshot 5%, banana under 1% |
+| Kills per death while holding it | Sawn-Off 2.22, Longshot 1.59, SMG 1.48, Hand Cannon 0.94, Scattergun 0.73, Carbine 0.61, banana 0.04 (carriers) |
+| Distance of hits | half within 8.3 m, 90% within 13.9 m, longest 38 m |
+| Longshot | taken in 464 of 613 rounds |
+| Moves used | 1489 rope rides, 2356 doors opened, 773 slide hops, 34 wall bounces, 47 rope jumps |
+| Bots stuck | 0.27 replans per minute of play across all six bots |
 
 **Is either side better?** Over 2,000 matches, before weapons became free, west
 won 49.4% of 11,677 rounds and got 50.4% of first kills, both within chance of 50%.
@@ -246,7 +249,7 @@ team doesn't always take the same door.
     build/bin/match_sim 100              play 100 bot matches and print the numbers above
     build/bin/match_sim --map > map.csv  the map as rows, for:
     python tools/map_plan.py map.csv docs/bananaworks_plan.png
-    build/bin/apesex_legends --overview docs/bananaworks.png
+    build/bin/apex_arena --overview docs/bananaworks.png
 
 ## What to try next
 
