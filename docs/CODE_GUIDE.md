@@ -43,7 +43,9 @@ hit, look in `src/sim`. If it only looks or sounds wrong, look in `src/game`.
 | Weapon icons, the headshot skull | `game/icons.cpp` |
 | A weapon's look, or a monkey's | `game/models.cpp` |
 | Sights, zoom, draw animations | `game/viewmodel.cpp` |
-| The look of the map, doors, palms | `game/level.cpp` |
+| The look of the map: jungle, vines, moss, ivy, doors | `game/level.cpp` |
+| Green for your team, red for the other | `teamColour()` in `game/models.cpp` |
+| The off-hand on a rope | where it holds: `sim::ropeHandhold()`; first person: `drawRopeHand()` in `game/models.cpp` |
 | Light, shadows, fog, sky | `game/gfx.cpp` |
 
 The rest: `main.cpp` opens the window, `options.cpp` reads the command line, `session.cpp` runs a

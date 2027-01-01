@@ -13,7 +13,7 @@ extern "C" __declspec(dllimport) void __stdcall glClear(unsigned int mask);
 extern "C" void glClear(unsigned int mask);
 #endif
 
-const Color kHorizon{184, 208, 226, 255};
+const Color kHorizon{176, 202, 176, 255};  // humid jungle haze
 
 using sim::Vec3;
 
@@ -60,6 +60,12 @@ models::Pose poseOf(const sim::Fighter& f, const sim::View& at, const Feedback::
     return p;
 }
 
+void holdRope(models::Pose& pose, const sim::World& world, const sim::Fighter& fighter, Vec3 eye) {
+    if (fighter.body.rope < 0 || static_cast<std::size_t>(fighter.body.rope) >= world.ropes.size()) return;
+    pose.holdRope = true;
+    pose.ropeHand = sim::ropeHandhold(world.ropes[static_cast<std::size_t>(fighter.body.rope)], eye);
+}
+
 void Scene::load() {
     kit.load();
     icons.load(kit);
@@ -83,7 +89,7 @@ void Scene::drawWorld(const Session& session, const Feedback& feedback, const Ca
     BeginMode3D(camera);
     kit.sky(eye);
     kit.begin(eye, kHorizon, fog);
-    level.draw(kit, w);
+    level.draw(kit, w, eye);
 
     const sim::Match* m = session.match();
     if (m && m->phase == sim::Phase::Countdown && !session.freeRoam()) {
@@ -104,17 +110,20 @@ void Scene::drawWorld(const Session& session, const Feedback& feedback, const Ca
         kit.rod(spot, spot + Vec3{0, 6, 0}, 0.02f, gold, kGlow);
     }
 
+    const int yours = session.myTeam();
     for (std::size_t i = 0; i < w.fighters.size(); ++i) {
         const sim::Fighter& f = w.fighters[i];
         if (static_cast<int>(i) == hidden || !f.health.alive()) continue;
-        const models::Pose p = poseOf(f, sim::blend(f.before, f.view(), blend), feedback.looks[i]);
+        const sim::View v = sim::blend(f.before, f.view(), blend);
+        models::Pose p = poseOf(f, v, feedback.looks[i]);
+        holdRope(p, w, f, v.eye);
         level.drawShadow(kit, w, p.feet);
-        models::drawMonkey(kit, models::lookFor(static_cast<int>(i) % 3, f.team), p, flashOf(f));
+        models::drawMonkey(kit, models::lookFor(static_cast<int>(i) % 3, f.team, yours), p, flashOf(f));
     }
 
     for (const sim::Fallen& b : w.fallen) {
         const sim::Fighter& owner = session.fighter(b.owner);
-        const models::Look look = models::lookFor(b.owner % 3, owner.team);
+        const models::Look look = models::lookFor(b.owner % 3, owner.team, yours);
         // The monkey squashes down as the banana springs up out of it.
         if (b.age < kSquashSeconds) {
             models::Pose p = poseOf(owner, owner.view(), feedback.looks[static_cast<std::size_t>(b.owner)]);
@@ -144,7 +153,7 @@ void Scene::drawWorld(const Session& session, const Feedback& feedback, const Ca
         // Carrying someone: the edge of your spawn room glows, to show where to stand.
         const int team = session.fighter(hidden).team;
         const sim::Box& room = session.map().spawnRooms[static_cast<std::size_t>(team)];
-        const Color c = models::teamColour(team);
+        const Color c = models::teamColour(team, yours);
         const Vec3 corners[] = {{room.min.x, 0.03f, room.min.z}, {room.max.x, 0.03f, room.min.z}, {room.max.x, 0.03f, room.max.z}, {room.min.x, 0.03f, room.max.z}};
         for (int i = 0; i < 4; ++i) kit.rod(corners[i], corners[(i + 1) % 4], 0.06f, c, kGlow);
         const Vec3 middle = (corners[0] + corners[2]) * 0.5f;
@@ -156,7 +165,7 @@ void Scene::drawWorld(const Session& session, const Feedback& feedback, const Ca
         if (p.owner == hidden && p.travelled < 6) continue;  // your own shots start at your eye
         const Vec3 head = sim::lerp(p.previousPosition, p.position, blend);
         const Vec3 tail = head - sim::normalize(p.velocity) * std::min(1.6f, p.travelled);
-        kit.rod(tail, head, 0.012f, session.fighter(p.owner).team == 0 ? Color{150, 200, 255, 255} : Color{255, 170, 110, 255},
+        kit.rod(tail, head, 0.012f, session.fighter(p.owner).team == yours ? Color{170, 255, 170, 255} : Color{255, 150, 130, 255},
                 kGlow);
     }
     for (const Feedback::Mark& m2 : feedback.holes) {
@@ -191,19 +200,24 @@ void Scene::drawHands(const Session& session, const Feedback& feedback, const Ca
     v.ads = stowing ? 0 : rig.aim();
     v.lower = look.lower;
     v.bob = look.walkPhase;
+    v.ropeGrip = rig.ropeGrip();
+    v.ropeHand = rig.ropeHand();
+    v.ropeAlong = rig.ropeAlong();
+    v.climbed = rig.climbed();
 
     BeginMode3D(camera);
     glClear(kDepthBufferBit);
     const Vec3 eye{camera.position.x, camera.position.y, camera.position.z};
     kit.begin(eye, kHorizon, 0);
-    models::drawViewModel(kit, models::lookFor(viewer % 3, f.team), eye, at.yaw + at.recoilYaw, at.pitch + at.recoilPitch, v);
+    const int yours = session.myTeam();
+    models::drawViewModel(kit, models::lookFor(viewer % 3, f.team, yours), eye, at.yaw + at.recoilYaw, at.pitch + at.recoilPitch, v);
     if (const int mate = session.world().carrying(viewer); mate >= 0) {
         // Their banana, cradled in your other arm.
         const int owner = session.world().fallen[static_cast<std::size_t>(mate)].owner;
         const Vec3 ahead = sim::forwardFrom(at.yaw, at.pitch), right = sim::rightFrom(at.yaw),
                    up = sim::forwardFrom(at.yaw, at.pitch + sim::kPi / 2);
         const float sway = 0.012f * std::sin(look.walkPhase);
-        models::drawFallen(kit, models::lookFor(owner % 3, f.team), eye + ahead * 0.66f - right * 0.3f - up * (0.17f + sway),
+        models::drawFallen(kit, models::lookFor(owner % 3, f.team, yours), eye + ahead * 0.66f - right * 0.3f - up * (0.17f + sway),
                            sim::normalize(right * 0.4f - up * 0.85f + ahead * 0.1f), sim::normalize(ahead * -1.0f + right * 0.35f), 0.46f);
     }
     EndMode3D();

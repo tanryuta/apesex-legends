@@ -54,6 +54,16 @@ Options parseOptions(int argc, char** argv) {
             o.shotFrame = std::atoi(next());
         }
         else if (is("--overview")) o.overview = next();
+        else if (is("--vines")) o.vines = next();
+        else if (is("--onrope")) {
+            setMode(o, Options::Mode::FreeRoam);
+            o.onRope = true;
+        }
+        else if (is("--look")) {
+            o.look = true;
+            o.lookYaw = static_cast<float>(std::atof(next()));
+            o.lookPitch = static_cast<float>(std::atof(next()));
+        }
         else if (is("--showcase")) o.showcase = next();
         else if (is("--guns")) o.guns = next();
         else if (is("--sounds")) o.sounds = next();

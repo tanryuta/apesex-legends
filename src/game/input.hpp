@@ -14,7 +14,7 @@ public:
     sim::Command take(const sim::Fighter& me);
 
     bool aiming(const sim::Fighter& me) const;  // looking down a sight
-    void face(float yaw) { yaw_ = yaw; pitch_ = 0; }
+    void face(float yaw, float pitch = 0) { yaw_ = yaw; pitch_ = pitch; }
     float yaw() const { return yaw_; }
     float pitch() const { return pitch_; }
     void choose(int gun) { choose_ = gun; }

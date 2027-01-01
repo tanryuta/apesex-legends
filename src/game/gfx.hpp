@@ -89,6 +89,8 @@ class Batch {
 public:
     void add(const Mesh& unit, const Frame& f);
     void box(sim::Vec3 min, sim::Vec3 max);
+    // A flat triangle, seen from both sides: a few of them make a leaf.
+    void sheet(sim::Vec3 a, sim::Vec3 b, sim::Vec3 c);
     bool empty() const { return positions_.empty(); }
     Mesh build() const;
 

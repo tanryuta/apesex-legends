@@ -24,7 +24,10 @@ struct Options {
     bool pattern = false;        // show the spray pattern
     std::string shotFile;        // save a picture here...
     int shotFrame = 0;           // ...after this many frames, then quit
-    std::string overview, showcase, guns, sounds;
+    bool onRope = false;         // free roam from the foot of the north vine, grabbing it
+    bool look = false;           // face lookYaw and lookPitch (degrees) at the start
+    float lookYaw = 0, lookPitch = 0;
+    std::string overview, showcase, guns, sounds, vines;
 };
 
 Options parseOptions(int argc, char** argv);

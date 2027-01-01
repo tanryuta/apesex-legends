@@ -15,7 +15,8 @@ bool savePictures(Scene& scene, const Options& options) {
     if (!options.showcase.empty()) saveCharacters(scene, options.showcase);
     if (!options.guns.empty()) saveWeapons(scene, options.guns);
     if (!options.overview.empty()) saveOverview(scene, options.overview);
-    return !options.showcase.empty() || !options.guns.empty() || !options.overview.empty();
+    if (!options.vines.empty()) saveVines(scene, options.vines);
+    return !options.showcase.empty() || !options.guns.empty() || !options.overview.empty() || !options.vines.empty();
 }
 
 void run(Stage& stage, const Options& options, const std::string& settingsFile) {

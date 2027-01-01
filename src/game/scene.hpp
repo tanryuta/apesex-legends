@@ -30,3 +30,5 @@ public:
 
 // How a model stands for the state a fighter is in.
 models::Pose poseOf(const sim::Fighter& f, const sim::View& at, const Feedback::Look& look);
+// On a rope, the off-hand lets go of the gun and holds the rope, just above the eyes at `eye`.
+void holdRope(models::Pose& pose, const sim::World& world, const sim::Fighter& fighter, sim::Vec3 eye);

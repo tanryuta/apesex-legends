@@ -16,6 +16,7 @@ public:
         bool aiming = false;
         float baseFov = 95;      // from the settings
         float seconds = 0;       // since the last frame
+        const std::vector<sim::Rope>* ropes = nullptr;  // the world's, for the hand on a rope
     };
     void update(const Input& in);
     void reset() { cut_ = true; }  // looking through someone else now: jump, don't glide
@@ -31,6 +32,12 @@ public:
     bool sighted() const { return sighted_; }   // looking down an open sight: no crosshair needed
     viewmodel::Hold sway() const { return sway_; }
     const sim::View& view() const { return in_.view; }
+    // On a rope: 0 to 1 as the off-hand reaches it, where it holds, which way the rope runs,
+    // and how far you have ridden it, for the fingers' grip.
+    float ropeGrip() const { return ropeGrip_; }
+    sim::Vec3 ropeHand() const { return in_.view.eye + ropeHand_; }
+    sim::Vec3 ropeAlong() const { return ropeAlong_; }
+    float climbed() const { return climbed_; }
 
 private:
     Input in_;
@@ -39,4 +46,6 @@ private:
     float yaw_ = 0, pitch_ = 0;
     viewmodel::Hold sway_;
     sim::Vec3 watched_;  // the banana, followed smoothly
+    float ropeGrip_ = 0, climbed_ = 0;
+    sim::Vec3 ropeHand_, ropeAlong_{0, 1, 0}, lastEye_;  // ropeHand_ from the eye, so it comes along when you let go
 };

@@ -282,15 +282,46 @@ Hands banana(gfx::Kit& k, const GunFrame& g, bool white) {
     return {g.at(0.0f, -0.012f), g.at(-0.1f, -0.3f, -0.2f), p};
 }
 
+// The off-hand on a rope, in first person: it lets go of the gun (`from`) and reaches up to
+// the rope, then closes round it, the fingers shifting their grip as you climb. The arm comes
+// up from the bottom left of the view. Looking away from the rope, it is out of sight.
+void drawRopeHand(gfx::Kit& k, const Look& look, Vec3 eye, Vec3 dir, Vec3 up, Vec3 right, Vec3 from,
+                  const ViewModel& v) {
+    const float t = v.ropeGrip * v.ropeGrip * (3 - 2 * v.ropeGrip);
+    const Vec3 along = sim::normalize(v.ropeAlong);
+    const Vec3 hold = v.ropeHand + along * (0.025f * std::sin(v.climbed * 6.0f));
+    const Vec3 hand = sim::lerp(from, hold, t);
+    if (sim::dot(hand - eye, dir) < 0.1f) return;
+    const Vec3 shoulder = eye - up * 0.42f - right * 0.24f;
+    const Vec3 elbow = sim::lerp(shoulder, hand, 0.55f) - right * 0.09f - up * 0.05f;
+    k.capsule(shoulder, elbow, 0.04f, look.fur, kFur);
+    k.capsule(elbow, hand, 0.034f, look.fur, kFur);
+    k.ring(sim::lerp(elbow, hand, 0.8f), hand - elbow, 0.036f, 0.01f, look.team, kCloth);
+    if (t < 0.9f) {
+        k.ellipsoid(hand, right, up, dir, {0.03f, 0.028f, 0.034f}, look.skin, kSkin);
+        return;
+    }
+    // A fist round the rope: the palm on your side of it, four fingers wrapped over in two
+    // rows of knuckles, and the thumb across the front.
+    Vec3 toEye = eye - hold;
+    toEye = sim::normalize(toEye - along * sim::dot(toEye, along));
+    const Vec3 across = cross(along, toEye);
+    k.ellipsoid(hold + toEye * 0.035f, across, along, toEye, {0.034f, 0.042f, 0.022f}, look.skin, kSkin);
+    for (const float row : {-0.016f, 0.016f})
+        k.ring(hold + along * row, along, 0.046f, 0.013f, look.skin, kSkin);
+    k.capsule(hold + toEye * 0.03f - across * 0.03f - along * 0.03f, hold + toEye * 0.05f + across * 0.02f - along * 0.028f,
+              0.012f, look.skin, kSkin);
+}
+
 }  // namespace
 
-Color teamColour(int team) { return team == 0 ? Color{58, 132, 238, 255} : Color{242, 122, 40, 255}; }
+Color teamColour(int team, int yours) { return team == yours ? Color{64, 200, 92, 255} : Color{226, 54, 46, 255}; }
 
-Look lookFor(int slot, int team) {
+Look lookFor(int slot, int team, int yours) {
     static const Color furs[] = {{124, 80, 48, 255}, {98, 100, 112, 255}, {180, 128, 60, 255}};
     static const Color frames[] = {{26, 26, 30, 255}, {196, 44, 54, 255}, {28, 142, 142, 255}};
     const auto i = static_cast<std::size_t>(slot) % 3;
-    const Color t = teamColour(team);
+    const Color t = teamColour(team, yours);
     const Color dark{static_cast<unsigned char>(t.r * 0.55f), static_cast<unsigned char>(t.g * 0.55f),
                      static_cast<unsigned char>(t.b * 0.55f), 255};
     return {furs[i], {234, 198, 160, 255}, frames[i], t, dark};
@@ -401,10 +432,16 @@ void drawMonkey(gfx::Kit& k, const Look& lookIn, const Pose& pose, float muzzleF
                             gunUp * std::cos(turn) - gunForward * std::sin(turn), muzzleFlash, w, pose.hold.pump);
     for (const float side : {1.0f, -1.0f}) {
         const Vec3 shoulder = P(side * 0.25f, 1.33f, 0);
-        const Vec3 hand = pose.gun == sim::kBanana ? (side > 0 ? grip : P(-0.24f, 0.98f, 0.2f))
-                          : side > 0               ? h.trigger
-                                                   : h.support;
-        const Vec3 elbow = (shoulder + hand) * 0.5f - U * 0.1f + R * (side * 0.09f);
+        Vec3 hand = pose.gun == sim::kBanana ? (side > 0 ? grip : P(-0.24f, 0.98f, 0.2f))
+                    : side > 0               ? h.trigger
+                                             : h.support;
+        const bool roped = side < 0 && pose.holdRope;
+        if (roped) {
+            // The off-hand up on the rope, as far as the arm goes.
+            const Vec3 reach = pose.ropeHand - shoulder;
+            hand = shoulder + reach * std::min(1.0f, 0.75f / std::max(0.01f, sim::length(reach)));
+        }
+        const Vec3 elbow = (shoulder + hand) * 0.5f - U * (roped ? 0.04f : 0.1f) + R * (side * (roped ? 0.16f : 0.09f));
         k.capsule(shoulder, elbow, 0.066f, look.fur, kFur);
         k.capsule(elbow, hand, 0.058f, look.fur, kFur);
         k.ellipsoid(hand, R, U, F, {0.05f, 0.045f, 0.055f}, look.skin, kSkin);
@@ -472,7 +509,8 @@ void drawViewModel(gfx::Kit& k, const Look& look, Vec3 eye, float yaw, float pit
     const float yw = sim::radians(a.yaw - (melee ? 68 : 0));
     const float pt = sim::radians(a.pitch) + (pistol ? 0.25f : 0.04f) * v.kick * hip  // no stock to soak up the kick
                      - 0.35f * v.lower;
-    const float rl = sim::radians(a.roll) + (melee ? -0.15f : 0.0f);
+    // Held in one hand on a rope, a gun cants over a little.
+    const float rl = sim::radians(a.roll) + (melee ? -0.15f : -0.2f * v.ropeGrip * hip);
     const Vec3 ahead = dir * std::cos(yw) + right * std::sin(yw), side = right * std::cos(yw) - dir * std::sin(yw);
     const Vec3 gunDir = ahead * std::cos(pt) + up * std::sin(pt), upright = up * std::cos(pt) - ahead * std::sin(pt);
     const Vec3 gunUp = upright * std::cos(rl) - side * std::sin(rl);
@@ -488,13 +526,23 @@ void drawViewModel(gfx::Kit& k, const Look& look, Vec3 eye, float yaw, float pit
         k.ellipsoid(at - gunDir * 0.003f, r, gunUp, gunDir, {0.0013f, 0.0013f, 0.0004f}, Color{255, 36, 28, 255}, kGlowing);
     }
     // Furry forearms reaching up from below the screen, with team wristbands.
-    for (const float s : {1.0f, -1.0f}) {
-        if (melee && s < 0) continue;  // one-handed
-        const Vec3 hand = melee ? grip - up * 0.012f : s > 0 ? h.trigger : h.support;
-        const Vec3 elbow = eye - up * 0.45f + right * (s > 0 ? 0.32f : -0.02f) + dir * (s > 0 ? 0.12f : 0.22f);
+    const auto forearm = [&](Vec3 elbow, Vec3 hand) {
         k.capsule(elbow, hand, 0.034f, look.fur, kFur);
         k.ring(sim::lerp(elbow, hand, 0.78f), hand - elbow, 0.036f, 0.01f, look.team, kCloth);
-        k.ellipsoid(hand, right, up, dir, {0.03f, 0.028f, 0.034f}, look.skin, kSkin);
+    };
+    for (const float s : {1.0f, -1.0f}) {
+        const bool roped = s < 0 && v.ropeGrip > 0;
+        if (melee && s < 0 && !roped) continue;  // one-handed
+        const Vec3 hand = melee ? (s > 0 ? grip - up * 0.012f : eye - up * 0.4f - right * 0.18f + dir * 0.3f)
+                          : s > 0 ? h.trigger
+                                  : h.support;
+        const Vec3 elbow = eye - up * 0.45f + right * (s > 0 ? 0.32f : -0.02f) + dir * (s > 0 ? 0.12f : 0.22f);
+        if (!roped) {
+            forearm(elbow, hand);
+            k.ellipsoid(hand, right, up, dir, {0.03f, 0.028f, 0.034f}, look.skin, kSkin);
+            continue;
+        }
+        drawRopeHand(k, look, eye, dir, up, right, hand, v);
     }
 }
 

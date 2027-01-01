@@ -4,6 +4,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <tuple>
 
 namespace gfx {
 namespace {
@@ -40,9 +41,9 @@ uniform float shadows;         // 0 until there is one
 out vec4 finalColor;
 
 const vec3 sun = normalize(vec3(-0.45, 0.8, 0.35));
-const vec3 sunColour = vec3(1.0, 0.94, 0.82);
-const vec3 sky = vec3(0.62, 0.72, 0.86);
-const vec3 bounce = vec3(0.36, 0.32, 0.28);
+const vec3 sunColour = vec3(1.0, 0.93, 0.78);
+const vec3 sky = vec3(0.58, 0.72, 0.64);      // light off a green, hazy jungle sky
+const vec3 bounce = vec3(0.32, 0.33, 0.22);   // and off leaf litter
 
 // 0 in the sun, 1 in shade, in between at the edges.
 float shade(vec3 n) {
@@ -112,8 +113,8 @@ in vec3 direction;
 out vec4 finalColor;
 
 const vec3 sun = normalize(vec3(-0.45, 0.8, 0.35));  // the same as in the world's shader
-const vec3 horizon = vec3(184.0, 208.0, 226.0) / 255.0;  // the same as kHorizon in scene.cpp
-const vec3 zenith = vec3(0.30, 0.52, 0.80);
+const vec3 horizon = vec3(176.0, 202.0, 176.0) / 255.0;  // the same as kHorizon in scene.cpp: humid haze
+const vec3 zenith = vec3(0.30, 0.54, 0.64);
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -130,7 +131,7 @@ void main() {
     c += vec3(1.0, 0.92, 0.74) * (0.18 * pow(s, 12.0) + smoothstep(0.9988, 0.9994, s));
     vec2 p = d.xz / (up + 0.12) * 1.6;  // a flat layer of cloud, stretching out at the horizon
     float cloud = 0.55 * noise(p) + 0.3 * noise(p * 2.3 + 7.0) + 0.15 * noise(p * 5.1 + 3.0);
-    c = mix(c, vec3(1.0), 0.5 * smoothstep(0.52, 0.85, cloud) * smoothstep(0.03, 0.3, up));
+    c = mix(c, vec3(1.0), 0.6 * smoothstep(0.48, 0.85, cloud) * smoothstep(0.03, 0.3, up));
     finalColor = vec4(c, 1.0);
 }
 )";
@@ -384,6 +385,16 @@ void Batch::box(sim::Vec3 min, sim::Vec3 max) {
             const sim::Vec3 p = c[faces[f][k]];
             positions_.insert(positions_.end(), {p.x, p.y, p.z});
             normals_.insert(normals_.end(), {normals[f].x, normals[f].y, normals[f].z});
+        }
+}
+
+void Batch::sheet(sim::Vec3 a, sim::Vec3 b, sim::Vec3 c) {
+    const sim::Vec3 u = b - a, v = c - a;
+    const sim::Vec3 n = sim::normalize({u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x});
+    for (const auto& [p, q, r, normal] : {std::tuple{a, b, c, n}, std::tuple{a, c, b, n * -1.0f}})
+        for (const sim::Vec3 corner : {p, q, r}) {
+            positions_.insert(positions_.end(), {corner.x, corner.y, corner.z});
+            normals_.insert(normals_.end(), {normal.x, normal.y, normal.z});
         }
 }
 

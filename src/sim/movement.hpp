@@ -172,6 +172,13 @@ inline void updateMovement(Body& body, const Command& cmd, const std::vector<Box
     updateMovement(body, cmd, solids, ramps, {}, tuning, dt);
 }
 
+// Where your off-hand holds the rope you are riding: a hand's width above your eyes, on the
+// rope itself, so in first person it shows near the top of the view. Drawing only: riding
+// never depends on it.
+inline constexpr float kHandAboveEye = 0.15f;
+Vec3 ropeHandhold(const Rope& rope, Vec3 eye);
+Vec3 ropeHandhold(const Rope& rope, const Body& body);
+
 // The same, for places with no ramps.
 inline void updateMovement(Body& body, const Command& cmd, const std::vector<Box>& solids,
                            const MoveTuning& tuning, float dt) {

@@ -52,7 +52,7 @@ void saveCharacters(Scene& s, const std::string& file) {
         for (int i = 0; i < 3; ++i) {
             const sim::Fighter& f = world.fighters[static_cast<std::size_t>(i)];
             floor.drawShadow(s.kit, world, f.body.position);
-            models::drawMonkey(s.kit, models::lookFor(i, f.team), poseOf(f, f.view(), {}));
+            models::drawMonkey(s.kit, models::lookFor(i, f.team, 0), poseOf(f, f.view(), {}));
         }
         EndMode3D();
     });
@@ -87,4 +87,40 @@ void saveOverview(Scene& s, const std::string& file) {
     s.loadLevel(session);
     shoot(file, [&] { s.drawWorld(session, feedback, lookingAt({-26, 26, 30}, {1, 1.5f, 0}, 40), 1, 0, -1, 0.002f); });
     s.unloadLevel();
+}
+
+void saveVines(Scene& s, const std::string& file) {
+    const sim::ArenaMap map = sim::makeBananaworks();
+    sim::World world = map.makeWorld(1);
+    const sim::Rope& rope = map.ropes[0];
+    world.addFighter(1, {rope.a.x, 0.01f, rope.a.z + 0.7f}, 0, sim::kSmg);                 // red, about to climb
+    world.addFighter(0, {rope.a.x + 2.0f, 0.01f, rope.a.z + 1.5f}, -2.2f, sim::kCarbine);  // green, at the foot
+    for (sim::Fighter& f : world.fighters) f.sinceEquip = 1000;
+    std::vector<sim::Command> commands(2);
+    commands[0].use = true;
+    for (int step = 0; step < 26; ++step) {  // grab it and climb for a moment, turning to look out
+        commands[0].yaw = std::min(2.6f, 0.12f * static_cast<float>(step));
+        commands[1].yaw = -2.2f;
+        commands[1].pitch = 0.35f;
+        world.step(commands);
+        commands[0].use = false;
+    }
+    LevelView level;
+    level.build(s.kit, map.solids, map.surfaces, map.tints, map.ramps, true);
+    const sim::Vec3 eye{0.6f, 2.2f, 13.2f};
+    shoot(file, [&] {
+        BeginMode3D(lookingAt(eye, {-2.3f, 3.1f, 7.6f}, 42));
+        s.kit.sky(eye);
+        s.kit.begin(eye, kHorizon, 0.004f);
+        level.draw(s.kit, world, eye);
+        for (std::size_t i = 0; i < world.fighters.size(); ++i) {
+            const sim::Fighter& f = world.fighters[i];
+            models::Pose p = poseOf(f, f.view(), {});
+            holdRope(p, world, f, f.body.eye());
+            level.drawShadow(s.kit, world, f.body.position);
+            models::drawMonkey(s.kit, models::lookFor(static_cast<int>(i), f.team, 0), p);
+        }
+        EndMode3D();
+    });
+    level.unload();
 }
