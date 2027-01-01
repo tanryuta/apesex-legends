@@ -136,13 +136,11 @@ lands on `patternPoint` to within 0.001 degrees, that two different random seeds
 bit-for-bit identical sprays, that a second spray after a pause matches the first, and that
 hip fire is random but the first shot stays inside the tighter cone.
 
-## What changed in the balance simulator
+### Distance and weight
 
-Aimed shots used to have random spread, which is what stopped the SMG winning at long range.
-With exact aimed shots, and before Exercise 2 (damage falloff) is written, the SMG wins at
-every distance. With Exercise 2 written, the Carbine wins again at 40 m and beyond. Run
-`balance_sim` before and after your Exercise 2 to see it; the numbers are a good starting
-point for `docs/BALANCE.md` in Step 4.
+A hit keeps all its damage up to a gun's `falloffStart`, then loses it in a straight line until
+`falloffEnd` (`falloffMultiplier`). What you hold sets how fast you run (`runSpeed`, passed to the
+movement as `Body::speedScale`). Both are listed in [TUNING.md](TUNING.md).
 
 ## Cost
 

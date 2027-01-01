@@ -21,7 +21,7 @@ struct ArenaMap {
     std::vector<Door> doors;
     std::array<std::vector<Vec3>, 2> spawns;
     std::array<float, 2> spawnYaw{};
-    // During the buy phase each team is held inside its spawn room.
+    // During the loadout phase each team is held inside its spawn room.
     std::array<Box, 2> spawnRooms{};
     Vec3 longshotSpot;  // where the power weapon appears
     Box bounds;                     // the playable floor

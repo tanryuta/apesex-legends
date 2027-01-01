@@ -121,16 +121,24 @@ void World::resetDoors() {
     blockersDirty_ = true;
 }
 
+namespace {
+// Q must never point at something that is no longer carried.
+void forgetLostGun(Fighter& f) {
+    if (!f.owns(f.lastGun) || f.lastGun == f.activeGun) f.lastGun = f.activeGun == f.secondary ? f.primary : f.secondary;
+}
+}  // namespace
+
 void World::give(int id, int gun) {
     Fighter& f = fighters[static_cast<std::size_t>(id)];
     const Slot slot = weaponAt(gun).slot;
-    if (slot == Slot::Primary) f.primary = gun;
+    if (slot == Slot::Primary) f.primary = f.stowedPrimary = gun;
     if (slot == Slot::Secondary) f.secondary = gun;
-    if (slot == Slot::Power) f.carryingLongshot = true;
+    if (slot == Slot::Power) f.primary = gun;
     WeaponState& state = f.guns[static_cast<std::size_t>(gun)];
     state = WeaponState{};
     state.ammo = weaponAt(gun).magazine;
     if (gun != f.activeGun) draw(f, gun);
+    forgetLostGun(f);
 }
 
 void World::draw(Fighter& f, int gun) {
@@ -150,7 +158,7 @@ int World::addFighter(int team, Vec3 position, float yaw, int gun) {
     fighters.push_back(f);
     const int id = static_cast<int>(fighters.size()) - 1;
     const Slot slot = weaponAt(gun).slot;
-    if (slot == Slot::Primary) fighters.back().primary = gun;
+    if (slot == Slot::Primary) fighters.back().primary = fighters.back().stowedPrimary = gun;
     if (slot == Slot::Secondary) fighters.back().secondary = gun;
     respawn(id, position, yaw);
     // Asked for something that isn't what a round starts with: hold it from the first step.
@@ -171,10 +179,9 @@ void World::respawn(int id, Vec3 position, float yaw) {
         f.guns[i] = WeaponState{};
         f.guns[i].ammo = weaponAt(static_cast<int>(i)).magazine;
     }
-    // Nobody comes back holding the power weapon, and you come back holding your best gun.
-    f.carryingLongshot = false;
-    f.activeGun = f.bestGun();
-    f.lastGun = f.activeGun == f.secondary ? kBanana : f.secondary;
+    // Nobody comes back holding the power weapon.
+    f.activeGun = f.primary = f.stowedPrimary;
+    f.lastGun = f.secondary;
     f.equippedFrom = -1;
     f.sinceEquip = 0;
     f.sinceSwing = 1000;
@@ -266,6 +273,11 @@ void World::updateFighter(int id, const Command& cmd) {
         }
     }
     f.useHeldBefore = cmd.use;
+    // A light weapon only makes you faster once it is in your hands; a heavy one slows you as
+    // soon as you reach for it. So flicking between weapons gains nothing.
+    f.body.speedScale = f.weapon().runSpeed;
+    if (f.swapTimer > 0 && f.equippedFrom >= 0)
+        f.body.speedScale = std::min(f.body.speedScale, weaponAt(f.equippedFrom).runSpeed);
     updateMovement(f.body, move, blockers(), ramps, ropes, tuning, kStep);
     updateHealthRegen(f.health, kStep);
 
@@ -298,10 +310,9 @@ void World::updateFighter(int id, const Command& cmd) {
     for (int i = 0; i < shots; ++i) fireShot(id, cmd.ads);
     // A power weapon is thrown away when it runs dry.
     if (f.weapon().pickup && f.gun().ammo == 0) {
-        f.carryingLongshot = false;
-        draw(f, f.owns(f.lastGun) ? f.lastGun : f.bestGun());
-        f.lastGun = f.activeGun == f.secondary ? f.bestGun() : f.secondary;
-        if (f.lastGun == f.activeGun) f.lastGun = kBanana;
+        f.primary = f.stowedPrimary;
+        draw(f, f.primary);
+        forgetLostGun(f);
     }
 }
 

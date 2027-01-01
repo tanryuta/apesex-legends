@@ -7,21 +7,21 @@
 #include <sstream>
 
 std::array<int, kActions> defaultKeys() {
-    // W S A D, Space, Left Ctrl, Left Shift, E, R, 1 2 3 4, Q, B
-    return {87, 83, 65, 68, 32, 341, 340, 69, 82, 49, 50, 51, 52, 81, 66};
+    // W S A D, Space, Left Ctrl, Left Shift, E, R, 1 2 3, Q, B
+    return {87, 83, 65, 68, 32, 341, 340, 69, 82, 49, 50, 51, 81, 66};
 }
 
 const char* actionName(Action a) {
     static const char* const names[] = {"Forward", "Back", "Left", "Right", "Jump", "Slide / crouch", "Sprint",
-                                        "Doors and ropes", "Reload", "Primary", "Secondary", "Melee", "Longshot",
-                                        "Last weapon", "Buy menu"};
+                                        "Doors and ropes", "Reload", "Primary", "Secondary", "Melee",
+                                        "Last weapon", "Loadout"};
     return names[static_cast<int>(a)];
 }
 
 const char* actionSettingName(Action a) {
     static const char* const names[] = {"key_forward", "key_back", "key_left", "key_right", "key_jump", "key_slide",
                                         "key_sprint", "key_use", "key_reload", "key_primary", "key_secondary",
-                                        "key_melee", "key_longshot", "key_last_weapon", "key_buy"};
+                                        "key_melee", "key_last_weapon", "key_loadout"};
     return names[static_cast<int>(a)];
 }
 

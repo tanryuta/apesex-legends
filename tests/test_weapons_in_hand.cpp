@@ -24,7 +24,7 @@ std::vector<Command> swing() {
 }
 }  // namespace
 
-TEST_CASE("inventory: you can hold your two guns and the banana, and nothing else") {
+TEST_CASE("inventory: one primary, one secondary and the banana, and nothing else") {
     World w(makeDuelField(), 1);
     w.addFighter(0, {0, 0.01f, 0}, 0, kScattergun);
     CHECK(w.fighters[0].activeGun == kScattergun);
@@ -35,12 +35,14 @@ TEST_CASE("inventory: you can hold your two guns and the banana, and nothing els
         return w.fighters[0].activeGun;
     };
     CHECK(pick(kPeashooter) == kPeashooter);
-    CHECK(pick(kSmg) == kPeashooter);       // nobody bought an SMG
+    CHECK(pick(kSmg) == kPeashooter);       // not carried
     CHECK(pick(kLongshot) == kPeashooter);  // and nobody handed over the Longshot
     CHECK(pick(kBanana) == kBanana);
     CHECK(w.fighters[0].lastGun == kPeashooter);
     w.give(0, kLongshot);
-    CHECK(pick(kScattergun) == kScattergun);
+    CHECK(w.fighters[0].activeGun == kLongshot);
+    CHECK(pick(kScattergun) == kLongshot);  // it took the Scattergun's place
+    CHECK(pick(kPeashooter) == kPeashooter);
     CHECK(pick(kLongshot) == kLongshot);
 }
 

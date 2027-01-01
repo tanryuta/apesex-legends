@@ -2,6 +2,22 @@
 
 Newest first. "Measured" numbers come from `match_sim`, which plays bots against bots.
 
+## Unreleased: falloff, run speeds and free weapons
+
+Every number is in `docs/TUNING.md`.
+
+- **Damage drops with distance.** Distances are shares of the arena's 76 m length, chosen from where
+  hits land in `match_sim`. This was Exercise 2 in the learning path.
+- **What you hold sets how fast you run,** from 1.15x with the banana to 0.85x with the Longshot. While
+  switching you move at the slower of the two speeds.
+- **Weapons are free.** Credits, prices, selling and the kill reward are gone. You keep your loadout
+  between rounds, even after being knocked out, and when you play again.
+- **One primary, one secondary and the banana, never more.** The Longshot used to be a fourth weapon on
+  key 4. Now it takes your primary's place, on key 1, until it is empty.
+- The loadout menu shows each weapon's run speed and full-damage distance.
+- Options: `--pick N` replaces `--buy N`, `--nomenu` replaces `--nobuy`, and `--credits` is gone.
+- `match_sim` prints how far away hits land.
+
 ## Unreleased: arena shooter clean-up
 
 ### Removed
@@ -9,7 +25,7 @@ Newest first. "Measured" numbers come from `match_sim`, which plays bots against
   A round now ends when a team is out, or after 90 s, when the team with more health left wins.
 - The older bots, the `--versus`, `--old` and `--zone` options that compared them, and the CI step
   that ran them.
-- The Loadout menu. The buy phase decides your guns now.
+- The Loadout page in the main menu. You choose before each round now.
 - The Coconut Club. The banana was already the melee weapon, so there were two.
 
 ### Added
@@ -21,7 +37,7 @@ Newest first. "Measured" numbers come from `match_sim`, which plays bots against
   what, and how much health they had left.
 - Enemies' footsteps, landings and jumps, from where they are. Sprinting is loud, walking is
   quiet, crouching is silent.
-- Tab: everyone's kills, deaths, damage and credits.
+- Tab: everyone's kills, deaths and damage.
 - F3: a debug overlay.
 - A sky with a sun and clouds, sun shadows, and slight weathering on walls and floors. Shadows fall on
   the level only, never on fighters, so nobody can hide in one.

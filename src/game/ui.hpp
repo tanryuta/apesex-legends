@@ -14,7 +14,7 @@ namespace ui {
 inline constexpr Color kInk{240, 243, 247, 255};      // main text
 inline constexpr Color kDim{178, 186, 197, 255};      // labels and hints
 inline constexpr Color kGold{255, 214, 90, 255};      // yours, selected, important
-inline constexpr Color kGood{126, 224, 166, 255};     // healing, owned, credits
+inline constexpr Color kGood{126, 224, 166, 255};     // healing, carried
 inline constexpr Color kWarn{255, 178, 84, 255};
 inline constexpr Color kBad{255, 98, 86, 255};
 inline constexpr Color kPanel{12, 16, 23, 168};       // behind text on the game

@@ -7,7 +7,7 @@ building with doors, ropes and climbing routes, every gun has a fixed spray patt
 learn, and two simulators play thousands of bot duels and whole bot matches without a
 window.
 
-![Two monkeys from the orange team by the Packhouse rope](docs/gameplay.png)
+![Two monkeys from the orange team through the SMG's sights](docs/gameplay.png)
 
 ![The three characters](docs/characters.png)
 
@@ -20,10 +20,11 @@ other team to win the round; there are no respawns, and nothing to capture. If 9
 out, the team with more health left wins. First to four rounds takes the match.
 
 Everyone has 150 health and heals slowly after 5 seconds without a hit. Each round opens with
-10 seconds of buy time in your spawn room: spend credits on a primary (Carbine, SMG or
-Scattergun) and a secondary (the free Peashooter, the Sawn-Off or the Hand Cannon). You always
-have a banana to hit people with. Four seconds into each round a Longshot power weapon appears
-on the Packhouse roof for whoever gets there first.
+10 seconds in your spawn room to choose your weapons, all of them free: one primary (Carbine, SMG
+or Scattergun), one secondary (Peashooter, Sawn-Off or Hand Cannon), and a banana to hit people
+with. Lighter weapons let you run faster, and every gun hits less hard from far away. Four seconds
+into each round a Longshot appears on the Packhouse roof for whoever gets there first. It takes
+your primary's place until it is empty.
 [docs/ARENA_DESIGN.md](docs/ARENA_DESIGN.md) explains the mode, the movement tuning and how
 the map plays, with a plan of every floor.
 
@@ -95,11 +96,10 @@ release with the zip attached. The icon is drawn by `tools/make_icon.py`.
 | Space at a ledge, holding W | Mantle onto it (ledges 0.5 to 1.7 m above your feet) |
 | E | Open or close the door in front of you, or grab a rope |
 | Left / right mouse | Fire or swing / look down the sight (the three sidearms fire once per click) |
-| 1, 2, 3 | Primary, secondary, banana |
-| 4 | The Longshot, once you've taken it from the roof |
+| 1, 2, 3 | Primary (or the Longshot while you have it), secondary, banana |
 | R, Q | Reload, back to the last weapon |
-| B | Open or close the buy menu (it opens by itself in each buy phase) |
-| Tab | Hold to see everyone's kills, deaths, damage and credits |
+| B | Open or close the loadout menu (it opens by itself before each round) |
+| Tab | Hold to see everyone's kills, deaths and damage |
 | P | Show the spray pattern around the crosshair |
 | H | Show or hide the key hints |
 | [ and ] | Mouse speed down and up |
@@ -120,21 +120,12 @@ where they are; walking is quieter than sprinting, and crouching is silent.
 
 ![In a match](docs/hud.png)
 
-![The buy menu](docs/buy_menu.png)
+![Choosing a loadout](docs/loadout.png)
 
 ![Each kill in a round adds a banana to the banner](docs/kill_banner.png)
 
-| Credits | |
-|---|---|
-| Start of the match | 800 |
-| Win a round | 3000 |
-| Lose a round | 1900, plus 500 for each loss in a row before it, up to 2900 |
-| Each kill | 200 |
-| Most you can hold | 9000 |
-
-Survive a round and you keep what you bought; die and you are back to the Peashooter. Click
-something you bought in this buy phase to sell it back. Prices: SMG 1600, Scattergun 1850,
-Carbine 2900, Sawn-Off 300, Hand Cannon 800.
+You keep your choice from round to round until you change it. Run speeds and damage distances are
+in [docs/TUNING.md](docs/TUNING.md), with where to change each one.
 
 ### Movement tech
 
@@ -165,8 +156,8 @@ add them after the path in a shortcut's Target box.
     apesex_legends --showcase F.png        a close-up of the characters
     apesex_legends --guns F.png            a close-up of the guns
     apesex_legends --gun 2                 start holding the Scattergun (0 to 7, as in weapon.hpp)
-    apesex_legends --credits 4000 --buy 0  start with 4000 credits and buy the Carbine
-    apesex_legends --nobuy                 don't open the buy menu
+    apesex_legends --pick 1 --pick 6       start with the SMG and the Hand Cannon
+    apesex_legends --nomenu                don't open the loadout menu
     apesex_legends --ads                   hold aim, for pictures of the sights
     apesex_legends --overview F.png        the whole map from above
     apesex_legends --demo --shot F.png 600 a picture after 600 frames
@@ -200,6 +191,7 @@ add them after the path in a shortcut's Target box.
 
 **[docs/CODE_GUIDE.md](docs/CODE_GUIDE.md) is where to start if you want to change or fix
 something**: which file does what, how to repeat a bug, and what to run afterwards.
+[docs/TUNING.md](docs/TUNING.md) lists the numbers worth changing after a playtest.
 [CHANGELOG.md](CHANGELOG.md) lists what changed and why.
 
 - **Fixed timestep.** The simulation always advances 1/60 s, so physics does not depend on
@@ -222,9 +214,9 @@ The project started from an AI-assisted scaffold (movement, collision, weapons, 
 The movement upgrade (mantling, ramps, jump buffering), the fixed spray patterns and the
 monkey characters were also AI-assisted. The 3v3 arena mode, the Bananaworks map, the bots'
 navigation, the Source-style air movement and movement tech, doors and ropes, the lit
-models, the bot tactics, the menus, the buy phase, the sights, the banana, the weapon
+models, the bot tactics, the menus, the loadouts, the damage falloff, the sights, the banana, the weapon
 animations and the interface were AI-assisted too.
-I designed and wrote: damage falloff, cover search, ... -->
+I designed and wrote: cover search, ... -->
 
 ## Credits
 

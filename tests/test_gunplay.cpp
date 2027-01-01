@@ -225,3 +225,77 @@ TEST_CASE("gunplay: the Scattergun wins up close and fades with range") {
     CHECK(pointBlank < kMaxHealth);   // but one blast never kills from full health
     CHECK(longRange < pointBlank * 0.45f);
 }
+
+TEST_CASE("weapon: damage falls off with distance, in a straight line between two points") {
+    WeaponDef def;
+    def.falloffStart = 10;
+    def.falloffEnd = 30;
+    def.falloffMinimum = 0.5f;
+    CHECK(falloffMultiplier(def, 0) == Approx(1));
+    CHECK(falloffMultiplier(def, 10) == Approx(1));
+    CHECK(falloffMultiplier(def, 20) == Approx(0.75f));
+    CHECK(falloffMultiplier(def, 30) == Approx(0.5f));
+    CHECK(falloffMultiplier(def, 500) == Approx(0.5f));
+
+    def.falloffEnd = def.falloffStart;  // must not divide by zero
+    CHECK(falloffMultiplier(def, 5) == Approx(1));
+    CHECK(falloffMultiplier(def, 10) >= 0.5f);
+    CHECK(falloffMultiplier(def, 11) == Approx(0.5f));
+}
+
+TEST_CASE("weapon: falloff fits the arena, and every gun hits hardest up close") {
+    const Box& floor = bananaworks().bounds;
+    CHECK(floor.max.x - floor.min.x == Approx(kArenaLength));  // or every falloff distance is off
+    for (const WeaponDef& def : weapons()) {
+        if (def.melee || def.pickup) continue;
+        CAPTURE(def.name);
+        CHECK(def.falloffStart < def.falloffEnd);
+        CHECK(def.falloffEnd < kArenaLength);
+        CHECK(def.falloffMinimum < 1);
+        CHECK(def.falloffMinimum > 0.2f);
+    }
+}
+
+TEST_CASE("weapon: a far hit does less damage than a near one") {
+    const auto hitFrom = [](float distance) {
+        World w({boxAt({0, -1, 0}, 200, 1, 200)}, 1);
+        w.addFighter(0, {0, 0.01f, distance}, 0, kSmg);
+        w.addFighter(1, {0, 0.01f, 0}, 0, kSmg);
+        std::vector<Command> c(2);
+        c[0].ads = c[0].fire = true;
+        c[0].pitch = -radians(0.3f);
+        for (int i = 0; i < 60; ++i) {
+            w.step(c);
+            if (!w.hits.empty()) return w.hits[0].damage / (w.hits[0].headshot ? w.fighters[0].weapon().headMultiplier : 1);
+        }
+        return 0.0f;
+    };
+    CHECK(hitFrom(4) == Approx(13));
+    CHECK(hitFrom(30) == Approx(13 * 0.55f));
+}
+
+TEST_CASE("weapon: what you hold sets how fast you run, and switching can't cheat it") {
+    const auto topSpeed = [](int gun) {
+        World w({boxAt({0, -1, 0}, 200, 1, 200)}, 1);
+        w.addFighter(0, {0, 0.01f, 60}, 0, gun);
+        for (int i = 0; i < 90; ++i) w.step({walk(true)});
+        return speedOf(w.fighters[0].body);
+    };
+    const float sprint = MoveTuning{}.sprintSpeed;
+    for (int gun = 0; gun < kWeaponCount; ++gun) CHECK(topSpeed(gun) == Approx(sprint * weaponAt(gun).runSpeed).epsilon(0.01));
+    CHECK(topSpeed(kBanana) > topSpeed(kPeashooter));
+    CHECK(topSpeed(kPeashooter) > topSpeed(kCarbine));
+    CHECK(topSpeed(kCarbine) > topSpeed(kLongshot));
+
+    // The banana's speed only comes once it is out.
+    World w({boxAt({0, -1, 0}, 200, 1, 200)}, 1);
+    w.addFighter(0, {0, 0.01f, 60}, 0, kCarbine);
+    for (int i = 0; i < 90; ++i) w.step({walk(true)});
+    Command c = walk(true);
+    c.selectWeapon = kBanana;
+    w.step({c});
+    w.step({c});
+    CHECK(speedOf(w.fighters[0].body) == Approx(sprint * weaponAt(kCarbine).runSpeed).epsilon(0.01));
+    for (int i = 0; i < 60; ++i) w.step({c});
+    CHECK(speedOf(w.fighters[0].body) == Approx(sprint * weaponAt(kBanana).runSpeed).epsilon(0.01));
+}

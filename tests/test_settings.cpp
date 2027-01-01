@@ -13,7 +13,7 @@ TEST_CASE("settings: saving and loading gives the same settings back") {
     s.effectsVolume = 0.4f;
     s.interfaceVolume = 0.65f;
     s.keys[static_cast<std::size_t>(Action::Jump)] = 70;  // F
-    s.keys[static_cast<std::size_t>(Action::BuyMenu)] = 0;  // unbound
+    s.keys[static_cast<std::size_t>(Action::Loadout)] = 0;  // unbound
     CHECK(fromText(toText(s)) == s);
 }
 

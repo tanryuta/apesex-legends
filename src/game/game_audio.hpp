@@ -1,6 +1,7 @@
 #pragma once
 // Decides which sounds to play by comparing each step with the one before. Your own sounds
 // play flat; everyone else's come from where they are, so you can hear people coming.
+#include <array>
 #include <vector>
 
 #include "feedback.hpp"
@@ -24,6 +25,6 @@ private:
     Sounds& sounds_;
     std::vector<Before> before_;
     std::vector<int> doors_;
-    int credits_ = -1;
+    std::array<int, 2> carried_{-1, -1};  // your primary and secondary
     sim::Phase phase_ = sim::Phase::Countdown;
 };

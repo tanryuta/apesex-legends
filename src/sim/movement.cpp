@@ -27,7 +27,7 @@ void updateSlide(Body& b, const Command& cmd, const MoveTuning& t, float dt) {
     // Landing with crouch held is what chains slide -> jump -> slide ("slide-hopping").
     const bool pressed = cmd.crouch && !b.crouchHeldBefore;
     const bool landed = b.grounded && !b.groundedBefore;
-    if (!b.sliding && cmd.crouch && b.grounded && (pressed || landed) && speed >= t.slideMinSpeed) {
+    if (!b.sliding && cmd.crouch && b.grounded && (pressed || landed) && speed >= t.slideMinSpeed * b.speedScale) {
         b.sliding = true;
         b.slideTime = 0;
         // The boost has a cooldown, so hopping can keep your speed but not grow it forever.
@@ -121,6 +121,7 @@ void accelerate(Body& b, const Command& cmd, const std::vector<Ramp>& ramps, con
     if (b.crouched) maxSpeed = t.crouchSpeed;
     else if (cmd.sprint && cmd.forward > 0.5f && !cmd.ads && !cmd.fire) maxSpeed = t.sprintSpeed;
     if (cmd.ads) maxSpeed *= t.adsSpeedScale;
+    maxSpeed *= b.speedScale;
 
     // Landing faster than you can run (after a slide or a hop) bleeds the extra off over
     // a moment instead of in one step, so momentum feels like momentum.

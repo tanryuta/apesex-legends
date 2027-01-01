@@ -22,7 +22,7 @@ building with a rope, many doors and lots of climbing. Bananaworks and its Packh
 original level built to deliver those *gameplay ideas* (vertical fights, a rope to the roof,
 several entries, climb routes). The layout, name, look, characters, guns and sounds are not
 taken from any other game. Generic mechanics (air strafing, slides, mantles, ropes,
-elimination rounds, buy phases) are shared by many shooters and are written here from
+elimination rounds, loadouts) are shared by many shooters and are written here from
 scratch.
 
 ## Inspirations from other arena shooters
@@ -30,7 +30,8 @@ scratch.
 | Idea | Seen in | How it shows up here |
 |---|---|---|
 | Short elimination rounds, no respawns | Counter-Strike, Valorant, Call of Duty's Gunfight | Rounds of 90 s, first to 4 |
-| Buying guns between rounds | Counter-Strike, Valorant | A 10 s buy phase; winning and kills pay credits |
+| Choosing guns between rounds | Counter-Strike, Gunfight | 10 s to pick one primary and one secondary, free |
+| Lighter weapons run faster | Counter-Strike | Banana 1.15x, Carbine 0.95x, Longshot 0.85x |
 | Power positions with a price | Halo's towers and catwalks | The roof sees the whole yard, but has low cover and four ways up |
 | Air strafing and bunny hopping | Quake, Half-Life, Counter-Strike: Source | Source air acceleration, exactly as the engines do it |
 | Momentum moves | Titanfall, hero shooters | Slide hops, tap strafes, wall bounces, mantle jumps, rope jumps |
@@ -40,12 +41,12 @@ scratch.
 | Rule | Value | Why |
 |---|---|---|
 | Teams | 3 against 3 | Small enough that every player matters, big enough to flank |
-| Buy phase | 10 s, held in your spawn room, no shooting | Time to buy and pick a route; nobody gets a head start |
+| Loadout phase | 10 s, held in your spawn room, no shooting | Time to pick weapons and a route; nobody gets a head start |
 | Health | 150, no shield; heals 10 a second after 5 s without a hit | One number to read; a won fight that was close can still be recovered from |
 | Round length | 90 s | Long enough to try a flank, short enough that a bad round is soon over |
 | Time out | The team with more health left wins; equal health is a draw | Hiding only pays if you are ahead, so the other team has to come to you |
 | Match | First to 4 rounds | 4 to 7 rounds, about 3 to 5 minutes |
-| Guns | One primary and one secondary, bought with credits, plus the banana | Winning pays, so the team that is behind has to choose when to save |
+| Weapons | One primary, one secondary and the banana, all free | Every round starts even, so the choice is about how you want to fight, not what you can afford |
 | Doors | Shut at the start of each round | The same building every round |
 
 Kills appear in the feed, the score shows a dot for each living fighter, and holding Tab shows
@@ -134,23 +135,24 @@ and sight, so a shut door is cover and a sound you can't hear yet. Shots break a
 
 | Measure | Result |
 |---|---|
-| Rounds won | west 303, east 287 |
-| Matches won | west 54, east 46 |
-| Round length | 12.8 s of live play on average |
-| How rounds ended | 589 elimination, 1 out of time, 7 draws (the last two fighters trading blasts) |
-| Where people died | Packhouse ground floor 50%, roof 30%, upper floor 16%, yard 4% |
-| Kills by gun | SMG 28%, Sawn-Off 23%, Hand Cannon 21%, Carbine 12%, Scattergun 8%, Peashooter 4%, Longshot 4%, banana 1% |
-| Kills per death while holding it | Sawn-Off 1.66, SMG 1.24, Scattergun 1.14, Longshot 0.91, Hand Cannon 0.90, Peashooter 0.78, Carbine 0.56, banana 0.22 |
-| Longshot | taken in 496 of 597 rounds |
-| Moves used | 1374 rope rides, 2267 doors opened, 751 slide hops, 62 wall bounces, 64 rope jumps |
-| Bots stuck | 0.16 replans per minute of play across all six bots |
+| Rounds won | west 288, east 284 |
+| Matches won | west 50, east 50 |
+| Round length | 12.7 s of live play on average |
+| How rounds ended | 570 elimination, 2 out of time, 5 draws (the last two fighters trading blasts) |
+| Where people died | Packhouse ground floor 51%, roof 30%, upper floor 15%, yard 4% |
+| Kills by gun | SMG 31%, Carbine 21%, Sawn-Off 21%, Hand Cannon 17%, Scattergun 6%, Longshot 3%, banana 1% |
+| Kills per death while holding it | Sawn-Off 1.95, SMG 1.80, Hand Cannon 0.91, Longshot 0.90, Scattergun 0.78, Carbine 0.55, banana 0.22 |
+| Distance of hits | half within 7.7 m, 90% within 13.4 m, longest 29 m |
+| Longshot | taken in 458 of 577 rounds |
+| Moves used | 1322 rope rides, 2206 doors opened, 715 slide hops, 36 wall bounces, 39 rope jumps |
+| Bots stuck | 0.19 replans per minute of play across all six bots |
 
-**Is either side better?** 100 matches can't tell: 54 to 46 is ordinary luck. Over 2,000 matches west
+**Is either side better?** Over 2,000 matches, before weapons became free, west
 won 49.4% of 11,677 rounds and got 50.4% of first kills, both within chance of 50%.
 
-**The cheapest gun is the best one, for bots.** The $300 Sawn-Off trades better than the $2,900
-Carbine. Bots fight indoors at close range, which suits it, so check it against people before
-changing prices.
+**Close-range guns win, for bots.** They fight indoors, which suits the Sawn-Off and the SMG, and
+bots only pull the Sawn-Off out when they are already close. Check it against people before changing
+anything: the Carbine is for the yard, where bots hardly fight.
 
 Bots use doors, stairs, the atrium climb, the ropes and the hatches, but they don't
 wall bounce or tap strafe on purpose (the counts above come from them changing direction in
@@ -163,17 +165,16 @@ Each gun owns a range band, so where you choose to fight decides what you hold.
 
 | Gun | Band | Numbers | Feel |
 |---|---|---|---|
-| Carbine | 16 m and out: the yard, roof to roof | 20 damage, 640 RPM, 28 rounds, 2900 | A learnable spray, "the hook". 8 body shots kill |
-| SMG | 7 to 16 m: the floors and the stairs | 13 damage, 1000 RPM, 27 rounds | Shreds up close |
+| Carbine | 8 m and out: the yard, roof to roof | 20 damage, 640 RPM, 28 rounds | A learnable spray, "the hook". 8 body shots kill |
+| SMG | Under 8 m, and useful to 25 m: the floors and the stairs | 13 damage, 1000 RPM, 27 rounds | Shreds up close |
 | Scattergun | Under 7 m: doorways, the hatch, the atrium | 9 pellets of 12, 72 RPM, 5 shells | 108 point blank, so two blasts or a blast and a burst |
 | Longshot | Anywhere you can see, once you hold it | 95 damage (180 to the head), 48 RPM, 4 rounds, no reload | The power weapon: one per round, on the roof |
-| Peashooter | Secondary, free | 26 damage (52 to the head), 400 RPM semi-automatic, 12 rounds | Three headshots kill. The gun you start every match with |
-| Sawn-Off | Secondary, under 5 m | 12 pellets of 10, two shells, 2.2 s reload, 300 | A cheap ambush: two blasts and then you're exposed |
-| Hand Cannon | Secondary, any range standing still | 55 damage (151 to the head), 140 RPM semi-automatic, 6 rounds, 800 | One headshot kills, but every m/s you move adds 0.55 degrees of spread, aimed or not |
+| Peashooter | Secondary, under 12 m | 26 damage (52 to the head), 400 RPM semi-automatic, 12 rounds | Three headshots kill. The one you start with |
+| Sawn-Off | Secondary, under 5 m | 12 pellets of 10, two shells, 2.2 s reload | An ambush: two blasts and then you're exposed |
+| Hand Cannon | Secondary, any range standing still | 55 damage (151 to the head), 140 RPM semi-automatic, 6 rounds | One headshot kills up to 15 m, but every m/s you move adds 0.55 degrees of spread, aimed or not |
 
-Every gun has numbers for losing damage with distance, but the function that uses them is
-Exercise 2 in [LEARNING_PATH.md](LEARNING_PATH.md) and isn't written yet, so for now a hit does the
-same at any range. That makes the SMG stronger at long range than the table says.
+Damage drops with distance, and what you hold sets how fast you run. [TUNING.md](TUNING.md) has both
+tables and where to change them.
 
 The Scattergun's pellets leave in the same ring every time (a centre pellet, an inner ring
 and an outer ring), so close range is about aim, not luck. One blast never kills from full
@@ -220,11 +221,12 @@ Arena shooters give a round a second objective by putting one strong gun somewhe
 The Longshot appears in the middle of the Packhouse roof four seconds into each round, under
 a gold ring and a beam you can see from the yard, and the HUD counts it down. Walk over it to
 take it. Two body shots or one headshot kills; hip fire is wild; the scope zooms in and slows
-the mouse; four rounds and it is thrown away. Both spawns are the same climb from it, so the
+the mouse. It takes your primary's place, you run at 85% speed with it out, and after four rounds
+it is thrown away and your own gun comes back. Both spawns are the same climb from it, so the
 first decision of every round is who goes up for it and who covers them.
 
 Bots send one player a team for it and take it in most rounds, but they rarely land its
-slow, precise shots (4% of kills), so in practice it is a weapon for people. If it starts to
+slow, precise shots (3% of kills), so in practice it is a weapon for people. If it starts to
 decide too many rounds against people, the dials are `longshotAt` in `MatchConfig` and its
 damage in `weapons()`.
 

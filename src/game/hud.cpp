@@ -126,15 +126,11 @@ void drawHealth(const sim::Fighter& f, const Feedback& fb) {
 // Bottom right: what you carry, the one in hand lit up, with its ammo above.
 void drawInventory(const Scene& scene, const sim::Fighter& f, const Settings& settings) {
     struct Row { int gun; Action key; };
-    std::vector<Row> rows;
-    if (f.carryingLongshot) rows.push_back({sim::kLongshot, Action::Longshot});
-    rows.push_back({f.primary, Action::Primary});
-    rows.push_back({f.secondary, Action::Secondary});
-    rows.push_back({sim::kBanana, Action::Melee});
+    const Row rows[] = {{f.primary, Action::Primary}, {f.secondary, Action::Secondary}, {sim::kBanana, Action::Melee}};
 
     constexpr float kW = 270, kRow = 44, kGap = 5;
     const float x = ui::width() - kMargin - kW;
-    float y = ui::height() - kMargin - (kRow + kGap) * static_cast<float>(rows.size()) + kGap;
+    float y = ui::height() - kMargin - (kRow + kGap) * static_cast<float>(std::size(rows)) + kGap;
 
     if (!f.weapon().melee) {
         const bool reloading = f.gun().reloadTimer > 0;
@@ -156,13 +152,9 @@ void drawInventory(const Scene& scene, const sim::Fighter& f, const Settings& se
         ui::panel(x, y, kW, kRow, held ? ui::kPanelSolid : ui::kPanel);
         if (held) DrawRectangleRec({x, y + 8, 3, kRow - 16}, ui::kGold);
         ui::text(keyName(settings.key(r.key)), x + 12, y + 12, 20, ui::fade(ui::kDim, strength));
-        if (r.gun >= 0) {
-            scene.drawIcon(r.gun, {x + 34, y + 4, 100, kRow - 8}, ui::fade(WHITE, strength));
-            ui::text(sim::weaponAt(r.gun).name, x + kW - 14, y + 11, 22,
-                     ui::fade(r.gun == sim::kLongshot ? ui::kGold : ui::kInk, strength), Align::Right);
-        } else {
-            ui::text("No primary", x + kW - 14, y + 11, 22, ui::fade(ui::kDim, 0.6f), Align::Right);
-        }
+        scene.drawIcon(r.gun, {x + 34, y + 4, 100, kRow - 8}, ui::fade(WHITE, strength));
+        ui::text(sim::weaponAt(r.gun).name, x + kW - 14, y + 11, 22, ui::fade(r.gun == sim::kLongshot ? ui::kGold : ui::kInk, strength),
+                 Align::Right);
         y += kRow + kGap;
     }
 }
@@ -188,12 +180,12 @@ void drawScore(const Session& session) {
         ui::text("FREE ROAM", cx, y + 20, 26, ui::kInk, Align::Centre);
         return;
     }
-    const bool buying = m.phase == sim::Phase::Countdown;
-    const float left = std::max(0.0f, buying ? m.config.countdownSeconds - m.phaseTime : m.config.roundSeconds - m.roundClock);
+    const bool picking = m.phase == sim::Phase::Countdown;
+    const float left = std::max(0.0f, picking ? m.config.countdownSeconds - m.phaseTime : m.config.roundSeconds - m.roundClock);
     const int seconds = static_cast<int>(std::ceil(left));
     ui::text(TextFormat("%d:%02d", seconds / 60, seconds % 60), cx, y + 3, 38,
-             buying ? ui::kGold : left < 10 ? ui::kBad : ui::kInk, Align::Centre);
-    ui::text(TextFormat(buying ? "BUY  ROUND %d" : "ROUND %d", m.round), cx, y + 40, 18, ui::kDim, Align::Centre);
+             picking ? ui::kGold : left < 10 ? ui::kBad : ui::kInk, Align::Centre);
+    ui::text(TextFormat(picking ? "LOADOUT  ROUND %d" : "ROUND %d", m.round), cx, y + 40, 18, ui::kDim, Align::Centre);
 
     // The Longshot: when it comes, and who has it.
     if (m.phase != sim::Phase::Live) return;
@@ -201,7 +193,7 @@ void drawScore(const Session& session) {
         ui::label("Longshot on the roof", cx, y + 74, 20, ui::kGold);
     } else if (m.longshot == sim::Match::Longshot::Taken) {
         const sim::Fighter& f = session.fighter(m.longshotTakenBy);
-        if (!f.carryingLongshot || !f.health.alive()) return;
+        if (!f.hasLongshot() || !f.health.alive()) return;
         const bool you = m.longshotTakenBy == session.me() && !session.watching();
         ui::label(std::string(you ? "You have" : std::string(fighterName(m.longshotTakenBy)) + " has") + " the Longshot", cx, y + 74,
                   20, models::teamColour(f.team));
@@ -236,9 +228,9 @@ void drawScoreboard(const Session& session) {
     constexpr float kW = 640, kRow = 34;
     const float x = (ui::width() - kW) / 2, y = 140;
     ui::panel(x, y, kW, 60 + 7 * kRow, ui::kPanelSolid);
-    const float columns[] = {x + 330, x + 410, x + 520, x + kW - 24};
-    const char* titles[] = {"KILLS", "DEATHS", "DAMAGE", "CREDITS"};
-    for (int c = 0; c < 4; ++c) ui::text(titles[c], columns[c], y + 14, 18, ui::kDim, Align::Right);
+    const float columns[] = {x + 400, x + 500, x + kW - 24};
+    const char* titles[] = {"KILLS", "DEATHS", "DAMAGE"};
+    for (int c = 0; c < 3; ++c) ui::text(titles[c], columns[c], y + 14, 18, ui::kDim, Align::Right);
     const int mine = session.fighter(session.me()).team;
     float at = y + 42;
     for (const int team : {mine, 1 - mine}) {
@@ -251,9 +243,6 @@ void drawScoreboard(const Session& session) {
             ui::text(std::to_string(f.stats.kills), columns[0], at + 2, 24, ui::kInk, Align::Right);
             ui::text(std::to_string(f.stats.deaths), columns[1], at + 2, 24, ui::kInk, Align::Right);
             ui::text(std::to_string(static_cast<int>(f.stats.damageDealt)), columns[2], at + 2, 24, ui::kInk, Align::Right);
-            // The other team's money is theirs to know.
-            const std::string money = team == mine ? "$" + std::to_string(m.credits[static_cast<std::size_t>(i)]) : "-";
-            ui::text(money, columns[3], at + 2, 24, team == mine ? ui::kGood : ui::kDim, Align::Right);
             at += kRow;
         }
         at += 14;
@@ -262,10 +251,10 @@ void drawScoreboard(const Session& session) {
 
 // ---- Announcements -----------------------------------------------------------------------
 
-void drawRoundBanner(const Session& session, bool shopping) {
+void drawRoundBanner(const Session& session, bool choosing) {
     const sim::Match& m = *session.match();
     const float cx = ui::width() / 2;
-    if (m.phase == sim::Phase::Countdown && !shopping && !session.freeRoam())
+    if (m.phase == sim::Phase::Countdown && !choosing && !session.freeRoam())
         ui::label(TextFormat("First team to %d rounds. Out of time, more health wins.", m.config.roundsToWin), cx, 88, 20);
     if (m.phase != sim::Phase::RoundOver && m.phase != sim::Phase::MatchOver) return;
 
@@ -336,7 +325,7 @@ void drawKeyHints(const Settings& s) {
     const auto k = [&](Action a) { return std::string(keyName(s.key(a))); };
     const std::string lines[] = {
         k(Action::Sprint) + " sprint    " + k(Action::Slide) + " slide    " + k(Action::Jump) + " or wheel down jump    " +
-            k(Action::Use) + " doors and ropes    " + k(Action::Reload) + " reload    " + k(Action::BuyMenu) + " buy",
+            k(Action::Use) + " doors and ropes    " + k(Action::Reload) + " reload    " + k(Action::Loadout) + " loadout",
         "Air strafe: hold left or right and turn the mouse the same way.   Tap strafe: tap forward (or wheel up) in the air and turn.",
         "Wall bounce: jump just after hitting a wall in the air.   Mantle jump: jump near the top of a climb.",
         "Tab scores    P spray pattern    H hide this    F3 debug    Esc pause"};
@@ -358,7 +347,7 @@ void drawHud(const Session& session, const Feedback& fb, const Scene& scene, con
     const float cx = ui::width() / 2;
 
     if (frame.rig->scoped()) drawScope(frame.rig->scopeClear());
-    else if (!frame.rig->sighted() && f.health.alive() && !frame.shopping) drawCrosshair(f);
+    else if (!frame.rig->sighted() && f.health.alive() && !frame.choosing) drawCrosshair(f);
     if (frame.showPattern && !f.weapon().melee) drawPattern(f, frame.camera.fovy);
     drawHitFeedback(fb, frame);
 
@@ -367,11 +356,11 @@ void drawHud(const Session& session, const Feedback& fb, const Scene& scene, con
     if (match) {
         drawScore(session);
         drawFeed(session);
-        drawRoundBanner(session, frame.shopping);
+        drawRoundBanner(session, frame.choosing);
     }
-    if (settings.help && !frame.shopping && !session.watching()) drawKeyHints(settings);
-    if (!frame.shopping) drawKillBanner(fb);
-    if (fb.techAge < 1.1f && !frame.shopping)
+    if (settings.help && !frame.choosing && !session.watching()) drawKeyHints(settings);
+    if (!frame.choosing) drawKillBanner(fb);
+    if (fb.techAge < 1.1f && !frame.choosing)
         ui::text(fb.tech, cx, ui::height() / 2 + 66, 32 + 50 * std::max(0.0f, 0.15f - fb.techAge), ui::fade(ui::kGood, 1.3f - fb.techAge),
                  Align::Centre);
     if (!frame.prompt.empty()) ui::label(frame.prompt, cx, ui::height() / 2 + 40, 22);
@@ -385,7 +374,7 @@ void drawHud(const Session& session, const Feedback& fb, const Scene& scene, con
     if (frame.scoreboard && match) drawScoreboard(session);
 }
 
-// ---- Buy menu ----------------------------------------------------------------------------
+// ---- Loadout menu ------------------------------------------------------------------------
 
 namespace {
 // What each weapon is for, in a line.
@@ -394,7 +383,7 @@ const char* blurb(int gun) {
     case sim::kCarbine: return "Steady at any range. 8 body shots.";
     case sim::kSmg: return "Fast and light. Best up close.";
     case sim::kScattergun: return "Pump shotgun. 2 blasts point blank.";
-    case sim::kPeashooter: return "Free sidearm. 3 headshots.";
+    case sim::kPeashooter: return "Light sidearm. 3 headshots.";
     case sim::kSawnOff: return "2 wide blasts, then a long reload.";
     case sim::kHandCannon: return "1 headshot kills. Stand still to aim.";
     default: return "";
@@ -402,16 +391,14 @@ const char* blurb(int gun) {
 }
 }  // namespace
 
-int drawBuyMenu(const Session& session, const Scene& scene, const Settings& settings) {
-    const sim::Match& m = *session.match();
-    const int me = session.me(), money = m.credits[static_cast<std::size_t>(me)];
-    const sim::Fighter& f = session.fighter(me);
+int drawLoadoutMenu(const Session& session, const Scene& scene, const Settings& settings) {
+    const sim::Fighter& f = session.fighter(session.me());
     constexpr float kCardW = 330, kCardH = 112, kGap = 14, kPad = 24;
     constexpr float kW = 2 * kCardW + kGap + 2 * kPad, kH = 3 * (kCardH + kGap) + 136;
     const float x = (ui::width() - kW) / 2, y = 96;
     ui::panel(x, y, kW, kH, ui::kPanelSolid);
-    ui::text("BUY", x + kPad, y + 12, 42, ui::kGold);
-    ui::text("$" + std::to_string(money), x + kW - kPad, y + 12, 42, ui::kGood, Align::Right);
+    ui::text("LOADOUT", x + kPad, y + 12, 42, ui::kGold);
+    ui::text("Pick one of each", x + kW - kPad, y + 24, 24, ui::kDim, Align::Right);
 
     static const int columns[2][3] = {{sim::kSmg, sim::kScattergun, sim::kCarbine}, {sim::kPeashooter, sim::kSawnOff, sim::kHandCannon}};
     const Vector2 mouse = ui::mouse();
@@ -423,22 +410,19 @@ int drawBuyMenu(const Session& session, const Scene& scene, const Settings& sett
             const int gun = columns[col][row];
             const sim::WeaponDef& def = sim::weaponAt(gun);
             const Rectangle card{cx, y + 92 + static_cast<float>(row) * (kCardH + kGap), kCardW, kCardH};
-            const bool owned = f.owns(gun), sellable = owned && m.boughtThisPhase(me, gun);
-            const int cost = m.netCost(me, gun);
-            const bool affordable = !owned && cost >= 0 && cost <= money;
-            const bool live = affordable || sellable, hover = live && CheckCollisionPointRec(mouse, card);
-            const float strength = owned || affordable ? 1.0f : 0.4f;
-            ui::panel(card.x, card.y, card.width, card.height, hover ? Color{58, 52, 26, 245} : owned ? Color{30, 58, 43, 240} : Color{27, 34, 46, 235});
-            if (owned || hover) DrawRectangleRec({card.x, card.y + 14, 4, card.height - 28}, owned ? ui::kGood : ui::kGold);
-            scene.drawIcon(gun, {card.x + 12, card.y + 8, 150, 64}, ui::fade(WHITE, strength));
-            ui::text(def.name, card.x + 176, card.y + 12, 28, ui::fade(ui::kInk, strength));
-            const std::string price = sellable ? "OWNED  click to sell" : owned ? "OWNED" : def.price == 0 ? "FREE" : "$" + std::to_string(def.price);
-            ui::text(price, card.x + 176, card.y + 42, 22, owned ? ui::kGood : affordable ? ui::kGold : def.price == 0 ? ui::kDim : ui::kBad);
-            ui::text(blurb(gun), card.x + 14, card.y + 80, 20, ui::fade(ui::kDim, strength));
+            const bool carried = gun == f.stowedPrimary || gun == f.secondary;
+            const bool hover = !carried && CheckCollisionPointRec(mouse, card);
+            ui::panel(card.x, card.y, card.width, card.height, hover ? Color{58, 52, 26, 245} : carried ? Color{30, 58, 43, 240} : Color{27, 34, 46, 235});
+            if (carried || hover) DrawRectangleRec({card.x, card.y + 14, 4, card.height - 28}, carried ? ui::kGood : ui::kGold);
+            scene.drawIcon(gun, {card.x + 12, card.y + 8, 150, 64}, WHITE);
+            ui::text(def.name, card.x + 176, card.y + 8, 28, carried ? ui::kGood : ui::kInk);
+            ui::text(TextFormat("Speed %.0f%%", static_cast<double>(def.runSpeed * 100)), card.x + 176, card.y + 37, 18, ui::kGold);
+            ui::text(TextFormat("Full damage to %.0f m", static_cast<double>(def.falloffStart)), card.x + 176, card.y + 56, 18, ui::kGold);
+            ui::text(blurb(gun), card.x + 14, card.y + 82, 20, ui::kDim);
             if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) clicked = gun;
         }
     }
-    ui::text(std::string(keyName(settings.key(Action::BuyMenu))) + " or Esc to close. The banana is always with you.", x + kW / 2, y + kH - 34,
+    ui::text(std::string(keyName(settings.key(Action::Loadout))) + " or Esc to close. The banana is always with you.", x + kW / 2, y + kH - 34,
              20, ui::kDim, Align::Centre);
     return clicked;
 }

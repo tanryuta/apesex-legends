@@ -32,7 +32,7 @@ void GameAudio::update(const Session& session, const Feedback& feedback) {
             // who hears you.
             const float phase = feedback.looks[i].walkPhase;
             if (b.grounded && !b.crouched && std::floor(phase / sim::kPi) != std::floor(was.walkPhase / sim::kPi)) {
-                const bool running = sim::length(sim::horizontal(b.velocity)) > 5.5f;
+                const bool running = sim::length(sim::horizontal(b.velocity)) > 6 * b.speedScale;  // between a walk and a sprint
                 hear(Sfx::Step, running ? 0.32f : 0.2f, running ? 1.0f : 0.45f);
             }
             was.walkPhase = phase;
@@ -73,16 +73,15 @@ void GameAudio::update(const Session& session, const Feedback& feedback) {
         if (phase_ == sim::Phase::Live && m->phase == sim::Phase::RoundOver)
             sounds_.play(m->lastWinner == ear.team ? Sfx::RoundWon : Sfx::RoundLost, 0.7f);
         phase_ = m->phase;
-        const int credits = m->credits[static_cast<std::size_t>(me)];
-        if (m->phase == sim::Phase::Countdown && !session.roundStarted() && credits_ >= 0 && credits != credits_)
-            sounds_.play(Sfx::Buy, 0.6f);
-        credits_ = credits;
+        const std::array<int, 2> carried{ear.stowedPrimary, ear.secondary};
+        if (carried != carried_ && carried_[0] >= 0) sounds_.play(Sfx::Choose, 0.6f);
+        carried_ = carried;
     }
 }
 
 void GameAudio::reset() {
     before_.clear();
     doors_.clear();
-    credits_ = -1;
+    carried_ = {-1, -1};
     phase_ = sim::Phase::Countdown;
 }

@@ -1,7 +1,7 @@
-// 3v3 rules: buying, rounds and the Longshot.
+// 3v3 rules: loadouts, rounds and the Longshot.
 #include "helpers.hpp"
 
-TEST_CASE("arena: in the buy phase you can walk about your spawn room but not leave it") {
+TEST_CASE("arena: in the loadout phase you can walk about your spawn room but not leave it") {
     Match m(bananaworks(), sharedNav(), MatchConfig{}, 1, std::vector<bool>(6, false));
     std::vector<Command> run(6, walk(true));
     for (std::size_t i = 0; i < 6; ++i) run[i].yaw = bananaworks().spawnYaw[i < 3 ? 0 : 1];  // at the Packhouse
@@ -18,54 +18,38 @@ TEST_CASE("arena: in the buy phase you can walk about your spawn room but not le
     CHECK_FALSE(bananaworks().inSpawnRoom(0, m.world.fighters[0].body.position));
 }
 
-TEST_CASE("arena: buying spends credits, a change of mind is free, and the dead lose their guns") {
+TEST_CASE("arena: weapons are free, one in each slot, and yours until you change them") {
     Match m(bananaworks(), sharedNav(), MatchConfig{}, 1, std::vector<bool>(6, false));
     Fighter& f = m.world.fighters[0];
-    CHECK(m.credits[0] == 800);
-    CHECK(f.primary == -1);
+    CHECK(f.primary == kCarbine);
     CHECK(f.secondary == kPeashooter);
-    CHECK_FALSE(m.buy(0, kCarbine));             // too dear in the first round
-    CHECK(m.buy(0, kHandCannon));
-    CHECK(m.credits[0] == 0);
+    CHECK(m.choose(0, kSmg));
+    CHECK(f.primary == kSmg);
+    CHECK_FALSE(f.owns(kCarbine));         // it took the Carbine's place
+    CHECK(m.choose(0, kHandCannon));
     CHECK(f.secondary == kHandCannon);
-    CHECK(m.buy(0, kSawnOff));                   // swapped: the Hand Cannon is refunded
-    CHECK(m.credits[0] == 500);
-    CHECK(m.buy(0, kSawnOff));                   // bought again: sold back
-    CHECK(m.credits[0] == 800);
-    CHECK(f.secondary == kPeashooter);
-    CHECK_FALSE(m.buy(0, kBanana));                // not for sale
-    CHECK(m.buy(0, kHandCannon));
+    CHECK_FALSE(f.owns(kPeashooter));
+    CHECK(f.owns(f.lastGun));
+    CHECK_FALSE(m.choose(0, kHandCannon));  // already carried
+    CHECK_FALSE(m.choose(0, kBanana));      // always carried
+    CHECK_FALSE(m.choose(0, kLongshot));    // only from the roof
 
-    // Team 0 loses the round with fighter 0 dead: back to the Peashooter, paid for the loss.
     while (m.phase == Phase::Countdown) m.step({});
-    CHECK_FALSE(m.buy(0, kSawnOff));             // the buy phase is over
+    CHECK_FALSE(m.choose(0, kCarbine));     // too late for this round
+    // Knocked out, you still have your choice next round.
     for (int i = 0; i < 3; ++i) applyDamage(m.world.fighters[static_cast<std::size_t>(i)].health, 1000);
-    m.step({});
-    REQUIRE(m.phase == Phase::RoundOver);
-    CHECK(m.credits[0] == 0 + m.config.lossCredits);
-    CHECK(m.credits[3] == 800 + m.config.winCredits);
-    while (m.phase == Phase::RoundOver) m.step({});
-    CHECK(f.secondary == kPeashooter);
-    CHECK(f.activeGun == kPeashooter);
-    // A survivor keeps what it bought.
-    CHECK(m.buy(3, kCarbine));
-    CHECK(m.world.fighters[3].primary == kCarbine);
+    while (m.round == 1) m.step({});
+    CHECK(f.primary == kSmg);
+    CHECK(f.secondary == kHandCannon);
+    CHECK(f.activeGun == kSmg);
 }
 
-TEST_CASE("arena: bots buy what they can afford when the buy phase starts") {
+TEST_CASE("arena: both teams' bots bring the same weapons") {
     Match m(bananaworks(), sharedNav(), MatchConfig{}, 2, {});
-    // First round, 800 each: a secondary, no primary.
-    for (const Fighter& f : m.world.fighters) {
-        CHECK(f.primary == -1);
-        CHECK(f.secondary != kPeashooter);
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(m.world.fighters[i].primary == m.world.fighters[i + 3].primary);
+        CHECK(m.world.fighters[i].secondary == m.world.fighters[i + 3].secondary);
     }
-    while (m.round == 1 && m.phase != Phase::MatchOver) m.step({});
-    REQUIRE(m.round == 2);
-    // The winners are rich enough for a primary each.
-    const int winners = m.lastWinner;
-    REQUIRE(winners >= 0);
-    for (const Fighter& f : m.world.fighters)
-        if (f.team == winners) CHECK(f.primary >= 0);
 }
 
 TEST_CASE("arena: a round ends when a team is out, and the next one starts fresh") {
@@ -138,7 +122,8 @@ TEST_CASE("arena: the Longshot appears on the roof, is picked up, and is dropped
     m.step(idle);
     REQUIRE(m.longshot == Match::Longshot::Taken);
     CHECK(m.longshotTakenBy == 0);
-    CHECK(f.carryingLongshot);
+    CHECK(f.hasLongshot());
+    CHECK_FALSE(f.owns(kCarbine));  // it is your primary for now
     CHECK(f.activeGun == kLongshot);
     CHECK(m.feed.back().victim == -1);
 
@@ -147,18 +132,18 @@ TEST_CASE("arena: the Longshot appears on the roof, is picked up, and is dropped
     fire[0].fire = true;
     fire[0].pitch = radians(60);  // into the sky
     for (int i = 0; i < 60 * 8; ++i) m.step(fire);
-    CHECK_FALSE(f.carryingLongshot);
-    CHECK(f.activeGun != kLongshot);
+    CHECK(f.primary == kCarbine);
+    CHECK(f.activeGun == kCarbine);
     CHECK(f.stats.shotsFired > 4);  // kept shooting with the next gun
 
     // Coming back for a new round, nobody holds it, even if they died with it out.
     m.world.give(1, kLongshot);
     m.world.respawn(1, {0, 1, 30}, 0);
-    CHECK_FALSE(m.world.fighters[1].carryingLongshot);
+    CHECK_FALSE(m.world.fighters[1].hasLongshot());
     CHECK(m.world.fighters[1].activeGun != kLongshot);
 }
 
-TEST_CASE("arena: waiting out the buy phase is not being stuck") {
+TEST_CASE("arena: waiting out the loadout phase is not being stuck") {
     Match m(bananaworks(), sharedNav(), MatchConfig{}, 4, {});
     while (m.phase == Phase::Countdown) m.step({});
     for (int i = 0; i < 6; ++i) CHECK(m.bot(i)->timesStuck() == 0);

@@ -17,8 +17,8 @@ struct Options {
     int watch = 0;               // whose eyes to watch through
     bool chase = false;          // follow them from behind instead
     int gun = -1;                // start holding this weapon
-    std::vector<int> buys;       // bought for you at the start
-    bool buyMenu = true;         // open the buy menu by itself each round
+    std::vector<int> picks;       // chosen for you at the start
+    bool loadoutMenu = true;         // open the loadout menu by itself each round
     bool ads = false;            // hold aim
     bool pattern = false;        // show the spray pattern
     std::string shotFile;        // save a picture here...
@@ -28,5 +28,5 @@ struct Options {
 
 Options parseOptions(int argc, char** argv);
 void setDifficulty(sim::MatchConfig& c, int difficulty);  // 0 easy, 1 normal, 2 hard
-// Fills in the rules for the mode: free roam has no clock and free guns.
+// Fills in the rules for the mode: free roam has no clock, and weapons can be changed at any time.
 void setMode(Options& o, Options::Mode mode);

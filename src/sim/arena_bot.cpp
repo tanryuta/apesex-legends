@@ -8,7 +8,7 @@ namespace sim {
 void ArenaBot::reset() {
     variety_ = rng_.next() | 1;  // a new taste in routes each round
     swapWait_ = 0;
-    preferredGun_ = kNoGun;  // whatever it bought: its best gun
+    preferredGun_ = kNoGun;  // not decided: chooseGun starts from what it holds
     target_ = -1;
     visibleFor_ = 0;
     route_.clear();
@@ -223,12 +223,10 @@ void ArenaBot::chooseGun(const Fighter& me, float distance) {
     // further out, with gaps and a pause between changes so it doesn't flip-flop between
     // enemies at different ranges. Then the secondary where it beats the primary: the
     // Sawn-Off in someone's face, the Hand Cannon at range when the primary is a close gun.
-    int want = me.primary >= 0 ? me.primary : me.secondary;
-    const bool closeGun = me.primary == kScattergun || me.primary < 0;
+    int want = me.primary;
     if (me.secondary == kSawnOff && distance < 4.5f && me.primary != kScattergun) want = kSawnOff;
-    if (me.secondary == kHandCannon && closeGun && distance > 12) want = kHandCannon;
-    if (me.primary == kScattergun && me.secondary != kHandCannon && distance > 14) want = me.secondary;
-    if (me.carryingLongshot && distance > 6) want = kLongshot;
+    if (me.secondary == kHandCannon && me.primary == kScattergun && distance > 12) want = kHandCannon;
+    if (me.hasLongshot() && distance < 6) want = me.secondary;
     if (preferredGun_ == kBanana || (want == kLongshot && preferredGun_ != kLongshot)) {
         preferredGun_ = want;  // no reason to wait
     } else if (want != preferredGun_ && swapWait_ <= 0) {
@@ -402,9 +400,9 @@ Command ArenaBot::think(const World& world, int self, const NavGraph& nav, const
     Vec3 move = carryOut(world, self, nav, orders, cmd);
 
     // Holding the Longshot between fights: keep it out for the next one.
-    if (target < 0 && me.carryingLongshot) preferredGun_ = kLongshot;
+    if (target < 0 && me.hasLongshot()) preferredGun_ = kLongshot;
     // Nobody near: put the banana away. This also covers a new round with other guns.
-    if ((target < 0 && preferredGun_ == kBanana) || !me.owns(preferredGun_)) preferredGun_ = me.bestGun();
+    if ((target < 0 && preferredGun_ == kBanana) || !me.owns(preferredGun_)) preferredGun_ = me.primary;
     // A semi-automatic needs the trigger let go between shots.
     if (me.weapon().semiAuto && me.gun().triggerHeld) cmd.fire = false;
     // A gun that is only accurate standing still: plant your feet to shoot.

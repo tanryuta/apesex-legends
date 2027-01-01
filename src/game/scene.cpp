@@ -86,7 +86,7 @@ void Scene::drawWorld(const Session& session, const Feedback& feedback, const Ca
 
     const sim::Match* m = session.match();
     if (m && m->phase == sim::Phase::Countdown && !session.freeRoam()) {
-        // The buy phase: a faint wall where each spawn room opens onto the yard.
+        // The loadout phase: a faint wall where each spawn room opens onto the yard.
         for (int team = 0; team < 2; ++team) {
             const sim::Box& room = session.map().spawnRooms[static_cast<std::size_t>(team)];
             const float x = team == 0 ? room.max.x : room.min.x;

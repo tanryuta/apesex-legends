@@ -59,11 +59,11 @@ struct Fighter {
     float yaw = 0, pitch = 0;
     float recoilYaw = 0, recoilPitch = 0;  // added on top of aim, fades away
     std::array<WeaponState, kWeaponCount> guns;  // one per entry in weapons()
-    // The inventory: one primary (or none), one secondary, and the banana, always. The
-    // Longshot sits on top while you carry it.
-    int primary = kCarbine;            // or kNoGun
+    // The inventory: one primary, one secondary, and the banana, always. The Longshot is a
+    // primary while you hold it; your own waits in `stowedPrimary` and comes back after.
+    int primary = kCarbine;
     int secondary = kPeashooter;
-    bool carryingLongshot = false;     // the Longshot only works while you hold the pickup
+    int stowedPrimary = kCarbine;
     int lastGun = kPeashooter;         // what Q swaps back to
     int activeGun = kCarbine;
     float swapTimer = 0;               // above 0: hands busy, can't attack yet
@@ -78,12 +78,8 @@ struct Fighter {
     const WeaponDef& weapon() const { return weaponAt(activeGun); }
     WeaponState& gun() { return guns[static_cast<std::size_t>(activeGun)]; }
     const WeaponState& gun() const { return guns[static_cast<std::size_t>(activeGun)]; }
-    bool owns(int gun) const {
-        return gun == kBanana || (gun >= 0 && (gun == primary || gun == secondary)) ||
-               (gun == kLongshot && carryingLongshot);
-    }
-    // The best thing to hold when the current choice is gone: primary, else secondary.
-    int bestGun() const { return primary >= 0 ? primary : secondary >= 0 ? secondary : kBanana; }
+    bool owns(int gun) const { return gun == primary || gun == secondary || gun == kBanana; }
+    bool hasLongshot() const { return primary == kLongshot; }
     Vec3 viewDirection() const { return forwardFrom(yaw + recoilYaw, pitch + recoilPitch); }
 
     View view() const {

@@ -16,7 +16,7 @@ void setMode(Options& o, Options::Mode mode) {
     o.config.roundSeconds = 1e6f;
     o.config.roundsToWin = 99;
     o.config.countdownSeconds = 1;
-    o.config.freeBuy = o.config.buyAnytime = true;
+    o.config.chooseAnytime = true;
 }
 
 Options parseOptions(int argc, char** argv) {
@@ -44,9 +44,8 @@ Options parseOptions(int argc, char** argv) {
             o.difficultySet = true;
         }
         else if (is("--gun")) o.gun = weapon();
-        else if (is("--buy")) o.buys.push_back(weapon());
-        else if (is("--credits")) o.config.startCredits = std::atoi(next());
-        else if (is("--nobuy")) o.buyMenu = false;
+        else if (is("--pick")) o.picks.push_back(weapon());
+        else if (is("--nomenu")) o.loadoutMenu = false;
         else if (is("--ads")) o.ads = true;
         else if (is("--pattern")) o.pattern = true;
         else if (is("--shot")) {

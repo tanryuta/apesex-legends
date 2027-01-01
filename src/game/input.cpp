@@ -42,7 +42,6 @@ void PlayerInput::poll(float zoom) {
     if (pressed(Action::Primary)) select_ = kPickPrimary;
     if (pressed(Action::Secondary)) select_ = kPickSecondary;
     if (pressed(Action::Melee)) select_ = sim::kBanana;
-    if (pressed(Action::Longshot)) select_ = sim::kLongshot;
     if (pressed(Action::LastWeapon)) select_ = kPickLast;
 }
 
@@ -70,11 +69,11 @@ sim::Command PlayerInput::take(const sim::Fighter& me) {
     c.reload = taps.reload;
     c.fire = (button || taps.fire) && !holdFire_ && !menuOpen;
     c.ads = aiming(me);
-    c.buy = std::exchange(buy_, -1);
+    c.choose = std::exchange(choose_, -1);
     switch (const int pick = std::exchange(select_, -1)) {
     case kPickPrimary: c.selectWeapon = me.primary; break;
     case kPickSecondary: c.selectWeapon = me.secondary; break;
-    case kPickLast: c.selectWeapon = me.owns(me.lastGun) && me.lastGun != me.activeGun ? me.lastGun : me.bestGun(); break;
+    case kPickLast: c.selectWeapon = me.owns(me.lastGun) && me.lastGun != me.activeGun ? me.lastGun : me.primary; break;
     default: c.selectWeapon = pick; break;
     }
     return c;

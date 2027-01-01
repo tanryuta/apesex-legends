@@ -99,24 +99,24 @@ bool play(Stage& stage, const Options& options) {
     input.holdAim = options.ads;
 
     const bool watching = session.watching(), picture = options.shotFrame > 0;
-    const bool canShop = session.match() && !watching;
-    bool paused = false, shopping = false, leave = false, hadFocus = false, debug = false, pattern = options.pattern;
+    const bool hasLoadout = session.match() && !watching;
+    bool paused = false, choosing = false, leave = false, hadFocus = false, debug = false, pattern = options.pattern;
     float accumulator = 0, seconds = 0, noticeAge = 99;
     int frame = 0, lastViewer = -1;
 
     // The mouse belongs to the camera, unless a menu is open.
     const auto updateCursor = [&] {
         input.release();
-        input.menuOpen = shopping;
-        if (paused || shopping || watching) EnableCursor();
+        input.menuOpen = choosing;
+        if (paused || choosing || watching) EnableCursor();
         else DisableCursor();
     };
-    const auto openShop = [&](bool open) {
-        shopping = open;
+    const auto openLoadout = [&](bool open) {
+        choosing = open;
         updateCursor();
     };
-    const auto shopByItself = [&] { return canShop && options.buyMenu && !session.freeRoam(); };
-    openShop(shopByItself());
+    const auto opensByItself = [&] { return hasLoadout && options.loadoutMenu && !session.freeRoam(); };
+    openLoadout(opensByItself());
 
     while (!WindowShouldClose() && !leave) {
         const float frameTime = GetFrameTime();
@@ -128,18 +128,18 @@ bool play(Stage& stage, const Options& options) {
         if (watching) {
             leave = escape;
         } else if (!paused) {
-            if (escape && shopping) {
-                openShop(false);
+            if (escape && choosing) {
+                openLoadout(false);
             } else if (escape || lostFocus) {  // nobody should shoot you while you are in another window
                 paused = true;
                 pause.open();
                 updateCursor();
             }
         }
-        if (canShop && !paused) {
-            const bool canBuy = session.match()->canBuy();
-            if (canBuy && settings.key(Action::BuyMenu) > 0 && IsKeyPressed(settings.key(Action::BuyMenu))) openShop(!shopping);
-            if (shopping && !canBuy) openShop(false);
+        if (hasLoadout && !paused) {
+            const bool canChoose = session.match()->canChoose();
+            if (canChoose && settings.key(Action::Loadout) > 0 && IsKeyPressed(settings.key(Action::Loadout))) openLoadout(!choosing);
+            if (choosing && !canChoose) openLoadout(false);
         }
         if (!paused) {
             if (IsKeyPressed(KEY_P)) pattern = !pattern;
@@ -159,7 +159,7 @@ bool play(Stage& stage, const Options& options) {
             input.face(session.spawnYaw());
             feedback = {};
             audio.reset();
-            openShop(shopByItself());
+            openLoadout(opensByItself());
         }
 
         // ---- The simulation ----
@@ -180,7 +180,7 @@ bool play(Stage& stage, const Options& options) {
             audio.update(session, feedback);
             if (session.roundStarted() && !watching) {
                 input.face(session.spawnYaw());
-                if (shopByItself()) openShop(true);
+                if (opensByItself()) openLoadout(true);
             }
         }
         const float blend = accumulator / sim::kStep;
@@ -212,13 +212,13 @@ bool play(Stage& stage, const Options& options) {
         hud.viewer = viewer;
         hud.rig = &rig;
         hud.camera = camera;
-        hud.prompt = own && !shopping ? promptFor(session, settings) : "";
+        hud.prompt = own && !choosing ? promptFor(session, settings) : "";
         hud.showPattern = pattern;
         hud.scoreboard = IsKeyDown(KEY_TAB) && !paused;
-        hud.shopping = shopping && !paused;
+        hud.choosing = choosing && !paused;
         if (!paused) drawHud(session, feedback, stage.scene, settings, hud);
-        if (hud.shopping)
-            if (const int gun = drawBuyMenu(session, stage.scene, settings); gun >= 0) input.buy(gun);
+        if (hud.choosing)
+            if (const int gun = drawLoadoutMenu(session, stage.scene, settings); gun >= 0) input.choose(gun);
         if (noticeAge < 1.5f)
             ui::label(TextFormat("Mouse speed %.2f", static_cast<double>(settings.sensitivity)), ui::width() / 2, 460, 22);
         if (debug && !paused) drawDebug(session, viewer, timing);

@@ -21,16 +21,16 @@ hit, look in `src/sim`. If it only looks or sounds wrong, look in `src/game`.
 | What is wrong | Look in |
 |---|---|
 | Walking, jumping, sliding, climbing, ramps, getting caught on something | `sim/movement.cpp`; the numbers are in `MoveTuning`, `movement.hpp` |
-| Damage, fire rate, spray, spread, reload, price | `sim/weapon.cpp` (every gun's numbers are in `weapons()`) |
+| Damage, fire rate, spray, spread, reload, run speed, damage by distance | `sim/weapon.cpp`; see [TUNING.md](TUNING.md) |
 | Shots, hits, doors, swapping weapons, the banana | `sim/world.cpp` |
-| Rounds, score, buying, credits, the Longshot | `sim/match.cpp`; the numbers are in `MatchConfig`, `match.hpp` |
+| Rounds, score, choosing weapons, the Longshot | `sim/match.cpp`; the numbers are in `MatchConfig`, `match.hpp` |
 | Something in the wrong place, or a gap in a wall | `sim/map.cpp` |
 | Bots: a bad decision | `sim/tactics.cpp` |
-| Bots: aiming, buying time, getting stuck | `sim/arena_bot.cpp` |
+| Bots: aiming, choosing a gun, getting stuck | `sim/arena_bot.cpp` |
 | Bots: an odd route | `sim/nav.cpp` |
 | A key does nothing, or does it twice | `game/input.cpp` |
 | Mouse speed, zoom, weapon sway | `game/camera.cpp`, `game/input.cpp` |
-| Health bar, ammo, crosshair, buy menu, kill banner | `game/hud.cpp` |
+| Health bar, ammo, crosshair, loadout menu, kill banner | `game/hud.cpp` |
 | Main menu, settings, controls page | `game/menu.cpp`; `game/play.cpp` for what the buttons do |
 | Text size, colours, scaling with the window | `game/ui.cpp`, `game/ui.hpp` |
 | Damage numbers, hit marker, red edges: when they appear | `game/feedback.cpp` |
@@ -50,7 +50,7 @@ is the F3 overlay, `pictures.cpp` makes the pictures in the README.
 1. **Press F3.** It shows your position, speed, state (ground, sliding, mantling, on a ramp), gun
    timers, each bot's plan and stuck count, and how long a step takes. Take a screenshot.
 2. **Write down the seed** from the first lines. `--play --seed 1234` starts the same match: same
-   bots, same purchases, same decisions, for as long as you do the same things.
+   bots, same weapons, same decisions, for as long as you do the same things.
    With `--demo --seed 1234` nobody is playing, so the whole match repeats exactly.
 3. **Go there.** `--freeroam` is the map with nobody shooting at you, every gun free. `--practice`
    is a flat yard with ramps.

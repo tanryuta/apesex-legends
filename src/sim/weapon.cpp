@@ -9,15 +9,29 @@ std::vector<RecoilKick> buildPattern(const std::vector<RecoilStroke>& strokes) {
     return kicks;
 }
 
+namespace {
+
+// Full damage up to `start`, `minimum` of it from `end` on. Both are shares of the arena's
+// length: 0.25 is a quarter of the way across.
+void falloff(WeaponDef& def, float start, float end, float minimum) {
+    def.falloffStart = start * kArenaLength;
+    def.falloffEnd = end * kArenaLength;
+    def.falloffMinimum = minimum;
+}
+
+}  // namespace
+
+// TUNING. To change how a gun plays, change its numbers here. docs/TUNING.md has them all in
+// one table, with what each one does.
 const std::vector<WeaponDef>& weapons() {
     static const std::vector<WeaponDef> defs = [] {
         WeaponDef carbine;
         carbine.name = "Carbine";
-        carbine.price = 2900;
         carbine.damage = 20;
         carbine.roundsPerMinute = 640;
         carbine.magazine = 28;
         carbine.reloadSeconds = 2.3f;
+        carbine.runSpeed = 0.95f;
         carbine.projectileSpeed = 320;
         carbine.hipSpread = 2.2f;
         // "The hook": a hard climb, a drift right, a swing back left past the centre,
@@ -26,17 +40,15 @@ const std::vector<WeaponDef>& weapons() {
                                        {7, 0.35f, 0.22f},
                                        {7, 0.25f, -0.38f},
                                        {7, 0.15f, 0.12f}});
-        carbine.falloffStart = 40;
-        carbine.falloffEnd = 80;
-        carbine.falloffMinimum = 0.8f;
+        falloff(carbine, 0.30f, 0.70f, 0.80f);  // 23 m to 53 m
 
         WeaponDef smg;
         smg.name = "SMG";
-        smg.price = 1600;
         smg.damage = 13;
         smg.roundsPerMinute = 1000;
         smg.magazine = 27;
         smg.reloadSeconds = 1.8f;
+        smg.runSpeed = 1.00f;
         smg.projectileSpeed = 220;
         smg.hipSpread = 1.4f;
         // "The zigzag": a short climb, then left-right-left-right with less climb each time.
@@ -46,13 +58,10 @@ const std::vector<WeaponDef>& weapons() {
                                    {6, 0.26f, 0.42f},
                                    {6, 0.22f, -0.40f},
                                    {5, 0.18f, 0.34f}});
-        smg.falloffStart = 12;
-        smg.falloffEnd = 35;
-        smg.falloffMinimum = 0.6f;
+        falloff(smg, 0.10f, 0.33f, 0.55f);  // 8 m to 25 m
 
         WeaponDef scatter;
         scatter.name = "Scattergun";
-        scatter.price = 1850;
         scatter.damage = 12;  // per pellet: 9 pellets, 108 for a point-blank blast
         scatter.headMultiplier = 1.25f;
         scatter.pellets = 9;
@@ -60,6 +69,7 @@ const std::vector<WeaponDef>& weapons() {
         scatter.roundsPerMinute = 72;
         scatter.magazine = 5;
         scatter.reloadSeconds = 2.6f;
+        scatter.runSpeed = 0.96f;
         scatter.projectileSpeed = 170;
         scatter.projectileGravity = 6;
         scatter.hipSpread = 0.6f;
@@ -70,9 +80,7 @@ const std::vector<WeaponDef>& weapons() {
         scatter.recoveryDelay = 0.08f;
         scatter.recoveryRate = 7;
         scatter.patternReset = 0.9f;
-        scatter.falloffStart = 8;
-        scatter.falloffEnd = 20;
-        scatter.falloffMinimum = 0.5f;
+        falloff(scatter, 0.07f, 0.18f, 0.40f);  // 5 m to 14 m
 
         // The power weapon on the Packhouse roof. Two body shots or one headshot kills, but
         // hip fire is wild and it holds four rounds, so it has to be taken and then used well.
@@ -85,6 +93,7 @@ const std::vector<WeaponDef>& weapons() {
         longshot.roundsPerMinute = 48;
         longshot.magazine = 4;
         longshot.reloadSeconds = 3;
+        longshot.runSpeed = 0.85f;  // and no falloff: range is the point of it
         longshot.projectileSpeed = 600;
         longshot.projectileGravity = 3;
         longshot.hipSpread = 5;
@@ -95,19 +104,19 @@ const std::vector<WeaponDef>& weapons() {
         longshot.recoveryRate = 6;
         longshot.patternReset = 1.5f;
 
-        // ---- Secondaries. Everyone starts with the Peashooter; the other two are bought.
+        // ---- Secondaries.
 
-        // The free sidearm: one shot per click, light kick, three headshots kill.
+        // The starting sidearm: one shot per click, light kick, three headshots kill.
         WeaponDef pea;
         pea.name = "Peashooter";
         pea.slot = Slot::Secondary;
-        pea.price = 0;
         pea.semiAuto = true;
         pea.damage = 26;
         pea.headMultiplier = 2.0f;
         pea.roundsPerMinute = 400;
         pea.magazine = 12;
         pea.reloadSeconds = 1.75f;
+        pea.runSpeed = 1.06f;
         pea.projectileSpeed = 260;
         pea.hipSpread = 1.0f;
         pea.airborneSpreadScale = 2.0f;
@@ -117,15 +126,12 @@ const std::vector<WeaponDef>& weapons() {
         pea.recoveryDelay = 0.2f;  // longer than the gap between shots, so the pattern holds
         pea.recoveryRate = 10;
         pea.patternReset = 0.35f;
-        pea.falloffStart = 20;
-        pea.falloffEnd = 45;
-        pea.falloffMinimum = 0.7f;
+        falloff(pea, 0.16f, 0.40f, 0.65f);  // 12 m to 30 m
 
         // A double-barrel cut short: two blasts with a wide spread, then a long reload.
         WeaponDef sawn;
         sawn.name = "Sawn-Off";
         sawn.slot = Slot::Secondary;
-        sawn.price = 300;
         sawn.semiAuto = true;
         sawn.pellets = 12;
         sawn.damage = 10;  // per pellet: 120 point blank, so two blasts to kill
@@ -134,6 +140,7 @@ const std::vector<WeaponDef>& weapons() {
         sawn.roundsPerMinute = 240;  // both barrels can go quickly
         sawn.magazine = 2;
         sawn.reloadSeconds = 2.2f;
+        sawn.runSpeed = 1.04f;
         sawn.projectileSpeed = 150;
         sawn.projectileGravity = 6;
         sawn.hipSpread = 0.8f;
@@ -143,9 +150,7 @@ const std::vector<WeaponDef>& weapons() {
         sawn.recoveryDelay = 0.3f;
         sawn.recoveryRate = 8;
         sawn.patternReset = 0.6f;
-        sawn.falloffStart = 4;
-        sawn.falloffEnd = 12;
-        sawn.falloffMinimum = 0.4f;
+        falloff(sawn, 0.04f, 0.12f, 0.30f);  // 3 m to 9 m
 
         // A heavy revolver-style pistol. One headshot kills from full health and three body
         // shots do, but it is only accurate while you stand still: every m/s you move adds
@@ -153,13 +158,13 @@ const std::vector<WeaponDef>& weapons() {
         WeaponDef cannon;
         cannon.name = "Hand Cannon";
         cannon.slot = Slot::Secondary;
-        cannon.price = 800;
         cannon.semiAuto = true;
         cannon.damage = 55;
         cannon.headMultiplier = 2.75f;  // 151: just over full health
         cannon.roundsPerMinute = 140;
         cannon.magazine = 6;
         cannon.reloadSeconds = 2.4f;
+        cannon.runSpeed = 1.02f;
         cannon.projectileSpeed = 380;
         cannon.projectileGravity = 4;
         cannon.hipSpread = 1.4f;
@@ -170,9 +175,7 @@ const std::vector<WeaponDef>& weapons() {
         cannon.recoveryDelay = 0.5f;
         cannon.recoveryRate = 9;
         cannon.patternReset = 0.7f;
-        cannon.falloffStart = 30;
-        cannon.falloffEnd = 60;
-        cannon.falloffMinimum = 0.75f;
+        falloff(cannon, 0.20f, 0.50f, 0.70f);  // 15 m to 38 m
 
         // Melee. Always carried, never runs out. Its numbers are in kMelee.
         WeaponDef banana;
@@ -181,6 +184,7 @@ const std::vector<WeaponDef>& weapons() {
         banana.melee = true;
         banana.damage = kMelee.damage;
         banana.magazine = 1;
+        banana.runSpeed = 1.15f;  // put your gun away to run
 
         return std::vector<WeaponDef>{carbine, smg, scatter, longshot, pea, sawn, cannon, banana};
     }();
@@ -264,17 +268,11 @@ float theoreticalTtk(const WeaponDef& def, float hitPoints, float accuracy) {
            static_cast<float>(reloads) * def.reloadSeconds;
 }
 
-// EXERCISE 2: make shots weaker at long range.
-//
-// Return a multiplier for a shot that has travelled `distance` metres:
-//   - 1.0 up to falloffStart
-//   - def.falloffMinimum from falloffEnd onwards
-//   - a straight line between the two
-// Think about: what happens if falloffStart == falloffEnd?
 float falloffMultiplier(const WeaponDef& def, float distance) {
-    (void)def;
-    (void)distance;
-    return 1.0f;
+    if (distance <= def.falloffStart) return 1;
+    if (distance >= def.falloffEnd) return def.falloffMinimum;
+    // Between the two, so falloffEnd is the larger and this can't divide by zero.
+    return std::lerp(1.0f, def.falloffMinimum, (distance - def.falloffStart) / (def.falloffEnd - def.falloffStart));
 }
 
 }  // namespace sim

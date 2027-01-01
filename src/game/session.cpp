@@ -36,9 +36,12 @@ Session::Session(const Options& options) : options_(options), seed_(options.seed
 void Session::restart() {
     std::vector<bool> bots(6, !freeRoam());
     if (!watching()) bots[kPlayer] = false;
+    // Playing again keeps the weapons you had.
+    std::vector<int> picks = options_.picks;
+    if (match_ && !watching()) picks = {fighter(kPlayer).secondary, fighter(kPlayer).stowedPrimary};
     match_ = std::make_unique<sim::Match>(map_, nav_, options_.config, ++seed_, bots);
     if (watching()) return;
-    for (const int gun : options_.buys) match_->buy(kPlayer, gun);
+    for (const int gun : picks) match_->choose(kPlayer, gun);
     if (options_.gun >= 0 && options_.gun != match_->world.fighters[kPlayer].activeGun) match_->world.give(kPlayer, options_.gun);
 }
 

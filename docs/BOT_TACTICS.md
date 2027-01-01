@@ -62,7 +62,7 @@ when it opened early. The zone is gone, and so are the old bots and the code tha
 
 - Retreats are about 0.3% of play. Health only comes back after 5 seconds without a hit, and
   most fights are over before that.
-- Bots buy at the start of the buy phase and then stand still; they never save on purpose.
+- Each bot always brings the same weapons, and never puts its gun away to run faster.
 - No crossfires, no holding an angle on purpose, no listening for footsteps.
 - No difference in personality between the six bots.
 

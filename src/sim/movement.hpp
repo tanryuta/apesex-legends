@@ -14,7 +14,7 @@ struct Command {
     bool fire = false, ads = false, reload = false;
     bool use = false;               // held: open doors, grab ropes
     int selectWeapon = -1;          // -1 keeps the current one
-    int buy = -1;                   // in the buy phase: a weapon to buy (or sell back), or -1
+    int choose = -1;                // in the loadout phase: a weapon to carry, or -1
 };
 
 // Every number that changes how movement feels, in one place. docs/MOVEMENT_AND_GUNPLAY.md
@@ -109,6 +109,7 @@ struct Body {
     float jumpQueued = 0;        // seconds left on a buffered jump press
     bool jumpedSinceGround = false;
     float slideTime = 0;         // seconds into the current slide
+    float speedScale = 1;        // for the weapon in hand: WeaponDef::runSpeed
     int rampUnder = -1;          // index of the ramp you stand on, or -1
 
     // Mantling: a short scripted climb that ignores input and gravity.

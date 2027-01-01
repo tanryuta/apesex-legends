@@ -1,24 +1,7 @@
 // Exercises. These are skipped until you write the code they test. To run one:
-//     tests --no-skip -tc="Exercise 2*"
+//     tests --no-skip -tc="Exercise 3*"
 // When it passes, delete `* doctest::skip()` so that it runs every time.
 #include "helpers.hpp"
-
-TEST_CASE("Exercise 2: damage falls off with distance" * doctest::skip()) {
-    WeaponDef def;
-    def.falloffStart = 10;
-    def.falloffEnd = 30;
-    def.falloffMinimum = 0.5f;
-    CHECK(falloffMultiplier(def, 0) == Approx(1));
-    CHECK(falloffMultiplier(def, 10) == Approx(1));
-    CHECK(falloffMultiplier(def, 20) == Approx(0.75f));
-    CHECK(falloffMultiplier(def, 30) == Approx(0.5f));
-    CHECK(falloffMultiplier(def, 500) == Approx(0.5f));
-
-    def.falloffEnd = def.falloffStart;  // must not divide by zero
-    CHECK(falloffMultiplier(def, 5) == Approx(1));
-    CHECK(falloffMultiplier(def, 10) >= 0.5f);
-    CHECK(falloffMultiplier(def, 11) == Approx(0.5f));
-}
 
 TEST_CASE("Exercise 3: bots find cover" * doctest::skip()) {
     const Vec3 threatEye{0, 1.65f, -20};
